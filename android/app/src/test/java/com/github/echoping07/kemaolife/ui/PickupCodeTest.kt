@@ -48,4 +48,36 @@ class PickupCodeTest {
             assertTrue(all.none { it.contains("studentId") || it.contains("roomName") || it.contains("cookie") })
         }
     }
+
+    @Test
+    fun `trampoline resolves destination from action or extra safely`() {
+        assertEquals(
+            PickupDestination.TAOBAO,
+            PickupTrampolineActivity.resolveDestination(PickupTrampolineActivity.ACTION_OPEN_TAOBAO, null),
+        )
+        assertEquals(
+            PickupDestination.PINDUODUO,
+            PickupTrampolineActivity.resolveDestination(PickupTrampolineActivity.ACTION_OPEN_PINDUODUO, null),
+        )
+        assertEquals(
+            PickupDestination.TAOBAO,
+            PickupTrampolineActivity.resolveDestination(null, "TAOBAO"),
+        )
+        assertEquals(
+            PickupDestination.PINDUODUO,
+            PickupTrampolineActivity.resolveDestination("other", "PINDUODUO"),
+        )
+        assertNull(PickupTrampolineActivity.resolveDestination("other", "UNKNOWN"))
+        assertNull(PickupTrampolineActivity.resolveDestination(null, null))
+    }
+
+    @Test
+    fun `shortcut specs map each destination to unique id and matching action`() {
+        val taobao = pickupShortcutSpec(PickupDestination.TAOBAO)
+        val pdd = pickupShortcutSpec(PickupDestination.PINDUODUO)
+        assertEquals("pickup_taobao", taobao.id)
+        assertEquals("pickup_pinduoduo", pdd.id)
+        assertEquals(PickupTrampolineActivity.ACTION_OPEN_TAOBAO, taobao.action)
+        assertEquals(PickupTrampolineActivity.ACTION_OPEN_PINDUODUO, pdd.action)
+    }
 }

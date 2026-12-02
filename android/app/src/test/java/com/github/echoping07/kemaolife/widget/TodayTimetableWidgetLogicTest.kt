@@ -2,7 +2,6 @@ package com.github.echoping07.kemaolife.widget
 
 import com.github.echoping07.kemaolife.data.DaySchedule
 import com.github.echoping07.kemaolife.data.Entry
-import com.github.echoping07.kemaolife.ui.PickupDestination
 import com.github.echoping07.kemaolife.ui.theme.courseBarColorArgb
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -196,13 +195,5 @@ class TodayTimetableWidgetLogicTest {
         val ts = millisAt(2026, 12, 2, 12, 30, 0) // 2026-12-02 是周三
         assertEquals("12.2", TodayTimetableWidgetLogic.formatHeaderDate(ts, tz))
         assertEquals("周三", TodayTimetableWidgetLogic.formatHeaderWeekday(ts, tz))
-    }
-
-    @Test
-    fun `trampoline destination resolves known enum names safely`() {
-        assertEquals(PickupDestination.TAOBAO, PickupWidgetTrampolineActivity.resolveDestination("TAOBAO"))
-        assertEquals(PickupDestination.PINDUODUO, PickupWidgetTrampolineActivity.resolveDestination("PINDUODUO"))
-        assertNull(PickupWidgetTrampolineActivity.resolveDestination("UNKNOWN"))
-        assertNull(PickupWidgetTrampolineActivity.resolveDestination(null))
     }
 }

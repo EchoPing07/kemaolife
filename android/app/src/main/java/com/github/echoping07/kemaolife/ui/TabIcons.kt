@@ -386,6 +386,38 @@ internal object TabIcons {
         ))
     }
 
+    // Tabler `qrcode`：拼多多取件码桌面快捷方式菜单图标。
+    val Qrcode: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("Qrcode", listOf(
+            "M4 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z",
+            "M7 17v.01",
+            "M14 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z",
+            "M7 7v.01",
+            "M4 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z",
+            "M17 7v.01",
+            "M14 14h3", "M20 14v.01", "M14 14v3", "M14 20h3", "M17 17h3", "M20 17v3",
+        ))
+    }
+
+    // Tabler `layout-grid-add`：更多页取件码卡片右上角「添加到桌面」纯图标按钮。
+    val LayoutGridAdd: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("LayoutGridAdd", listOf(
+            "M4 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4",
+            "M14 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4",
+            "M4 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4",
+            "M14 17h6",
+            "M17 14v6",
+        ))
+    }
+
+    // Tabler `plus`：添加到桌面弹层条目右侧操作图标。
+    val Plus: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("Plus", listOf(
+            "M12 5l0 14",
+            "M5 12l14 0",
+        ))
+    }
+
     // Tabler `hand-move`：设置「个性化」组「预测性返回手势」开关图标。
     val HandMove: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         icon("HandMove", listOf(

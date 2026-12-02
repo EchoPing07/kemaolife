@@ -53,6 +53,12 @@
     <string name="pickup_taobao">淘宝</string>
     <string name="pickup_pinduoduo">拼多多</string>
     <string name="pickup_open_failed">暂时无法打开%1$s取件码</string>
+    <string name="pickup_add_to_home">添加到桌面</string>
+    <string name="pickup_pin_sheet_hint">在桌面创建原生尺寸图标，也可长按应用图标拖拽添加</string>
+    <string name="pickup_pin_taobao_desc">桌面直达淘宝取件码页</string>
+    <string name="pickup_pin_pinduoduo_desc">桌面直达拼多多取件码页</string>
+    <string name="pickup_pin_unsupported">当前桌面不支持创建快捷方式，可长按应用图标拖拽添加</string>
+    <string name="pickup_pin_failed">无法添加到桌面，请检查桌面快捷方式权限或长按应用图标添加</string>
     <string name="electricity_not_queried">尚未查询</string>
     <string name="metric_estimated_days">可用天数</string>
     <string name="metric_month_usage">本月已用</string>
@@ -238,7 +244,7 @@
     <!-- 课表空态：不把内部初始化状态摊到课表位，只给可操作的引导。 -->
     <string name="timetable_cache_missing">本机还没有课表，点「同步」获取一次</string>
 
-    <!-- 桌面小组件：今日课程 + 淘宝取件码 + 拼多多取件码。 -->
+    <!-- 桌面小组件（今日课程）与取件码桌面快捷方式。 -->
     <string name="widget_timetable_label">今日课程</string>
     <string name="widget_timetable_header">课程表</string>
     <string name="widget_timetable_desc">展示当天尚未结束的课程，下课后自动隐藏</string>
@@ -250,8 +256,6 @@
     <string name="widget_timetable_preview_subtitle">教学楼-101 任课教师</string>
     <string name="widget_timetable_preview_time">08:30 - 10:00</string>
 
-    <string name="widget_pickup_taobao_label">淘宝取件码</string>
-    <string name="widget_pickup_taobao_desc">一键打开淘宝取件码页面</string>
-    <string name="widget_pickup_pinduoduo_label">拼多多取件码</string>
-    <string name="widget_pickup_pinduoduo_desc">一键打开拼多多取件码页面</string>
+    <string name="shortcut_pickup_taobao_label">淘宝取件码</string>
+    <string name="shortcut_pickup_pinduoduo_label">拼多多取件码</string>
 </resources>

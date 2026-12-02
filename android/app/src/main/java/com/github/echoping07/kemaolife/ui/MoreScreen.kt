@@ -12,21 +12,29 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +47,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -533,10 +543,27 @@ private fun CampusButton(
     }
 }
 
-/** 取件码卡片：两个深链跳转按钮，不拉数据、无刷新动作（docs/android.md tab2）。 */
+/** 取件码卡片：两个深链跳转按钮 + 添加到桌面快捷方式，不拉数据、无刷新动作（docs/android.md tab2）。 */
 @Composable
 private fun PickupCodeCard() {
-    SectionCard(title = stringResource(R.string.section_pickup)) {
+    val context = LocalContext.current
+    var showPinSheet by remember { mutableStateOf(false) }
+
+    SectionCard(
+        title = stringResource(R.string.section_pickup),
+        action = {
+            IconButton(
+                onClick = { showPinSheet = true },
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    imageVector = TabIcons.LayoutGridAdd,
+                    contentDescription = stringResource(R.string.pickup_add_to_home),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+    ) {
         Text(
             text = stringResource(R.string.pickup_hint),
             style = MaterialTheme.typography.bodyMedium,
@@ -546,6 +573,151 @@ private fun PickupCodeCard() {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PickupButton(stringResource(R.string.pickup_taobao), PickupDestination.TAOBAO, TabIcons.BrandTaobao, Modifier.weight(1f))
             PickupButton(stringResource(R.string.pickup_pinduoduo), PickupDestination.PINDUODUO, TabIcons.Link, Modifier.weight(1f))
+        }
+    }
+
+    if (showPinSheet) {
+        PickupShortcutSheet(
+            onDismiss = { showPinSheet = false },
+            onSelect = { destination ->
+                showPinSheet = false
+                pinPickupShortcut(context, destination)
+            },
+        )
+    }
+}
+
+/** MD3 Expressive 底部弹层：与 UpdateCheckSheet / ExpressiveGroups 同源圆角与窄缝分组层次。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PickupShortcutSheet(
+    onDismiss: () -> Unit,
+    onSelect: (PickupDestination) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = appShape(PageCorners.Card),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.pickup_add_to_home),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.pickup_pin_sheet_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(18.dp))
+
+            PickupShortcutSheetItem(
+                title = stringResource(R.string.shortcut_pickup_taobao_label),
+                subtitle = stringResource(R.string.pickup_pin_taobao_desc),
+                icon = TabIcons.BrandTaobao,
+                gradientStart = Color(0xFFFF8524),
+                gradientEnd = Color(0xFFFF4F00),
+                position = GroupPosition.FIRST,
+                onClick = { onSelect(PickupDestination.TAOBAO) },
+            )
+            GroupGap()
+            PickupShortcutSheetItem(
+                title = stringResource(R.string.shortcut_pickup_pinduoduo_label),
+                subtitle = stringResource(R.string.pickup_pin_pinduoduo_desc),
+                icon = TabIcons.Qrcode,
+                gradientStart = Color(0xFFF74E42),
+                gradientEnd = Color(0xFFD9261E),
+                position = GroupPosition.LAST,
+                onClick = { onSelect(PickupDestination.PINDUODUO) },
+            )
+
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun PickupShortcutSheetItem(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    gradientStart: Color,
+    gradientEnd: Color,
+    position: GroupPosition,
+    onClick: () -> Unit,
+) {
+    val outer = PageCorners.Nested
+    val inner = PageCorners.GroupInner
+    val shape = when (position) {
+        GroupPosition.ONLY -> appShape(outer)
+        GroupPosition.FIRST -> appShape(outer, inner)
+        GroupPosition.MIDDLE -> appShape(inner)
+        GroupPosition.LAST -> appShape(inner, outer)
+    }
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(appShape(15.dp))
+                    .background(Brush.linearGradient(listOf(gradientStart, gradientEnd))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(23.dp),
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = TabIcons.Plus,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
