@@ -18,32 +18,54 @@ import androidx.compose.ui.graphics.luminance
 @Immutable
 internal data class CoursePalette(val container: Color, val onContainer: Color)
 
-private val LightPalettes = listOf(
-    CoursePalette(Color(0xFFFFD9DC), Color(0xFF6E1220)), // 玫瑰
-    CoursePalette(Color(0xFFFFE0CC), Color(0xFF6B2E00)), // 蜜桃
-    CoursePalette(Color(0xFFFFEFC1), Color(0xFF4F3B00)), // 琥珀
-    CoursePalette(Color(0xFFDDF3D0), Color(0xFF1F4113)), // 新芽
-    CoursePalette(Color(0xFFC9F1E3), Color(0xFF00382C)), // 薄荷
-    CoursePalette(Color(0xFFCFE7FF), Color(0xFF0A3557)), // 天蓝
-    CoursePalette(Color(0xFFE3DDFF), Color(0xFF2B1F63)), // 淡紫
-    CoursePalette(Color(0xFFFBD9EE), Color(0xFF571B44)), // 樱粉
+private data class CourseColorPair(val containerArgb: Int, val onContainerArgb: Int)
+
+private val LightColorPairs = listOf(
+    CourseColorPair(0xFFFFD9DC.toInt(), 0xFF6E1220.toInt()), // 玫瑰
+    CourseColorPair(0xFFFFE0CC.toInt(), 0xFF6B2E00.toInt()), // 蜜桃
+    CourseColorPair(0xFFFFEFC1.toInt(), 0xFF4F3B00.toInt()), // 琥珀
+    CourseColorPair(0xFFDDF3D0.toInt(), 0xFF1F4113.toInt()), // 新芽
+    CourseColorPair(0xFFC9F1E3.toInt(), 0xFF00382C.toInt()), // 薄荷
+    CourseColorPair(0xFFCFE7FF.toInt(), 0xFF0A3557.toInt()), // 天蓝
+    CourseColorPair(0xFFE3DDFF.toInt(), 0xFF2B1F63.toInt()), // 淡紫
+    CourseColorPair(0xFFFBD9EE.toInt(), 0xFF571B44.toInt()), // 樱粉
 )
 
-private val DarkPalettes = listOf(
-    CoursePalette(Color(0xFF5C2A31), Color(0xFFFFD9DC)),
-    CoursePalette(Color(0xFF5C3A22), Color(0xFFFFE0CC)),
-    CoursePalette(Color(0xFF4C3C10), Color(0xFFFFEFC1)),
-    CoursePalette(Color(0xFF2C4A1E), Color(0xFFDDF3D0)),
-    CoursePalette(Color(0xFF0E4A3C), Color(0xFFC9F1E3)),
-    CoursePalette(Color(0xFF1C3F5C), Color(0xFFCFE7FF)),
-    CoursePalette(Color(0xFF3A2F6E), Color(0xFFE3DDFF)),
-    CoursePalette(Color(0xFF542441), Color(0xFFFBD9EE)),
+private val DarkColorPairs = listOf(
+    CourseColorPair(0xFF5C2A31.toInt(), 0xFFFFD9DC.toInt()),
+    CourseColorPair(0xFF5C3A22.toInt(), 0xFFFFE0CC.toInt()),
+    CourseColorPair(0xFF4C3C10.toInt(), 0xFFFFEFC1.toInt()),
+    CourseColorPair(0xFF2C4A1E.toInt(), 0xFFDDF3D0.toInt()),
+    CourseColorPair(0xFF0E4A3C.toInt(), 0xFFC9F1E3.toInt()),
+    CourseColorPair(0xFF1C3F5C.toInt(), 0xFFCFE7FF.toInt()),
+    CourseColorPair(0xFF3A2F6E.toInt(), 0xFFE3DDFF.toInt()),
+    CourseColorPair(0xFF542441.toInt(), 0xFFFBD9EE.toInt()),
 )
+
+private val LightPalettes by lazy(LazyThreadSafetyMode.NONE) {
+    LightColorPairs.map { CoursePalette(Color(it.containerArgb), Color(it.onContainerArgb)) }
+}
+private val DarkPalettes by lazy(LazyThreadSafetyMode.NONE) {
+    DarkColorPairs.map { CoursePalette(Color(it.containerArgb), Color(it.onContainerArgb)) }
+}
+
+private fun courseColorIndex(name: String): Int =
+    (name.hashCode() and Int.MAX_VALUE) % LightColorPairs.size
 
 /** 按课程名取一个稳定配色，跟随应用当前色彩模式（而非仅系统深色）。 */
 @Composable
 internal fun coursePalette(name: String): CoursePalette {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val palettes = if (dark) DarkPalettes else LightPalettes
-    return palettes[(name.hashCode() and Int.MAX_VALUE) % palettes.size]
+    return palettes[courseColorIndex(name)]
+}
+
+/**
+ * 桌面小组件课程左侧竖条色值（ARGB）：
+ * 复用与主课表完全相同的课程名散列索引；在浅色/深色卡片上统一取 `onContainer`，
+ * 既保持同课程同色系，又避免小组件冷启动初始化 Compose 图形色彩空间。
+ */
+internal fun courseBarColorArgb(name: String, dark: Boolean): Int {
+    val pairs = if (dark) DarkColorPairs else LightColorPairs
+    return pairs[courseColorIndex(name)].onContainerArgb
 }

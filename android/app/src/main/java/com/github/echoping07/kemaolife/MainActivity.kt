@@ -149,6 +149,10 @@ class MainActivity : ComponentActivity() {
         requestedTab.value = target
         intent.removeExtra(ElectricityNotifier.EXTRA_OPEN_TAB)
     }
+
+    companion object {
+        const val TAB_TIMETABLE = "timetable"
+    }
 }
 
 private enum class Tab { TIMETABLE, MORE, SETTINGS }
@@ -167,13 +171,18 @@ private fun AppRoot(
     val motionEnabled = animationsEnabled()
     val context = LocalContext.current
 
-    // 点开低电费系统通知：回到主容器并定位到「更多」页（展示电费卡片）。
+    // 点开低电费系统通知或桌面课表小组件：回到主容器并定位到对应 tab。
     LaunchedEffect(requestedTab) {
-        if (requestedTab == ElectricityNotifier.TAB_MORE) {
+        val targetTab = when (requestedTab) {
+            ElectricityNotifier.TAB_MORE -> Tab.MORE
+            MainActivity.TAB_TIMETABLE -> Tab.TIMETABLE
+            else -> null
+        }
+        if (targetTab != null) {
             while (backStack.size > 1) {
                 AppBackStackOps.pop(backStack)
             }
-            tab = Tab.MORE
+            tab = targetTab
             onConsumeRequestedTab()
         }
     }

@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Kemaolife" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- 1×1 取件码桌面小组件中转页：完全透明、无过渡动画，避免闪烁或露出主界面。 -->
+    <style name="Theme.Kemaolife.Trampoline" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

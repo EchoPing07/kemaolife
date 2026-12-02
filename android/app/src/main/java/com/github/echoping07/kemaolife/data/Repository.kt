@@ -27,6 +27,15 @@ class Repository(private val bridge: Bridge) {
     fun sync(): Result<SyncResult> =
         bridge.call("timetable.sync").toResult { SyncResult.from(it) }
 
+    /** `timetable.today`：纯读缓存，返回当天课表（0 请求；小组件跨周回退用）。 */
+    fun today(): Result<TodayView> =
+        bridge.call("timetable.today").toResult { env, data ->
+            TodayView(
+                schedule = DaySchedule.from(data),
+                syncedAt = env.syncedAt,
+            )
+        }
+
     /** `timetable.week`：纯读缓存，`week == 0` 表示当周，负数也是显式周次。 */
     fun week(week: Int = 0): Result<WeekView> =
         bridge.call("timetable.week", "week" to week).toResult { env, data ->
@@ -147,6 +156,11 @@ class Repository(private val bridge: Bridge) {
  * `syncedAt` 是查询语义的一部分（docs/contract.md §5），必须和 DTO 一起传给 UI；
  * 离线标记只由 `timetable.sync` 的事务维护，纯读缓存不覆写它（docs/android.md）。
  */
+data class TodayView(
+    val schedule: DaySchedule,
+    val syncedAt: String,
+)
+
 data class WeekView(
     val schedule: WeekSchedule,
     val syncedAt: String,

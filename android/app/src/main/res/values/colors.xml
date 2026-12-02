@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 7~11 浅色小组件配色；Android 12+ 由 values-v31 莫奈动态取色覆写。 -->
+    <color name="widget_surface">#F4F6FA</color>
+    <color name="widget_text_primary">#1A1C1E</color>
+    <color name="widget_text_secondary">#44474E</color>
+    <color name="widget_text_muted">#74777F</color>
+    <color name="widget_accent">#2B5EA7</color>
+
+    <!-- 1×1 取件码小组件图标徽章配色（浅色）。 -->
+    <color name="widget_taobao_badge_bg">#FFE8DC</color>
+    <color name="widget_taobao_icon">#E64A19</color>
+    <color name="widget_pinduoduo_badge_bg">#FFE2E2</color>
+    <color name="widget_pinduoduo_icon">#D92B2B</color>
+</resources>

@@ -237,4 +237,21 @@
     <string name="loading">加载中…</string>
     <!-- 课表空态：不把内部初始化状态摊到课表位，只给可操作的引导。 -->
     <string name="timetable_cache_missing">本机还没有课表，点「同步」获取一次</string>
+
+    <!-- 桌面小组件：今日课程 + 淘宝取件码 + 拼多多取件码。 -->
+    <string name="widget_timetable_label">今日课程</string>
+    <string name="widget_timetable_header">课程表</string>
+    <string name="widget_timetable_desc">展示当天尚未结束的课程，下课后自动隐藏</string>
+    <string name="widget_timetable_no_data">点击打开应用同步课表</string>
+    <string name="widget_timetable_all_ended">今日课程已结束</string>
+    <string name="widget_timetable_preview_date">9.1</string>
+    <string name="widget_timetable_preview_weekday">周一</string>
+    <string name="widget_timetable_preview_course">高等数学</string>
+    <string name="widget_timetable_preview_subtitle">教学楼-101 任课教师</string>
+    <string name="widget_timetable_preview_time">08:30 - 10:00</string>
+
+    <string name="widget_pickup_taobao_label">淘宝取件码</string>
+    <string name="widget_pickup_taobao_desc">一键打开淘宝取件码页面</string>
+    <string name="widget_pickup_pinduoduo_label">拼多多取件码</string>
+    <string name="widget_pickup_pinduoduo_desc">一键打开拼多多取件码页面</string>
 </resources>

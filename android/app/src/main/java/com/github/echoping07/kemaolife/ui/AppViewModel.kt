@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.echoping07.kemaolife.BuildConfig
+import com.github.echoping07.kemaolife.KemaolifeApplication
 import com.github.echoping07.kemaolife.data.AppException
 import com.github.echoping07.kemaolife.data.AppPreferences
 import com.github.echoping07.kemaolife.data.Bridge
@@ -30,6 +31,7 @@ import com.github.echoping07.kemaolife.data.WeekSchedule
 import com.github.echoping07.kemaolife.data.normalizeCustomThemeColor
 import com.github.echoping07.kemaolife.data.normalizeThemeColor
 import com.github.echoping07.kemaolife.data.normalizeThemeMode
+import com.github.echoping07.kemaolife.widget.WidgetUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -71,7 +73,7 @@ import kotlin.reflect.KMutableProperty0
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val store = CredentialStore(app)
-    private val bridge = Bridge(app)
+    private val bridge = (app as? KemaolifeApplication)?.bridge ?: Bridge(app)
     private val repo = Repository(bridge)
     private val themePreferences = ThemePreferences(app)
     private val preferences = AppPreferences(app)
@@ -181,7 +183,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         if (cachedWeek == null && rawTimetableCache.isNotEmpty()) {
             // 旧版本镜像可能含整门课聚合地点：后台清掉，首帧已不显示不可信教室。
-            persistPrefs { preferences.clearTimetableCache() }
+            persistPrefs {
+                preferences.clearTimetableCache()
+                WidgetUpdater.refreshTimetableWidgets(getApplication())
+            }
         }
         // 老版本用 wall-clock 存时间戳，升到单调时钟后那些值全部失效，重查一次即可。
         migrateClockBase()
@@ -306,6 +311,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // Kotlin 不自己算周（AGENTS A3）。
                     persistPrefs {
                         preferences.timetableCacheJson = TimetableCache.encode(view.schedule, view.syncedAt)
+                        WidgetUpdater.refreshTimetableWidgets(getApplication())
                     }
                 }
                 applyWeek(
@@ -952,6 +958,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         preferences.clearElectricityCache()
                         preferences.clearElectricityAlertState()
                         preferences.clearTimetableCache()
+                        WidgetUpdater.refreshTimetableWidgets(getApplication())
                     }
                 }
 
@@ -996,12 +1003,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setOptimizeLocationDisplay(enabled: Boolean) {
         _state.update { it.copy(optimizeLocationDisplay = enabled) }
-        persistPrefs { preferences.optimizeLocationDisplay = enabled }
+        persistPrefs {
+            preferences.optimizeLocationDisplay = enabled
+            WidgetUpdater.refreshTimetableWidgets(getApplication())
+        }
     }
 
     fun setPrefixLocationAt(enabled: Boolean) {
         _state.update { it.copy(prefixLocationAt = enabled) }
-        persistPrefs { preferences.prefixLocationAt = enabled }
+        persistPrefs {
+            preferences.prefixLocationAt = enabled
+            WidgetUpdater.refreshTimetableWidgets(getApplication())
+        }
     }
 
     fun setHideTimetableOverflow(enabled: Boolean) {
