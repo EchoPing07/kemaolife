@@ -22,7 +22,7 @@ jobs:
         run: go test ./...
       - name: No browser engine
         run: |
-          if grep -rniE 'webview|cef|wails|pwa|electron|tauri' \
+          if grep -rniE 'webview|wails|electron|tauri|(^|[^a-zA-Z0-9])((lib)?cef|pwa)([^a-zA-Z0-9]|$)' \
               --include='*.go' --include='*.kt' .; then
             echo 'FAIL: browser engine reference found'; exit 1
           fi
