@@ -23,10 +23,10 @@ object TimetableCache {
     /**
      * 展示镜像格式版本。
      *
-     * v1 的 `location` 可能是整门课全部地点的汇总；课时段地点配对修正后，
-     * 旧镜像必须丢弃，不能继续作为冷启动首帧（docs/android.md）。
+     * v1 的 `location` 可能是整门课全部地点的汇总；v2 的多教师课程 `teacher`
+     * 可能是整门课合并名单。修正后旧镜像必须丢弃，不能继续作为冷启动首帧（docs/android.md）。
      */
-    const val VERSION = 2
+    const val VERSION = 3
 
     fun encode(schedule: WeekSchedule, syncedAt: String): String = JSONObject()
         .put("version", VERSION)

@@ -17,13 +17,14 @@ import (
 // Client 通过 HTTPDoer 访问教务系统。传输层细节（强制 IPv4、超时、TLS）
 // 由 platform 适配器负责，本包不感知（AGENTS §5.3）。
 //
-// 实测链路（2026-11）：
+// 实测链路（2026-11 / 2026-12）：
 //
 //	GET  aic/cas_server/login?service=http://jw/jsxsd/   → 取 __VIEWSTATE
 //	POST aic/cas_server/login?service=...                → 302 → jw/jsxsd/?ticket=
 //	                                                       → 302 → bzb_jsxsd Cookie
 //	GET  jw/jsxsd/framework/mainV_index_loadkb.htmlx?zc=1 → 第 1 周 7 个 MM-DD
 //	POST jw/jsxsd/xskb/xskb_list.do?viweType=1&needData=1 → 课程 JSON
+//	GET  jw/jsxsd/xskb/xskb_list.do?viweType=0            → 网格 HTML（按需，仅存在多教师课程时拉取）
 type Client struct {
 	doer    core.HTTPDoer
 	clock   core.Clock
@@ -316,6 +317,17 @@ func (c *Client) Sync(ctx context.Context) (*Snapshot, error) {
 	}
 	if lastWeek == 0 {
 		lastWeek = 1
+	}
+
+	// `viweType=1` 列表接口把整门课所有教师合并在 jg0101mc；
+	// 仅在存在多教师课程时按需拉取 `viweType=0` 网格页补全各时段真实教师，
+	// 请求失败或未命中时静默降级保留原合并教师（api-docs/001 §5.5）。
+	if needsTeacherRefine(lessons) {
+		if gridHTML, err := c.get(ctx, c.jsbBase, CourseGridPath); err == nil && !looksLoggedOut(gridHTML) {
+			if gridEntries := ParseCourseGrid(gridHTML); len(gridEntries) > 0 {
+				lessons = applyGridTeachers(lessons, gridEntries)
+			}
+		}
 	}
 
 	return &Snapshot{

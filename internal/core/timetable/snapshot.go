@@ -11,7 +11,8 @@ import (
 )
 
 // SnapshotVersion 是快照格式版本；不匹配即丢弃重拉，不做兼容迁移（AGENTS §4.3）。
-const SnapshotVersion = 2
+// v2 修正了每课节地点配对；v3 补全了多教师课程的按课节真实任课教师。
+const SnapshotVersion = 3
 
 // ErrSnapshotAbsent 是「从来没同步过」的哨兵，供 app 层把首次使用映射为 3001。
 //

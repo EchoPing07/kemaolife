@@ -41,6 +41,12 @@ const (
 	// CourseListPath 取课表 JSON（POST）。
 	CourseListPath = "/jsxsd/xskb/xskb_list.do?viweType=1&needData=1"
 
+	// CourseGridPath 取整学期课表网格 HTML（GET）。
+	//
+	// 实测（2026-12）：viweType=1 的 jg0101mc 是整门课合并教师（逗号拼接），
+	// 多教师分周或分时段授课时无法区分；仅在存在多教师课程时按需拉取本页补全。
+	CourseGridPath = "/jsxsd/xskb/xskb_list.do?viweType=0"
+
 	// CAS 表单字段名（ASP.NET WebForms，实测）。
 	CASFieldUser            = "signupInputUserName"
 	CASFieldPass            = "signupInputPassword"

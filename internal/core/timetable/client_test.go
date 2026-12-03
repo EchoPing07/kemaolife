@@ -45,13 +45,15 @@ const coursesJSON = `{"msg":"","code":0,"count":1,"data":[
 
 // newFakeSchool 起两个 httptest：cas 与 jsb，模拟实测跨主机链路。
 type fakeSchool struct {
-	cas *httptest.Server
-	jsb *httptest.Server
+	cas       *httptest.Server
+	jsb       *httptest.Server
+	gridCalls int
 }
 
 func newFakeSchool(t *testing.T, opts fakeOpts) *fakeSchool {
 	t.Helper()
 
+	school := &fakeSchool{}
 	mux := http.NewServeMux()
 
 	// jsb 侧：登录后所有教务接口；未登录时一律回登录页（模拟假 200）。
@@ -107,6 +109,15 @@ func newFakeSchool(t *testing.T, opts fakeOpts) *fakeSchool {
 	jsbMux.HandleFunc("/jsxsd/xskb/xskb_list.do", func(w http.ResponseWriter, r *http.Request) {
 		if !hasSession(r) {
 			fmt.Fprint(w, `<title>统一身份认证平台</title>`)
+			return
+		}
+		if r.Method == http.MethodGet && r.URL.Query().Get("viweType") == "0" {
+			school.gridCalls++
+			if opts.gridStatus != 0 {
+				w.WriteHeader(opts.gridStatus)
+				return
+			}
+			fmt.Fprint(w, opts.gridBody)
 			return
 		}
 		if r.Method != http.MethodPost {
@@ -171,12 +182,16 @@ func newFakeSchool(t *testing.T, opts fakeOpts) *fakeSchool {
 	cas := httptest.NewServer(mux)
 	t.Cleanup(cas.Close)
 
-	return &fakeSchool{cas: cas, jsb: jsb}
+	school.cas = cas
+	school.jsb = jsb
+	return school
 }
 
 type fakeOpts struct {
 	anchorBody  string
 	coursesBody string
+	gridBody    string
+	gridStatus  int
 	// ignoreSSO = true 时 CAS 不认 SSO 会话，总是回登录表单（默认行为反过来：认）。
 	ignoreSSO bool
 	// noLogoutEndpoint = true 时 /cas_server/logout 返回 404，验证登出失败不阻断登录。
@@ -341,6 +356,9 @@ func TestSyncHappyPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Sync: %v", err)
 	}
+	if school.gridCalls != 0 {
+		t.Errorf("单教师课表不应额外请求网格页: gridCalls = %d", school.gridCalls)
+	}
 	if snap.Version != SnapshotVersion {
 		t.Errorf("Version = %d", snap.Version)
 	}
@@ -432,6 +450,9 @@ func TestSyncKeepsRepeatedLocationPerSlot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Sync: %v", err)
 	}
+	if school.gridCalls != 0 {
+		t.Errorf("单教师课表不应额外请求网格页: gridCalls = %d", school.gridCalls)
+	}
 	if len(snap.Lessons) != 2 {
 		t.Fatalf("Lessons = %+v", snap.Lessons)
 	}
@@ -439,6 +460,77 @@ func TestSyncKeepsRepeatedLocationPerSlot(t *testing.T) {
 		if lesson.Location != "<地点A>" {
 			t.Errorf("Lessons[%d].Location = %q, want <地点A>", i, lesson.Location)
 		}
+	}
+}
+
+// 存在多教师课程时按需拉取 viweType=0 网格页，按课节回填单一真实任课教师并保留 viweType=1 干净地点。
+func TestSyncRefinesMultiTeacherFromGrid(t *testing.T) {
+	school := newFakeSchool(t, fakeOpts{
+		coursesBody: `{"code":0,"data":[
+			{"kc_mc":"课程乙","jg0101mc":"教师甲,教师乙",
+			 "sktime":"周五第1-4节{1-3,6-8}全周;周五第1-4节{13}全周;周四第1-4节{9}全周",
+			 "skddmc":"<地点B>;<地点B>;<地点D>"},
+			{"kc_mc":"课程丙","jg0101mc":"教师丙,教师丁",
+			 "sktime":"周六第1-4节{11-14}全周;周日第5-8节{15-17}全周",
+			 "skddmc":"<地点C>;<地点C>"}
+		]}`,
+		gridBody: sampleGridHTML,
+	})
+	c := school.client()
+	c.SetCookies(map[string]string{SessionCookie: "sess-1", ServerCookie: "srv-1"})
+
+	snap, err := c.Sync(context.Background())
+	if err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	if school.gridCalls != 1 {
+		t.Errorf("多教师课表应按需请求网格页 1 次: gridCalls = %d", school.gridCalls)
+	}
+	want := []struct {
+		name     string
+		weekday  int
+		teacher  string
+		location string
+	}{
+		{"课程乙", 5, "教师甲", "<地点B>"},
+		{"课程乙", 5, "教师乙", "<地点B>"},
+		{"课程乙", 4, "教师甲", "<地点D>"},
+		{"课程丙", 6, "教师丙", "<地点C>"},
+		{"课程丙", 7, "教师丁", "<地点C>"},
+	}
+	if len(snap.Lessons) != len(want) {
+		t.Fatalf("Lessons = %+v", snap.Lessons)
+	}
+	for i, w := range want {
+		l := snap.Lessons[i]
+		if l.Name != w.name || l.Weekday != w.weekday || l.Teacher != w.teacher || l.Location != w.location {
+			t.Errorf("Lessons[%d] = %+v, want %+v", i, l, w)
+		}
+	}
+}
+
+// 网格页请求失败时静默降级保留原合并教师，不阻断课表同步。
+func TestSyncGridFailureDegradesGracefully(t *testing.T) {
+	school := newFakeSchool(t, fakeOpts{
+		coursesBody: `{"code":0,"data":[
+			{"kc_mc":"课程丙","jg0101mc":"教师丙,教师丁",
+			 "sktime":"周六第1-4节{11-14}全周",
+			 "skddmc":"<地点C>"}
+		]}`,
+		gridStatus: http.StatusInternalServerError,
+	})
+	c := school.client()
+	c.SetCookies(map[string]string{SessionCookie: "sess-1", ServerCookie: "srv-1"})
+
+	snap, err := c.Sync(context.Background())
+	if err != nil {
+		t.Fatalf("网格页失败不应阻断同步: %v", err)
+	}
+	if school.gridCalls != 1 {
+		t.Errorf("gridCalls = %d, want 1", school.gridCalls)
+	}
+	if len(snap.Lessons) != 1 || snap.Lessons[0].Teacher != "教师丙,教师丁" {
+		t.Fatalf("Lessons = %+v, want fallback teacher", snap.Lessons)
 	}
 }
 
@@ -607,18 +699,20 @@ func TestLoadSnapshotMissing(t *testing.T) {
 }
 
 // 版本不匹配：丢弃重拉，不尝试迁移（AGENTS §4.3）。
-// v1 快照含聚合地点，升级后必须失效，避免继续展示整门课全部教室。
+// v1 含聚合地点、v2 含多教师合并名单，升级后都必须失效。
 func TestLoadSnapshotRejectsLegacyVersion(t *testing.T) {
-	store := porttest.NewMemStore()
-	snap := testSnapshot()
-	snap.Version = 1
-	snap.SyncedAt = fixedClock().Now()
-	if err := SaveSnapshot(store, snap); err != nil {
-		t.Fatal(err)
-	}
-	_, err := LoadSnapshot(store)
-	if model.CodeOf(err) != model.CodeSnapshotMissing {
-		t.Errorf("code = %d, want %d", model.CodeOf(err), model.CodeSnapshotMissing)
+	for _, legacyVersion := range []int{1, 2} {
+		store := porttest.NewMemStore()
+		snap := testSnapshot()
+		snap.Version = legacyVersion
+		snap.SyncedAt = fixedClock().Now()
+		if err := SaveSnapshot(store, snap); err != nil {
+			t.Fatal(err)
+		}
+		_, err := LoadSnapshot(store)
+		if model.CodeOf(err) != model.CodeSnapshotMissing {
+			t.Errorf("legacy version %d: code = %d, want %d", legacyVersion, model.CodeOf(err), model.CodeSnapshotMissing)
+		}
 	}
 }
 
