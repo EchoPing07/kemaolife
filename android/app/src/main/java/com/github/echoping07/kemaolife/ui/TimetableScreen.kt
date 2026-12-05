@@ -64,7 +64,7 @@ import com.github.echoping07.kemaolife.ui.theme.appShape
 import kotlinx.coroutines.launch
 
 private val RowHeight = 52.dp
-private val HeaderHeight = 56.dp
+private val HeaderHeight = 46.dp
 private val WeekStripHeight = 64.dp
 private val GutterWidth = 26.dp
 private val GridEndPadding = 8.dp
@@ -354,7 +354,7 @@ private fun TimetableHeader(
             ) {
                 Text(
                     text = if (todayDate.isBlank()) stringResource(R.string.tab_timetable) else prettyDate(todayDate),
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 26.sp),
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                 )
@@ -377,12 +377,11 @@ private fun TimetableHeader(
                                 )
                             }
                         },
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.copy(lineHeight = 18.sp),
                         // 周次与周几都用正文色：主题色在这行偏弱，容易只看见数字。
                         color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
-                        modifier = Modifier.padding(top = 2.dp),
                     )
                 }
             }
@@ -408,7 +407,7 @@ private fun TimetableHeader(
                         result = refreshResult,
                         contentDescription = stringResource(R.string.action_refresh),
                         onClick = onRefresh,
-                        modifier = Modifier.size(40.dp).offset(y = HeaderIconLift),
+                        modifier = Modifier.size(width = 40.dp, height = 30.dp).offset(y = HeaderIconLift),
                     )
                 }
                 when {
@@ -434,9 +433,8 @@ private fun HeaderActionButton(
     contentDescription: String,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(40.dp)) {
-        // 40dp 的点击框内图标是垂直居中的；整列已贴顶，再抬 5dp 才与日期那一行对齐，
-        // 否则图标会明显低于日期字。
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(width = 40.dp, height = 30.dp)) {
+        // 30dp 高的点击框内图标垂直居中；微抬 2dp 与日期行中心对齐。
         if (loading) {
             ExpressiveLoadingIndicator(size = 20.dp, modifier = Modifier.offset(y = HeaderIconLift))
         } else {
@@ -451,8 +449,8 @@ private fun HeaderActionButton(
     }
 }
 
-/** 头部图标在 40dp 点击框内的上抬量，让图标与日期那一行视觉对齐。 */
-private val HeaderIconLift = (-5).dp
+/** 头部图标在 30dp 高点击框内的上抬量，让图标与日期那一行视觉对齐。 */
+private val HeaderIconLift = (-2).dp
 
 /** 周次与手势翻页共用同一个页码序列，弹窗不再引入另一套日期选择状态。 */
 @Composable
