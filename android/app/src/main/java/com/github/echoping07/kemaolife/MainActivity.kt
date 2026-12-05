@@ -74,7 +74,7 @@ import com.github.echoping07.kemaolife.ui.FloatingNavItemData
 import com.github.echoping07.kemaolife.ui.LocalAnimationsEnabled
 import com.github.echoping07.kemaolife.ui.MoreScreen
 import com.github.echoping07.kemaolife.ui.PageBottomPadding
-import com.github.echoping07.kemaolife.ui.ProbeDialog
+import com.github.echoping07.kemaolife.ui.ProbeSheet
 import com.github.echoping07.kemaolife.ui.SettingsChildScreen
 import com.github.echoping07.kemaolife.ui.SettingsOverviewScreen
 import com.github.echoping07.kemaolife.ui.SettingsPage
@@ -240,9 +240,9 @@ private fun AppRoot(
         }
     }
 
-    // 设置页三个功能域详情页的「测试」都进同一个弹窗，避免各写一套展示。
+    // 设置页三个功能域详情页的「测试」都进同一个底部面板，避免各写一套展示。
     state.probe?.let { probe ->
-        ProbeDialog(
+        ProbeSheet(
             state = probe,
             onClose = viewModel::closeProbe,
             onRetry = { viewModel.runProbe(probe.target) },

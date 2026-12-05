@@ -1,10 +1,12 @@
 package com.github.echoping07.kemaolife.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,22 +19,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -55,7 +61,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.DaySchedule
 import com.github.echoping07.kemaolife.data.Entry
@@ -218,7 +223,7 @@ internal fun TimetableScreen(
     }
 
     if (showWeekPicker) {
-        WeekPickerDialog(
+        WeekPickerSheet(
             weeks = pages,
             selectedWeek = week?.week,
             currentWeek = state.currentWeek,
@@ -236,19 +241,16 @@ internal fun TimetableScreen(
     }
 
     detail?.let { target ->
-        AlertDialog(
-            onDismissRequest = { detail = null },
-            confirmButton = {
-                TextButton(onClick = { detail = null }) { Text(stringResource(R.string.action_ok)) }
-            },
-            shape = MaterialTheme.shapes.extraLarge,
-            text = { CourseDetail(entry = target.entry, day = target.day) },
+        CourseDetailSheet(
+            entry = target.entry,
+            day = target.day,
+            onDismiss = { detail = null },
         )
     }
 
-    // 导出弹层：确认文件名与数据时间后再落到用户选的位置（SAF，不需要存储权限）。
+    // 导出底部面板：确认文件名与数据时间后再落到用户选的位置（SAF，不需要存储权限）。
     state.exportSheet?.let { sheet ->
-        TimetableExportDialog(state = sheet, onDismiss = { viewModel.closeExport() })
+        TimetableExportSheet(state = sheet, onDismiss = { viewModel.closeExport() })
     }
 }
 
@@ -452,9 +454,10 @@ private fun HeaderActionButton(
 /** 头部图标在 30dp 高点击框内的上抬量，让图标与日期那一行视觉对齐。 */
 private val HeaderIconLift = (-2).dp
 
-/** 周次与手势翻页共用同一个页码序列，弹窗不再引入另一套日期选择状态。 */
+/** 周次与手势翻页共用同一个页码序列，底部面板不再引入另一套日期选择状态。 */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WeekPickerDialog(
+private fun WeekPickerSheet(
     weeks: List<Int>,
     selectedWeek: Int?,
     currentWeek: Int?,
@@ -462,58 +465,158 @@ private fun WeekPickerDialog(
     onBackToCurrent: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        val listState = rememberLazyListState(
-            initialFirstVisibleItemIndex = weeks.indexOf(selectedWeek).coerceAtLeast(0),
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val initialRowIndex = (weeks.indexOf(selectedWeek).coerceAtLeast(0) / 4) * 4
+    val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = initialRowIndex)
+    val subtitle = currentWeek?.let { stringResource(R.string.week_actual_current, it) }
+        ?: stringResource(R.string.week_not_current)
+    val isViewingCurrent = selectedWeek != null && currentWeek != null && selectedWeek == currentWeek
+
+    ExpressiveModalBottomSheet(onDismissRequest = onDismiss) {
+        ExpressiveSheetHeader(
+            title = stringResource(R.string.timetable_pick_week),
+            subtitle = subtitle,
         )
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        Spacer(Modifier.height(16.dp))
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(4),
+            state = gridState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = screenHeight * 0.44f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(vertical = 2.dp),
         ) {
-            Column(modifier = Modifier.padding(vertical = 20.dp)) {
-                Text(
-                    text = stringResource(R.string.timetable_pick_week),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(horizontal = 24.dp),
+            items(weeks, key = { it }) { week ->
+                WeekPickerTile(
+                    week = week,
+                    selected = week == selectedWeek,
+                    isCurrent = week == currentWeek,
+                    onClick = { onSelect(week) },
                 )
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.heightIn(max = 420.dp).padding(top = 10.dp),
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OutlinedButton(
+                onClick = onDismiss,
+                shape = CircleShape,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(ExpressiveSheetButtonHeight),
+            ) {
+                Text(
+                    text = stringResource(android.R.string.cancel),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            if (isViewingCurrent) {
+                FilledTonalButton(
+                    onClick = onBackToCurrent,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .height(ExpressiveSheetButtonHeight),
                 ) {
-                    items(weeks, key = { it }) { week ->
-                        val selected = week == selectedWeek
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(role = Role.Button) { onSelect(week) }
-                                .padding(horizontal = 24.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.week_only, week),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (week == currentWeek) {
-                                Text(
-                                    text = stringResource(R.string.week_current_label),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        text = stringResource(R.string.week_current),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+            } else {
+                Button(
+                    onClick = onBackToCurrent,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .height(ExpressiveSheetButtonHeight),
                 ) {
-                    TextButton(onClick = onBackToCurrent) { Text(stringResource(R.string.week_current)) }
-                    TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+                    Text(
+                        text = stringResource(R.string.week_current),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun WeekPickerTile(
+    week: Int,
+    selected: Boolean,
+    isCurrent: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = when {
+        selected -> CircleShape
+        isCurrent -> appShape(20.dp)
+        else -> appShape(16.dp)
+    }
+    val containerColor = when {
+        selected -> MaterialTheme.colorScheme.primary
+        isCurrent -> MaterialTheme.colorScheme.secondaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val contentColor = when {
+        selected -> MaterialTheme.colorScheme.onPrimary
+        isCurrent -> MaterialTheme.colorScheme.onSecondaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val border = if (isCurrent && !selected) {
+        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+    } else {
+        null
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = containerColor,
+        border = border,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.week_only, week),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (selected || isCurrent) FontWeight.Bold else FontWeight.Medium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (isCurrent) {
+                Text(
+                    text = stringResource(R.string.week_current_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.86f)
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -821,63 +924,146 @@ private fun CourseMetaText(
     )
 }
 
+private data class CourseDetailField(
+    val label: String,
+    val value: String,
+    val supporting: String = "",
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CourseDetail(entry: Entry, day: DaySchedule?) {
+private fun CourseDetailSheet(
+    entry: Entry,
+    day: DaySchedule?,
+    onDismiss: () -> Unit,
+) {
     val palette = coursePalette(entry.name)
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(12.dp)
-                    .clip(CircleShape)
-                    .background(palette.container),
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = day?.let { "${prettyDate(it.date)}  ·  周${it.weekdayCn}" }.orEmpty(),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = entry.name,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val periodsText = if (entry.periods.isNotBlank()) {
+        stringResource(R.string.detail_periods, entry.periods)
+    } else {
+        ""
+    }
+    val detailFields = buildList {
+        add(
+            CourseDetailField(
+                label = stringResource(R.string.detail_time),
+                value = entry.time,
+                supporting = periodsText,
+            ),
         )
-        Spacer(Modifier.height(16.dp))
-        CourseDetailRow(stringResource(R.string.detail_time), entry.time, entry.periods)
         if (entry.location.isNotBlank()) {
-            CourseDetailRow(stringResource(R.string.detail_location), entry.location)
+            // 详情面板始终显示原始完整地点，不受课室显示优化设置影响（docs/android.md §3）。
+            add(
+                CourseDetailField(
+                    label = stringResource(R.string.detail_location),
+                    value = entry.location,
+                ),
+            )
         }
         if (entry.teacher.isNotBlank()) {
-            CourseDetailRow(stringResource(R.string.detail_teacher), entry.teacher)
+            add(
+                CourseDetailField(
+                    label = stringResource(R.string.detail_teacher),
+                    value = entry.teacher,
+                ),
+            )
         }
         if (entry.weeksText.isNotBlank()) {
-            CourseDetailRow(stringResource(R.string.detail_weeks), entry.weeksText)
+            add(
+                CourseDetailField(
+                    label = stringResource(R.string.detail_weeks),
+                    value = entry.weeksText,
+                ),
+            )
         }
     }
-}
 
-@Composable
-private fun CourseDetailRow(label: String, value: String, supporting: String = "") {
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(64.dp),
-        )
-        Column {
-            Text(text = value, style = MaterialTheme.typography.bodyMedium)
-            if (supporting.isNotBlank()) {
-                Text(
-                    text = stringResource(R.string.detail_periods, supporting),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    ExpressiveModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = screenHeight * 0.66f)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            // 课程色块主视觉横幅：承接网格课程色，强化点击后的视觉连续性。
+            Surface(
+                shape = appShape(PageCorners.Nested),
+                color = palette.container,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+                    val dateLabel = day?.let { "${prettyDate(it.date)} · 周${it.weekdayCn}" }.orEmpty()
+                    if (dateLabel.isNotBlank()) {
+                        Text(
+                            text = dateLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = palette.onContainer.copy(alpha = 0.78f),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    Text(
+                        text = entry.name,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.onContainer,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            detailFields.forEachIndexed { index, field ->
+                if (index > 0) GroupGap()
+                ExpressiveSheetGroupSurface(
+                    position = groupPositionFor(index, detailFields.size),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                    ) {
+                        Text(
+                            text = field.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = field.value,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (field.supporting.isNotBlank()) {
+                            Text(
+                                text = field.supporting,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
+
+        Spacer(Modifier.height(18.dp))
+        FilledTonalButton(
+            onClick = onDismiss,
+            shape = CircleShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(ExpressiveSheetButtonHeight),
+        ) {
+            Text(
+                text = stringResource(R.string.action_ok),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Spacer(Modifier.height(20.dp))
     }
 }
 
