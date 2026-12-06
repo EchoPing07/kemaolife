@@ -244,12 +244,17 @@ func (w *mainWindow) timetableGrid(c *myui.Context) {
 					cc := courseColorFor(block.entry.Name, t.Dark)
 					detail := mainDetailText(w.state.Days[block.day], block.entry)
 					shownLocation := mainEntryLocation(block.entry, displayOpt)
+					teacher := strings.TrimSpace(block.entry.Teacher)
+					padV := float32(6)
+					if spanRows < 2 {
+						padV = 4
+					}
 					course := myui.ButtonBase(c.Key(struct{ day, from, column, index int }{
 						block.day, block.from, block.column, blockIndex,
 					})).Absolute().
 						Left(x).Top(y).Width(width).Height(height).Column().
 						AlignItems(myui.Start).Justify(myui.Start).
-						Padding(7, 8, 7, 10).Gap(2).Radius(6).
+						Padding(padV, 7, padV, 9).Gap(2).Radius(6).
 						Border(1, cc.border).
 						Clip().Label(detail).Tooltip(detail)
 					if course.Hovered() {
@@ -274,9 +279,28 @@ func (w *mainWindow) timetableGrid(c *myui.Context) {
 								nameText.MaxLines(2)
 							}
 						}
-						myui.Text(c, mainTextOr(block.entry.Periods, "—")+" 节").FontSize(10).
+						if spanRows < 2 {
+							metaText := myui.Text(c, mainCompactCourseMeta(block.entry, shownLocation, teacher)).FontSize(10).
+								TextColor(cc.text.Alpha(0.76)).FontFeatures("tnum")
+							if displayOpt.hideOverflow {
+								metaText.MaxLines(1)
+							}
+							return
+						}
+						metaLine := mainTextOr(block.entry.Periods, "—") + " 节"
+						if teacher != "" {
+							metaLine += " · " + teacher
+						}
+						metaText := myui.Text(c, metaLine).FontSize(10).
 							TextColor(cc.text.Alpha(0.76)).FontFeatures("tnum")
-						if height >= 70 && shownLocation != "" {
+						if displayOpt.hideOverflow {
+							if spanRows >= 4 {
+								metaText.MaxLines(2)
+							} else {
+								metaText.MaxLines(1)
+							}
+						}
+						if shownLocation != "" {
 							locText := myui.Text(c, shownLocation).FontSize(10).
 								TextColor(cc.text.Alpha(0.72))
 							if displayOpt.hideOverflow {
@@ -359,6 +383,19 @@ func courseMetaRow(c *myui.Context, icon *myui.SVG, label, value string) {
 		myui.Text(c, label).Width(42).Shrink(0).FontSize(12).TextColor(t.TextMuted)
 		myui.Text(c, value).FontSize(13).TextColor(t.Text).Selectable().Grow(1).FontFeatures("tnum")
 	})
+}
+
+func mainCompactCourseMeta(entry model.Entry, shownLocation, teacher string) string {
+	switch {
+	case shownLocation != "" && teacher != "":
+		return shownLocation + " · " + teacher
+	case shownLocation != "":
+		return shownLocation
+	case teacher != "":
+		return teacher
+	default:
+		return mainTextOr(entry.Periods, "—") + " 节"
+	}
 }
 
 func mainDetailText(day model.DaySchedule, entry model.Entry) string {

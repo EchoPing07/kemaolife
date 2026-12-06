@@ -23,7 +23,7 @@ func testMainWindow(page int) *mainWindow {
 			},
 			Week: 12, LastWeek: 20,
 			Days: []model.DaySchedule{{Date: model.Date{Year: 2026, Month: 11, Day: 16}, WeekdayCn: "一", InSemester: true,
-				Entries: []model.Entry{{Name: "示例课程", Periods: "1-2", Time: "08:30~10:00", Location: "示例地点"}}}},
+				Entries: []model.Entry{{Name: "示例课程", Periods: "1-2", Time: "08:30~10:00", Location: "示例地点", Teacher: "示例教师"}}}},
 			HasReport: true,
 			Report: model.ElectricityReport{
 				Status: model.ElectricityStatus{Balance: 20, Unit: "度", CollectedAt: "2026-11-17T08:00:00+08:00"},
@@ -342,6 +342,37 @@ func TestTimetableAndTodayRespectLocationDisplaySettings(t *testing.T) {
 		tt := myui.NewTester(w.view, 1180, 760)
 		if !tt.HasText("10-302软件实训室") || tt.HasText("@10-302") {
 			t.Errorf("page=%d 关闭优化与@后应展示原始地点；当前文本：%q", page, tt.Texts())
+		}
+		if !tt.HasText("示例教师") {
+			t.Errorf("page=%d 应展示任课教师；当前文本：%q", page, tt.Texts())
+		}
+	}
+}
+
+func TestTimetableGridDisplaysTeacher(t *testing.T) {
+	w := testMainWindow(mainPageTimetable)
+	w.state.Days = []model.DaySchedule{
+		{
+			Date: model.Date{Year: 2026, Month: 11, Day: 16}, WeekdayCn: "一", InSemester: true,
+			Entries: []model.Entry{
+				{Name: "两节课程", Periods: "1-2", Location: "10-302软件实训室", ShortLocation: "10-302", Teacher: "教师甲"},
+				{Name: "无师课程", Periods: "3-4", Location: "教学楼201", ShortLocation: "201", Teacher: ""},
+				{Name: "单节课程", Periods: "5", Location: "实验楼A101", ShortLocation: "A101", Teacher: "教师乙"},
+				{Name: "四节实验", Periods: "9-12", Location: "6号楼-219实训室", ShortLocation: "6号楼-219", Teacher: "教师丙"},
+			},
+		},
+	}
+
+	// 覆盖默认尺寸与最小尺寸，确认均完整渲染教师与地点且无多余分隔符。
+	for _, sz := range [][2]int{{1180, 760}, {960, 640}} {
+		tt := myui.NewTester(w.view, sz[0], sz[1])
+		for _, want := range []string{"1-2 节 · 教师甲", "@10-302", "3-4 节", "@201", "@A101 · 教师乙", "9-12 节 · 教师丙", "@6号楼-219"} {
+			if !tt.HasText(want) {
+				t.Errorf("size=%dx%d 课表网格缺少 %q；当前文本：%q", sz[0], sz[1], want, tt.Texts())
+			}
+		}
+		if tt.HasText("3-4 节 ·") {
+			t.Errorf("size=%dx%d 无教师课程不应出现多余分隔符；当前文本：%q", sz[0], sz[1], tt.Texts())
 		}
 	}
 }
