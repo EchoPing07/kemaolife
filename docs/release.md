@@ -63,7 +63,7 @@ CLI 包内含 `kemaolife` / `LICENSE` / `INSTALL.txt`，Linux 与 macOS 同构�
 
 | 工作流 | 触发 | 内容 |
 |---|---|---|
-| [`ci.yml`](../.github/workflows/ci.yml) | PR / main | `gofmt` / `go vet` / `go test`；分层与浏览器内核守线；隐私占位符检查；linux / darwin（amd64 + arm64）/ windows（amd64 + arm64）/ android 交叉编译与 darwin vet；托盘 PE GUI 子系统；安装脚本 BOM / CRLF |
+| [`ci.yml`](../.github/workflows/ci.yml) | PR / main | `gofmt` / `go vet` / `go test`；分层与浏览器内核守线；隐私占位符检查；linux / darwin（amd64 + arm64）/ windows（amd64 + arm64）/ android 交叉编译与 darwin vet；托盘 PE GUI 子系统；Windows 安装脚本 BOM / CRLF；CLI 安装脚本语法、`shellcheck` 与模拟安装自测 |
 | [`ci-android.yml`](../.github/workflows/ci-android.yml) | Android 路径变更 | 完整 Android 构建（JDK 17 / SDK 34 / NDK r27c / gomobile，见 [`.github/actions/setup-android-gomobile/`](../.github/actions/setup-android-gomobile/)）+ Kotlin 单测 |
 | [`release.yml`](../.github/workflows/release.yml) | `vX.Y.Z` tag | §2 发布流程 |
 

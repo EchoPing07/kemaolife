@@ -459,4 +459,41 @@ window.addEventListener('DOMContentLoaded', () => {
   if (['mobile', 'desktop', 'cli'].includes(initialView)) {
     switchView(initialView, false);
   }
+
+  const copyBtn = document.getElementById('copyCliInstallBtn');
+  const copyText = document.getElementById('copyCliInstallText');
+  if (copyBtn && copyText) {
+    const installCmd = 'curl -fsSL https://raw.githubusercontent.com/EchoPing07/kemaolife/main/install.sh | sh';
+    let copyTimer = null;
+    const markCopied = () => {
+      copyBtn.classList.add('is-copied');
+      copyText.textContent = '已复制';
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => {
+        copyBtn.classList.remove('is-copied');
+        copyText.textContent = '复制';
+      }, 2000);
+    };
+    copyBtn.addEventListener('click', async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(installCmd);
+          markCopied();
+          return;
+        }
+      } catch (e) {}
+      const ta = document.createElement('textarea');
+      ta.value = installCmd;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        markCopied();
+      } catch (e) {}
+      document.body.removeChild(ta);
+    });
+  }
 });

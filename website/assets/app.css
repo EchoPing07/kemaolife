@@ -101,3 +101,45 @@ h1, h2, h3, .font-display {
   .os-pill svg { display: none; }
   .os-pill { gap: 0; }
 }
+.cli-install-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background-color: #1A1B22;
+  color: #E4E6F2;
+}
+.cli-install-code {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+.cli-install-prompt {
+  color: #8E92A8;
+  user-select: none;
+}
+.cli-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background-color: rgba(255, 255, 255, 0.1);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.cli-copy-btn:hover {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+.cli-copy-btn.is-copied {
+  background-color: #4A53A6;
+  color: #FFFFFF;
+}

@@ -35,7 +35,7 @@
 
 从 [Releases](https://github.com/EchoPing07/kemaolife/releases) 下载对应产物（五类 12 个包，清单见 [构建与发布](./docs/release.md)）：
 
-- **CLI**：解压 tar.gz 后 `install -m 0755 kemaolife ~/.local/bin/kemaolife`，然后 `kemaolife config init` → `kemaolife --json timetable`。详见 [CLI 手册](./docs/cli.md)。
+- **CLI**：一键安装 `curl -fsSL https://raw.githubusercontent.com/EchoPing07/kemaolife/main/install.sh | sh`（也可手动下载 tar.gz 解压安装），然后 `kemaolife config init` → `kemaolife --json timetable`。详见 [CLI 手册](./docs/cli.md)。
 - **Windows**：解压 zip 后双击 `install.bat`，无需管理员权限。详见 [Windows 主窗口与托盘](./docs/windows.md)。
 - **Android**：下载对应架构的 APK 直接安装（多数手机用 `arm64-v8a`），新版覆盖安装即可保留凭据。详见 [Android App](./docs/android.md)。
 
