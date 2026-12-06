@@ -8,29 +8,36 @@ CLI **没有校园网能力**：不判态、不认证、不存校园网凭据。
 
 ### 一键安装脚本（推荐）
 
-Linux 与 macOS 通用，自动识别系统与 CPU 架构（Apple Silicon 在 Rosetta 2 终端下优先安装原生 `arm64`）、从 Releases 下载并校验 `SHA256SUMS`，安装到 `~/.local/bin/kemaolife`：
+Linux 与 macOS 通用，集**安装、更新、切换版本、卸载**于一体。自动识别系统与 CPU 架构（Apple Silicon 在 Rosetta 2 终端下优先安装原生 `arm64`）、检测本机已有安装位置与版本、从 Releases 下载并校验 `SHA256SUMS`（网络抖动自动重试 3 次）：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/EchoPing07/kemaolife/main/install.sh | sh
 ```
 
-常用选项与环境变量（命令行参数优先级高于环境变量）：
+- **交互模式**：在终端直接执行上述命令会拉起交互菜单，可按提示选择「安装 / 更新到最新版」「切换指定版本」「卸载（可选同时清理配置与缓存）」，并支持回车确认默认目录（沿用已有安装位置；未安装时普通用户默认 `~/.local/bin`，root 默认 `/usr/local/bin`）与可选 GitHub 镜像前缀。
+- **非交互模式**（CI / 自动化或传入动作参数时自动跳过菜单）：
 
 ```bash
-# 指定版本（支持 vX.Y.Z 或 X.Y.Z，默认 latest）
+# 直接安装或更新到最新版（不弹菜单）
+curl -fsSL https://raw.githubusercontent.com/EchoPing07/kemaolife/main/install.sh | sh -s -- --yes
+
+# 检查更新（已是最新版则跳过下载；加 --force 强制重装）
+curl -fsSL https://raw.githubusercontent.com/EchoPing07/kemaolife/main/install.sh | sh -s -- --update
+
+# 指定版本（支持 vX.Y.Z 或 X.Y.Z）
 curl -fsSL https://raw.githubusercontent.com/EchoPing07/kemaolife/main/install.sh | sh -s -- --version v0.7.3
 
-# 自定义安装目录（默认 ~/.local/bin）
-curl -fsSL https://raw.githubusercontent.com/EchoPing07/kemaolife/main/install.sh | sh -s -- --dir /usr/local/bin
+# 自定义安装目录
+curl -fsSL https://raw.githubusercontent.com/EchoPing07/kemaolife/main/install.sh | sh -s -- --yes --dir /usr/local/bin
 
 # 校园网或国内网络访问 GitHub 较慢时，指定加速镜像前缀（将拼接在 GitHub URL 前）
-curl -fsSL https://raw.githubusercontent.com/EchoPing07/kemaolife/main/install.sh | KEMAOLIFE_MIRROR=https://mirror.example.com sh
+curl -fsSL https://raw.githubusercontent.com/EchoPing07/kemaolife/main/install.sh | KEMAOLIFE_MIRROR=https://mirror.example.com sh -s -- --yes
 
-# 卸载二进制（保留 ~/.config/kemaolife 与 ~/.cache/kemaolife）
+# 卸载二进制（默认保留 ~/.config/kemaolife 与 ~/.cache/kemaolife；加 --purge 一并删除）
 curl -fsSL https://raw.githubusercontent.com/EchoPing07/kemaolife/main/install.sh | sh -s -- --uninstall
 ```
 
-等价环境变量：`KEMAOLIFE_VERSION`、`KEMAOLIFE_INSTALL_DIR`、`KEMAOLIFE_MIRROR`、`KEMAOLIFE_BASE_URL`（自建镜像替换仓库根地址）。脚本同时兼容 `wget`；升级时直接重跑安装命令即可覆盖。macOS 包仍未经 Apple 签名与公证、未经过实机测试，见 [§6](#6-macos-注意事项试验性支持)。
+等价环境变量：`KEMAOLIFE_VERSION`、`KEMAOLIFE_INSTALL_DIR`、`KEMAOLIFE_MIRROR`、`KEMAOLIFE_BASE_URL`（自建镜像替换仓库根地址）。脚本同时兼容 `wget`。macOS 包仍未经 Apple 签名与公证、未经过实机测试，见 [§6](#6-macos-注意事项试验性支持)。
 
 ### 手动下载预编译包
 

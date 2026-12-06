@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""本地 mock HTTP 端到端测试根目录 install.sh，不访问外部网络。"""
+"""本地 mock HTTP 端到端测试根目录 install.sh（含交互菜单与非交互模式），不访问外部网络。"""
 import hashlib
 import http.server
 import io
@@ -7,7 +7,6 @@ import os
 import shutil
 import socketserver
 import subprocess
-import sys
 import tarfile
 import tempfile
 import threading
@@ -48,12 +47,13 @@ def sha256_hex(data: bytes) -> str:
 
 
 class MockReleaseServer:
-    """模拟 GitHub Releases 的重定向与资产下载，同时支持镜像前缀路径。"""
+    """模拟 GitHub Releases 的重定向、资产下载、镜像前缀与瞬断重试。"""
 
     def __init__(self):
         self.assets = {}
         self.requests = []
         self.bad_checksum_asset = None
+        self.fail_once_paths = set()
 
         latest_linux = make_archive(b"#!/bin/sh\necho 'kemaolife 0.7.3 (mock)'\n")
         latest_darwin = make_archive(b"#!/bin/sh\necho 'kemaolife 0.7.3 darwin (mock)'\n")
@@ -75,13 +75,18 @@ class MockReleaseServer:
 
             def do_GET(self):
                 server_self.requests.append(self.path)
-                # 兼容 KEMAOLIFE_MIRROR 前缀形式：/https://github.com/EchoPing07/kemaolife/...
                 path = self.path
                 mirror_prefix = "/https://github.com/EchoPing07/kemaolife"
                 is_mirror = False
                 if path.startswith(mirror_prefix):
                     is_mirror = True
                     path = path[len(mirror_prefix):]
+
+                if path in server_self.fail_once_paths:
+                    server_self.fail_once_paths.remove(path)
+                    self.send_response(503)
+                    self.end_headers()
+                    return
 
                 if path == "/releases/latest":
                     target = f"/releases/tag/{LATEST_TAG}"
@@ -146,8 +151,9 @@ class TestInstallScript(unittest.TestCase):
     def setUp(self):
         self.server.requests.clear()
         self.server.bad_checksum_asset = None
+        self.server.fail_once_paths.clear()
 
-    def run_install(self, args=None, extra_env=None):
+    def run_install(self, args=None, extra_env=None, stdin_text=None, interactive=False):
         env = os.environ.copy()
         for k in (
             "KEMAOLIFE_VERSION",
@@ -156,13 +162,20 @@ class TestInstallScript(unittest.TestCase):
             "KEMAOLIFE_BASE_URL",
             "KEMAOLIFE_OS",
             "KEMAOLIFE_ARCH",
+            "KEMAOLIFE_INTERACTIVE",
+            "KEMAOLIFE_IGNORE_PATH_EXISTING",
+            "KEMAOLIFE_RETRIES",
         ):
             env.pop(k, None)
+        env["KEMAOLIFE_INTERACTIVE"] = "1" if interactive else "0"
+        env["KEMAOLIFE_IGNORE_PATH_EXISTING"] = "1"
+        env["KEMAOLIFE_RETRIES"] = "2"
         if extra_env:
             env.update(extra_env)
         cmd = [self.sh, INSTALL_SH] + (args or [])
         return subprocess.run(
             cmd,
+            input=stdin_text,
             env=env,
             capture_output=True,
             text=True,
@@ -185,13 +198,14 @@ class TestInstallScript(unittest.TestCase):
         res = self.run_install(["--help"])
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("KEMAOLIFE_MIRROR", res.stdout)
+        self.assertIn("--update", res.stdout)
         self.assertIn("--uninstall", res.stdout)
 
-    def test_install_latest_and_uninstall(self):
+    def test_install_latest_update_and_uninstall(self):
         with tempfile.TemporaryDirectory() as tmp:
             dest = os.path.join(tmp, "bin")
             res = self.run_install(
-                ["--dir", dest],
+                ["--yes", "--dir", dest],
                 extra_env={
                     "KEMAOLIFE_BASE_URL": self.server.base_url,
                     "KEMAOLIFE_OS": "linux",
@@ -206,7 +220,24 @@ class TestInstallScript(unittest.TestCase):
             self.assertIn("/releases/latest", self.server.requests)
             self.assertIn("尚未加入当前 PATH", res.stdout)
 
-            # 卸载
+            # --update 检测到已是最新版时跳过下载
+            self.server.requests.clear()
+            up = self.run_install(
+                ["--update", "--dir", dest],
+                extra_env={
+                    "KEMAOLIFE_BASE_URL": self.server.base_url,
+                    "KEMAOLIFE_OS": "linux",
+                    "KEMAOLIFE_ARCH": "amd64",
+                },
+            )
+            self.assertEqual(up.returncode, 0, up.stderr)
+            self.assertIn("无需更新", up.stdout)
+            self.assertFalse(
+                any(r.endswith(".tar.gz") for r in self.server.requests),
+                self.server.requests,
+            )
+
+            # 卸载并保留配置
             un = self.run_install(["--uninstall", "--dir", dest])
             self.assertEqual(un.returncode, 0, un.stderr)
             self.assertFalse(os.path.exists(binary))
@@ -215,7 +246,6 @@ class TestInstallScript(unittest.TestCase):
     def test_install_pinned_version_and_upgrade(self):
         with tempfile.TemporaryDirectory() as tmp:
             dest = os.path.join(tmp, "bin")
-            # 不带 v 前缀也应规范化
             res1 = self.run_install(
                 ["--version", "0.7.2", "--dir", dest],
                 extra_env={
@@ -230,9 +260,9 @@ class TestInstallScript(unittest.TestCase):
             with open(binary, "rb") as f:
                 self.assertIn(b"0.7.2", f.read())
 
-            # 覆盖升级到 v0.7.3
+            # --update 从 0.7.2 升级到 0.7.3
             res2 = self.run_install(
-                ["--version", "v0.7.3", "--dir", dest],
+                ["--update", "--dir", dest],
                 extra_env={
                     "KEMAOLIFE_BASE_URL": self.server.base_url,
                     "KEMAOLIFE_OS": "linux",
@@ -240,14 +270,105 @@ class TestInstallScript(unittest.TestCase):
                 },
             )
             self.assertEqual(res2.returncode, 0, res2.stderr)
+            self.assertIn("v0.7.2 -> v0.7.3", res2.stdout)
             with open(binary, "rb") as f:
                 self.assertIn(b"0.7.3", f.read())
+
+    def test_interactive_menu_install_skip_switch_and_uninstall_purge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, "bin")
+            cfg_home = os.path.join(tmp, "cfg")
+            cache_home = os.path.join(tmp, "cache")
+            os.makedirs(os.path.join(cfg_home, "kemaolife"))
+            os.makedirs(os.path.join(cache_home, "kemaolife"))
+            base_env = {
+                "KEMAOLIFE_BASE_URL": self.server.base_url,
+                "KEMAOLIFE_OS": "linux",
+                "KEMAOLIFE_ARCH": "amd64",
+                "XDG_CONFIG_HOME": cfg_home,
+                "XDG_CACHE_HOME": cache_home,
+            }
+
+            # 1) 菜单选 1：回车沿用默认目录、回车直连 GitHub
+            res_install = self.run_install(
+                ["--dir", dest],
+                extra_env=base_env,
+                stdin_text="1\n\n\n",
+                interactive=True,
+            )
+            self.assertEqual(res_install.returncode, 0, f"stdout={res_install.stdout}\nstderr={res_install.stderr}")
+            self.assertIn("科贸生活 · kemaolife CLI 管理脚本", res_install.stdout)
+            self.assertIn("当前状态：未安装", res_install.stdout)
+            binary = os.path.join(dest, "kemaolife")
+            self.assertTrue(os.path.isfile(binary))
+
+            # 2) 已是最新版时再次选 1，回车跳过重装
+            self.server.requests.clear()
+            res_skip = self.run_install(
+                ["--dir", dest],
+                extra_env=base_env,
+                stdin_text="1\n\n\n\n",
+                interactive=True,
+            )
+            self.assertEqual(res_skip.returncode, 0, res_skip.stderr)
+            self.assertIn("已安装 v0.7.3", res_skip.stdout)
+            self.assertIn("已跳过重装", res_skip.stdout)
+            self.assertFalse(any(r.endswith(".tar.gz") for r in self.server.requests))
+
+            # 3) 菜单选 2：切换指定版本 0.7.2
+            res_switch = self.run_install(
+                ["--dir", dest],
+                extra_env=base_env,
+                stdin_text="2\n0.7.2\n\n\n",
+                interactive=True,
+            )
+            self.assertEqual(res_switch.returncode, 0, res_switch.stderr)
+            with open(binary, "rb") as f:
+                self.assertIn(b"0.7.2", f.read())
+
+            # 4) 菜单选 3：确认卸载并清理配置与缓存
+            res_un = self.run_install(
+                ["--dir", dest],
+                extra_env=base_env,
+                stdin_text="3\ny\ny\n",
+                interactive=True,
+            )
+            self.assertEqual(res_un.returncode, 0, res_un.stderr)
+            self.assertFalse(os.path.exists(binary))
+            self.assertFalse(os.path.exists(os.path.join(cfg_home, "kemaolife")))
+            self.assertFalse(os.path.exists(os.path.join(cache_home, "kemaolife")))
+
+            # 5) 菜单选 0：直接退出
+            res_exit = self.run_install(
+                ["--dir", dest],
+                extra_env=base_env,
+                stdin_text="0\n",
+                interactive=True,
+            )
+            self.assertEqual(res_exit.returncode, 0, res_exit.stderr)
+            self.assertIn("已退出", res_exit.stdout)
+
+    def test_retry_recovers_from_transient_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, "bin")
+            self.server.fail_once_paths.add(f"/releases/download/{LATEST_TAG}/SHA256SUMS")
+            res = self.run_install(
+                ["--yes", "--dir", dest],
+                extra_env={
+                    "KEMAOLIFE_BASE_URL": self.server.base_url,
+                    "KEMAOLIFE_OS": "linux",
+                    "KEMAOLIFE_ARCH": "amd64",
+                },
+            )
+            self.assertEqual(res.returncode, 0, f"stdout={res.stdout}\nstderr={res.stderr}")
+            self.assertIn("正在重试", res.stderr)
+            self.assertTrue(os.path.isfile(os.path.join(dest, "kemaolife")))
 
     def test_mirror_prefix(self):
         with tempfile.TemporaryDirectory() as tmp:
             dest = os.path.join(tmp, "bin")
             res = self.run_install(
-                ["--dir", dest, "--mirror", self.server.base_url + "/"],
+                ["--yes", "--dir", dest, "--mirror", self.server.base_url + "/"],
                 extra_env={
                     "KEMAOLIFE_OS": "linux",
                     "KEMAOLIFE_ARCH": "amd64",
@@ -264,7 +385,7 @@ class TestInstallScript(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             dest = os.path.join(tmp, "bin")
             res = self.run_install(
-                ["--dir", dest],
+                ["--yes", "--dir", dest],
                 extra_env={
                     "KEMAOLIFE_BASE_URL": self.server.base_url,
                     "KEMAOLIFE_OS": "darwin",
@@ -283,7 +404,7 @@ class TestInstallScript(unittest.TestCase):
                 f"/releases/download/{LATEST_TAG}/kemaolife_{LATEST_VER}_linux_amd64.tar.gz"
             )
             res = self.run_install(
-                ["--dir", dest],
+                ["--yes", "--dir", dest],
                 extra_env={
                     "KEMAOLIFE_BASE_URL": self.server.base_url,
                     "KEMAOLIFE_OS": "linux",
@@ -309,7 +430,7 @@ class TestInstallScript(unittest.TestCase):
 
     def test_windows_os_rejected(self):
         res = self.run_install(
-            [],
+            ["--yes"],
             extra_env={
                 "KEMAOLIFE_BASE_URL": self.server.base_url,
                 "KEMAOLIFE_OS": "MINGW64_NT-10.0",
@@ -319,7 +440,7 @@ class TestInstallScript(unittest.TestCase):
         self.assertIn("Windows 暂不提供 CLI", res.stderr)
 
     def test_piped_stdin_with_env_vars(self):
-        """模拟 curl -fsSL .../install.sh | KEMAOLIFE_VERSION=... sh 的管道执行方式。"""
+        """模拟 curl -fsSL .../install.sh | KEMAOLIFE_VERSION=... sh 的非交互管道执行。"""
         with tempfile.TemporaryDirectory() as tmp:
             dest = os.path.join(tmp, "bin")
             env = os.environ.copy()
@@ -329,6 +450,8 @@ class TestInstallScript(unittest.TestCase):
                 "KEMAOLIFE_INSTALL_DIR": dest,
                 "KEMAOLIFE_OS": "linux",
                 "KEMAOLIFE_ARCH": "amd64",
+                "KEMAOLIFE_INTERACTIVE": "0",
+                "KEMAOLIFE_IGNORE_PATH_EXISTING": "1",
             })
             with open(INSTALL_SH, "r", encoding="utf-8") as f:
                 script_text = f.read()
