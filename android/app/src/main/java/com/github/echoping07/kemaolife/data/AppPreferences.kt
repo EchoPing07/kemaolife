@@ -144,16 +144,66 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_CAMPUS_WIFI_ONLY, true)
         set(value) = prefs.editCommit { putBoolean(KEY_CAMPUS_WIFI_ONLY, value) }
 
-    /**
-     * 请求记录开关（默认关闭，docs/contract.md §6 规则 10）。
-     *
-     * 为什么要落盘：Go 侧记录器只存进程内存，进程被系统杀死后内容就没了；
-     * 开关状态必须跨进程存活，否则每次冷启动都要用户重新打开。
-     * 记录内容本身**不**落盘（含 Cookie 等凭据，等同凭据，P6）。
-     */
+    /** 请求记录开关（默认关闭，docs/contract.md §6 规则 10）。 */
     var requestLogEnabled: Boolean
         get() = prefs.getBoolean(KEY_REQUEST_LOG, false)
         set(value) = prefs.editCommit { putBoolean(KEY_REQUEST_LOG, value) }
+
+    /** 启动/回前台自动检查更新开关（默认打开，24h 成功冷却 / 6h 失败冷却，docs/android.md §8）。 */
+    var autoUpdateCheckEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_UPDATE_CHECK_ENABLED, DEFAULT_AUTO_UPDATE_CHECK_ENABLED)
+        set(value) = prefs.editCommit { putBoolean(KEY_AUTO_UPDATE_CHECK_ENABLED, value) }
+
+    /** 上次自动检查更新的 wall-clock 毫秒时刻（跨重启保留 24h / 6h 冷却）。 */
+    val lastUpdateCheckAtMs: Long
+        get() = prefs.getLong(KEY_LAST_UPDATE_CHECK_AT_MS, 0L)
+
+    /** 上次自动检查更新是否成功（决定使用 24h 还是 6h 冷却）。 */
+    val lastUpdateCheckSucceeded: Boolean
+        get() = prefs.getBoolean(KEY_LAST_UPDATE_CHECK_SUCCEEDED, false)
+
+    /** 原子记录一次更新检查时刻与结果。 */
+    fun recordUpdateCheck(checkedAtMs: Long, succeeded: Boolean) {
+        prefs.editCommit {
+            putLong(KEY_LAST_UPDATE_CHECK_AT_MS, checkedAtMs)
+            putBoolean(KEY_LAST_UPDATE_CHECK_SUCCEEDED, succeeded)
+        }
+    }
+
+    /** 已投递过系统通知的新版本号（同版本只提醒一次）。 */
+    var lastNotifiedUpdateVersion: String
+        get() = prefs.getString(KEY_LAST_NOTIFIED_UPDATE_VERSION, "").orEmpty()
+        set(value) = prefs.editCommit { putString(KEY_LAST_NOTIFIED_UPDATE_VERSION, value) }
+
+    /** 最近发现的新版本元数据 JSON（用于点击通知秒开弹层与设置/关于页安静提示）。 */
+    var cachedUpdateJson: String
+        get() = prefs.getString(KEY_CACHED_UPDATE_JSON, "").orEmpty()
+        set(value) = prefs.editCommit { putString(KEY_CACHED_UPDATE_JSON, value) }
+
+    /** 正在进行的系统 DownloadManager 下载任务 ID（<= 0 表示无）。 */
+    val activeUpdateDownloadId: Long
+        get() = prefs.getLong(KEY_ACTIVE_UPDATE_DOWNLOAD_ID, -1L)
+
+    /** 正在进行的系统下载对应的 APK 文件名。 */
+    val activeUpdateDownloadFileName: String
+        get() = prefs.getString(KEY_ACTIVE_UPDATE_DOWNLOAD_FILE, "").orEmpty()
+
+    /** 原子保存当前系统下载任务信息。 */
+    fun setActiveUpdateDownload(downloadId: Long, fileName: String) {
+        prefs.editCommit {
+            putLong(KEY_ACTIVE_UPDATE_DOWNLOAD_ID, downloadId)
+            putString(KEY_ACTIVE_UPDATE_DOWNLOAD_FILE, fileName)
+        }
+    }
+
+    /** 清除新版本缓存与活动下载记录（已是最新版或升级完成后调用）。 */
+    fun clearCachedUpdate() {
+        prefs.editCommit {
+            remove(KEY_CACHED_UPDATE_JSON)
+            remove(KEY_ACTIVE_UPDATE_DOWNLOAD_ID)
+            remove(KEY_ACTIVE_UPDATE_DOWNLOAD_FILE)
+        }
+    }
 
     /**
      * 上次课表同步**尝试**时刻（`SystemClock.elapsedRealtime()`，单调时钟）。
@@ -273,6 +323,7 @@ class AppPreferences(context: Context) {
         const val DEFAULT_PREFIX_LOCATION_AT = true
         const val DEFAULT_HIDE_TIMETABLE_OVERFLOW = false
         const val DEFAULT_OPTIMIZE_LOCATION_EXPORT = false
+        const val DEFAULT_AUTO_UPDATE_CHECK_ENABLED = true
 
         /** 电费低阈值通知默认值（docs/android.md）：默认打开、按电费 10 度提醒，预计天数默认 3 天。 */
         const val DEFAULT_ELECTRICITY_ALERT_ENABLED = true
@@ -453,5 +504,12 @@ class AppPreferences(context: Context) {
         private const val KEY_LAST_ELECTRICITY = "last_electricity_at"
         private const val KEY_ELECTRICITY_CACHE = "electricity_cache_json"
         private const val KEY_TIMETABLE_CACHE = "timetable_cache_json"
+        private const val KEY_AUTO_UPDATE_CHECK_ENABLED = "auto_update_check_enabled"
+        private const val KEY_LAST_UPDATE_CHECK_AT_MS = "last_update_check_at_ms"
+        private const val KEY_LAST_UPDATE_CHECK_SUCCEEDED = "last_update_check_succeeded"
+        private const val KEY_LAST_NOTIFIED_UPDATE_VERSION = "last_notified_update_version"
+        private const val KEY_CACHED_UPDATE_JSON = "cached_update_json"
+        private const val KEY_ACTIVE_UPDATE_DOWNLOAD_ID = "active_update_download_id"
+        private const val KEY_ACTIVE_UPDATE_DOWNLOAD_FILE = "active_update_download_file"
     }
 }

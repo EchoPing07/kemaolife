@@ -1,6 +1,7 @@
 package com.github.echoping07.kemaolife.ui
 
 import android.app.Application
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.echoping07.kemaolife.BuildConfig
@@ -27,6 +28,8 @@ import com.github.echoping07.kemaolife.data.ThemeSettings
 import com.github.echoping07.kemaolife.data.TimetableCache
 import com.github.echoping07.kemaolife.data.TimetableExport
 import com.github.echoping07.kemaolife.data.UpdateCheck
+import com.github.echoping07.kemaolife.data.UpdateDownloader
+import com.github.echoping07.kemaolife.data.UpdateNotifier
 import com.github.echoping07.kemaolife.data.WeekSchedule
 import com.github.echoping07.kemaolife.data.normalizeCustomThemeColor
 import com.github.echoping07.kemaolife.data.normalizeThemeColor
@@ -40,11 +43,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -93,6 +98,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var requestLogJob: Job? = null
     private var requestLogDetailJob: Job? = null
     private var updateCheckJob: Job? = null
+    private var autoUpdateCheckJob: Job? = null
+    private var updateDownloadMonitorJob: Job? = null
 
     // 图标结果态只跟随显式手动点击；自动查询共用 Job，但不能反复闪成功提示。
     internal val timetableFeedback = ActionFeedbackController(viewModelScope)
@@ -128,6 +135,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile
     private var notificationPermissionAsked: Boolean
 
+    @Volatile
+    private var lastUpdateCheckAtMs: Long
+
+    @Volatile
+    private var lastUpdateCheckSucceeded: Boolean
+
+    @Volatile
+    private var lastNotifiedUpdateVersion: String
+
+    @Volatile
+    private var cachedUpdate: UpdateCheck.CachedUpdate?
+
+    @Volatile
+    private var activeUpdateDownloadId: Long
+
+    @Volatile
+    private var activeUpdateDownloadFileName: String
+
+    @Volatile
+    private var pendingInstallAfterPermission: Boolean = false
+
     /** Init 未就绪时到来的「打开」只挂起一次，Init 完成后补跑，不丢也不重。 */
     @Volatile
     private var pendingOpen = false
@@ -151,6 +179,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         lastTimetableSyncAt = preferences.lastTimetableSyncAt
         lastElectricityAt = preferences.lastElectricityAt
         notificationPermissionAsked = preferences.notificationPermissionAsked
+        val initialAutoUpdateCheck = preferences.autoUpdateCheckEnabled
+        lastUpdateCheckAtMs = preferences.lastUpdateCheckAtMs
+        lastUpdateCheckSucceeded = preferences.lastUpdateCheckSucceeded
+        lastNotifiedUpdateVersion = preferences.lastNotifiedUpdateVersion
+        activeUpdateDownloadId = preferences.activeUpdateDownloadId
+        activeUpdateDownloadFileName = preferences.activeUpdateDownloadFileName
+
+        val rawCachedUpdate = preferences.cachedUpdateJson
+        val parsedCachedUpdate = UpdateCheck.CachedUpdate.fromJson(rawCachedUpdate)
+        val currentVersionParsed = UpdateCheck.parseVersion(BuildConfig.VERSION_NAME)
+        val cachedVersionParsed = parsedCachedUpdate?.let { UpdateCheck.parseVersion(it.version) }
+        val validCachedUpdate =
+            if (parsedCachedUpdate != null && currentVersionParsed != null && cachedVersionParsed != null && cachedVersionParsed > currentVersionParsed) {
+                parsedCachedUpdate
+            } else {
+                null
+            }
+        cachedUpdate = validCachedUpdate
+        val staleUpdateArtifacts =
+            validCachedUpdate == null && (rawCachedUpdate.isNotEmpty() || activeUpdateDownloadId > 0L)
+        if (staleUpdateArtifacts) {
+            activeUpdateDownloadId = -1L
+            activeUpdateDownloadFileName = ""
+        }
 
         _themeSettings = MutableStateFlow(initialTheme)
         themeSettings = _themeSettings.asStateFlow()
@@ -175,11 +227,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 hideTimetableOverflow = preferences.hideTimetableOverflow,
                 optimizeLocationExport = preferences.optimizeLocationExport,
                 campusWifiOnly = preferences.campusWifiOnly,
+                autoUpdateCheckEnabled = initialAutoUpdateCheck,
+                availableUpdateVersion = validCachedUpdate?.version,
                 requestLogEnabled = initialRequestLog,
                 theme = initialTheme,
             ),
         )
         state = _state.asStateFlow()
+
+        if (staleUpdateArtifacts) {
+            // 应用已升级到等于或高于缓存的版本：清理过期更新提示、下载记录与旧 APK 文件。
+            persistPrefs {
+                preferences.clearCachedUpdate()
+                UpdateDownloader.cleanDownloadedApks(getApplication())
+                UpdateNotifier.cancel(getApplication())
+            }
+        }
+        // 更新检查不依赖 Go 门面：冷启动直接按冷却规则静默检查一次。
+        maybeAutoCheckUpdate()
 
         if (cachedWeek == null && rawTimetableCache.isNotEmpty()) {
             // 旧版本镜像可能含整门课聚合地点：后台清掉，首帧已不显示不可信教室。
@@ -253,8 +318,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 打开 App（冷启动或从后台回到前台）：课表与电费都无条件尝试获取一次。 */
+    /** 打开 App（冷启动或从后台回到前台）：课表与电费都无条件尝试获取一次；更新检查按冷却静默执行。 */
     fun onAppOpened() {
+        maybeAutoCheckUpdate()
         // Init 是 JNI 调用，可能晚于 ON_RESUME。挂起而不是丢弃：Init 完成后补跑，
         // 既不撞 Bridge 的未初始化拦截，也不会永久少掉这一轮无条件联网。
         if (StartupTiming.shouldDefer(repo.isReady())) {
@@ -861,15 +927,82 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(probe = null) }
     }
 
-    // ---- 关于页「检查更新」 -----------------------------------------------
+    // ---- 更新检测、通知与系统下载安装 -------------------------------------
+
+    /** 开关「自动检查更新」（默认开启，docs/android.md §8）；打开时按冷却规则尝试检查一次。 */
+    fun setAutoUpdateCheckEnabled(enabled: Boolean) {
+        _state.update { it.copy(autoUpdateCheckEnabled = enabled) }
+        persistPrefs { preferences.autoUpdateCheckEnabled = enabled }
+        if (enabled) maybeAutoCheckUpdate()
+    }
 
     /**
-     * 点「检查更新」时发一次请求：打开 App / 进关于页都不检查，也无后台定时。
-     * 结果只放进独立的 `updateCheck`，不进 `state.error`（那会串到全局 Snackbar）。
+     * 前台打开时的静默更新检测：成功后冷却 24 小时，失败后短冷却 6 小时。
+     * 不走 Go 门面、不弹错误、不阻塞首屏；发现新版本时投递一次独立渠道系统通知（同版本去重）。
      */
-    fun openUpdateCheck() {
+    fun maybeAutoCheckUpdate() {
+        if (!_state.value.autoUpdateCheckEnabled) return
+        val nowMs = System.currentTimeMillis()
+        if (!UpdateCheck.isAutoCheckDue(lastUpdateCheckAtMs, lastUpdateCheckSucceeded, nowMs)) return
+        launchSingleFlight(::autoUpdateCheckJob) {
+            try {
+                val info = withContext(Dispatchers.IO) { UpdateCheck.fetchLatestRelease() }
+                val checkedAt = System.currentTimeMillis()
+                lastUpdateCheckAtMs = checkedAt
+                lastUpdateCheckSucceeded = true
+                persistPrefs { preferences.recordUpdateCheck(checkedAt, succeeded = true) }
+                handleReleaseInfo(info, notifyIfNew = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                val checkedAt = System.currentTimeMillis()
+                lastUpdateCheckAtMs = checkedAt
+                lastUpdateCheckSucceeded = false
+                persistPrefs { preferences.recordUpdateCheck(checkedAt, succeeded = false) }
+            }
+        }
+    }
+
+    /**
+     * 打开更新弹层。
+     *
+     * - `useCacheFirst = false`（关于页手动点「检查更新」）：不受 24h / 6h 冷却限制，直接联网检查。
+     * - `useCacheFirst = true`（点击新版本系统通知）：若已有更新缓存则秒开弹层并续接下载状态，无缓存时联网检查。
+     */
+    fun openUpdateCheck(useCacheFirst: Boolean = false) {
+        val app = getApplication<Application>()
+        UpdateNotifier.cancel(app)
         val id = ++updateSeq
         val currentVersion = BuildConfig.VERSION_NAME
+        pendingInstallAfterPermission = false
+        updateDownloadMonitorJob?.cancel()
+        updateDownloadMonitorJob = null
+
+        val cached = cachedUpdate
+        val currentParsed = UpdateCheck.parseVersion(currentVersion)
+        val cachedParsed = cached?.let { UpdateCheck.parseVersion(it.version) }
+        if (useCacheFirst && cached != null && currentParsed != null && cachedParsed != null && cachedParsed > currentParsed) {
+            updateCheckJob?.cancel()
+            updateCheckJob = null
+            _state.update {
+                it.copy(
+                    updateCheck = UpdateCheckState(
+                        id = id,
+                        currentVersion = currentVersion,
+                        remoteVersion = cached.version,
+                        status = UpdateCheckStatus.UPDATE_AVAILABLE,
+                        releaseNotes = cached.notes,
+                        matchedAbi = cached.abi,
+                        assetFileName = cached.fileName,
+                        assetDownloadUrl = cached.downloadUrl,
+                        assetSizeBytes = cached.sizeBytes,
+                    ),
+                )
+            }
+            syncDownloadStateForSheet(id, cached.fileName, cached.sizeBytes)
+            return
+        }
+
         _state.update {
             it.copy(
                 updateCheck = UpdateCheckState(
@@ -881,13 +1014,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         launchReplacing(::updateCheckJob) {
             try {
-                val tag = withContext(Dispatchers.IO) { UpdateCheck.fetchLatestTag() }
+                val info = withContext(Dispatchers.IO) { UpdateCheck.fetchLatestRelease() }
+                val checkedAt = System.currentTimeMillis()
+                lastUpdateCheckAtMs = checkedAt
+                lastUpdateCheckSucceeded = true
+                persistPrefs { preferences.recordUpdateCheck(checkedAt, succeeded = true) }
+
                 val current = UpdateCheck.parseVersion(currentVersion)
-                val remote = UpdateCheck.parseVersion(tag)
-                // 任一版本号不合白名单格式都归失败；上游文案不进 UI（P2）。
+                val cachedInfo = handleReleaseInfo(info, notifyIfNew = false)
                 val status = when {
-                    current == null || remote == null -> UpdateCheckStatus.FAILED
-                    remote > current -> UpdateCheckStatus.UPDATE_AVAILABLE
+                    current == null -> UpdateCheckStatus.FAILED
+                    info.version > current -> UpdateCheckStatus.UPDATE_AVAILABLE
                     else -> UpdateCheckStatus.UP_TO_DATE
                 }
                 _state.update { s ->
@@ -895,14 +1032,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     if (sheet?.id != id) return@update s
                     s.copy(
                         updateCheck = sheet.copy(
-                            remoteVersion = remote?.toString(),
+                            remoteVersion = info.version.toString(),
                             status = status,
+                            releaseNotes = if (status == UpdateCheckStatus.UPDATE_AVAILABLE) info.notes else "",
+                            matchedAbi = cachedInfo?.abi,
+                            assetFileName = cachedInfo?.fileName,
+                            assetDownloadUrl = cachedInfo?.downloadUrl,
+                            assetSizeBytes = cachedInfo?.sizeBytes ?: 0L,
                         ),
                     )
                 }
+                if (status == UpdateCheckStatus.UPDATE_AVAILABLE) {
+                    syncDownloadStateForSheet(id, cachedInfo?.fileName, cachedInfo?.sizeBytes ?: 0L)
+                }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 _state.update { s ->
                     val sheet = s.updateCheck
                     if (sheet?.id != id) return@update s
@@ -912,9 +1057,334 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 统一消化远端 Release 结果：维护本地缓存、页面安静提示与去重系统通知。 */
+    private fun handleReleaseInfo(
+        info: UpdateCheck.ReleaseInfo,
+        notifyIfNew: Boolean,
+    ): UpdateCheck.CachedUpdate? {
+        val app = getApplication<Application>()
+        val current = UpdateCheck.parseVersion(BuildConfig.VERSION_NAME) ?: return null
+        if (info.version <= current) {
+            cachedUpdate = null
+            activeUpdateDownloadId = -1L
+            activeUpdateDownloadFileName = ""
+            _state.update { it.copy(availableUpdateVersion = null) }
+            persistPrefs {
+                preferences.clearCachedUpdate()
+                UpdateNotifier.cancel(app)
+            }
+            return null
+        }
+
+        val matchedAsset = UpdateCheck.selectAssetForAbis(info.assets, Build.SUPPORTED_ABIS.toList())
+        val nextCache = UpdateCheck.CachedUpdate(
+            version = info.version.toString(),
+            notes = info.notes,
+            abi = matchedAsset?.abi,
+            fileName = matchedAsset?.fileName,
+            downloadUrl = matchedAsset?.downloadUrl,
+            sizeBytes = matchedAsset?.sizeBytes ?: 0L,
+        )
+        cachedUpdate = nextCache
+        _state.update { it.copy(availableUpdateVersion = nextCache.version) }
+        persistPrefs { preferences.cachedUpdateJson = nextCache.toJson() }
+
+        if (notifyIfNew && lastNotifiedUpdateVersion != nextCache.version) {
+            val posted = UpdateNotifier.post(app, nextCache.version, nextCache.notes)
+            if (posted) {
+                lastNotifiedUpdateVersion = nextCache.version
+                persistPrefs { preferences.lastNotifiedUpdateVersion = nextCache.version }
+            }
+        }
+        return nextCache
+    }
+
+    /** 检查当前版本安装包是否已在下载中或已完整落盘，同步回更新弹层。 */
+    private fun syncDownloadStateForSheet(
+        sheetId: Long,
+        fileName: String?,
+        expectedSizeBytes: Long,
+    ) {
+        if (fileName.isNullOrBlank()) return
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val activeId = activeUpdateDownloadId
+            val activeName = activeUpdateDownloadFileName
+            if (activeId > 0L && activeName == fileName) {
+                val snap = withContext(Dispatchers.IO) { UpdateDownloader.query(app, activeId) }
+                when (snap.status) {
+                    UpdateDownloader.Status.PENDING,
+                    UpdateDownloader.Status.RUNNING,
+                    UpdateDownloader.Status.PAUSED,
+                    -> {
+                        _state.update { s ->
+                            val sheet = s.updateCheck
+                            if (sheet?.id != sheetId) return@update s
+                            s.copy(
+                                updateCheck = sheet.copy(
+                                    downloadPhase = UpdateDownloadPhase.DOWNLOADING,
+                                    downloadedBytes = snap.downloadedBytes,
+                                    totalBytes = if (snap.totalBytes > 0L) snap.totalBytes else sheet.assetSizeBytes,
+                                    downloadId = activeId,
+                                ),
+                            )
+                        }
+                        monitorUpdateDownload(sheetId, activeId, fileName, expectedSizeBytes, autoInstallOnDone = false)
+                        return@launch
+                    }
+
+                    UpdateDownloader.Status.SUCCESSFUL -> {
+                        clearActiveDownloadTracking()
+                    }
+
+                    UpdateDownloader.Status.FAILED,
+                    UpdateDownloader.Status.MISSING,
+                    -> {
+                        clearActiveDownloadTracking()
+                    }
+                }
+            }
+
+            val existing = withContext(Dispatchers.IO) {
+                UpdateDownloader.findCompletedApk(app, fileName, expectedSizeBytes)
+            }
+            if (existing != null) {
+                _state.update { s ->
+                    val sheet = s.updateCheck
+                    if (sheet?.id != sheetId) return@update s
+                    s.copy(
+                        updateCheck = sheet.copy(
+                            downloadPhase = UpdateDownloadPhase.READY_TO_INSTALL,
+                            downloadedBytes = existing.length(),
+                            totalBytes = existing.length(),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    /** 拉起系统 DownloadManager 下载本机架构对应的 APK；已完整落盘则直接进入安装流程。 */
+    fun startUpdateDownload() {
+        val sheet = _state.value.updateCheck ?: return
+        val version = sheet.remoteVersion ?: return
+        val fileName = sheet.assetFileName ?: return
+        val url = sheet.assetDownloadUrl ?: return
+        val sheetId = sheet.id
+        val app = getApplication<Application>()
+
+        viewModelScope.launch {
+            if (activeUpdateDownloadId > 0L && activeUpdateDownloadFileName == fileName) {
+                val snap = withContext(Dispatchers.IO) { UpdateDownloader.query(app, activeUpdateDownloadId) }
+                if (
+                    snap.status == UpdateDownloader.Status.PENDING ||
+                    snap.status == UpdateDownloader.Status.RUNNING ||
+                    snap.status == UpdateDownloader.Status.PAUSED
+                ) {
+                    monitorUpdateDownload(sheetId, activeUpdateDownloadId, fileName, sheet.assetSizeBytes, autoInstallOnDone = true)
+                    return@launch
+                }
+            }
+
+            val readyFile = withContext(Dispatchers.IO) {
+                UpdateDownloader.findCompletedApk(app, fileName, sheet.assetSizeBytes)
+            }
+            if (readyFile != null) {
+                installDownloadedUpdate()
+                return@launch
+            }
+
+            val enqueuedId = withContext(Dispatchers.IO) {
+                UpdateDownloader.enqueue(app, version, fileName, url)
+            }
+            if (enqueuedId == null) {
+                _state.update { s ->
+                    val cur = s.updateCheck
+                    if (cur?.id != sheetId) return@update s
+                    s.copy(updateCheck = cur.copy(downloadPhase = UpdateDownloadPhase.FAILED))
+                }
+                return@launch
+            }
+
+            activeUpdateDownloadId = enqueuedId
+            activeUpdateDownloadFileName = fileName
+            persistPrefs { preferences.setActiveUpdateDownload(enqueuedId, fileName) }
+
+            _state.update { s ->
+                val cur = s.updateCheck
+                if (cur?.id != sheetId) return@update s
+                s.copy(
+                    updateCheck = cur.copy(
+                        downloadPhase = UpdateDownloadPhase.DOWNLOADING,
+                        downloadedBytes = 0L,
+                        totalBytes = cur.assetSizeBytes,
+                        downloadId = enqueuedId,
+                    ),
+                )
+            }
+            monitorUpdateDownload(sheetId, enqueuedId, fileName, sheet.assetSizeBytes, autoInstallOnDone = true)
+        }
+    }
+
+    /** 仅在更新弹层打开期间轮询 DownloadManager 进度，弹层关闭即停，不常驻后台。 */
+    private fun monitorUpdateDownload(
+        sheetId: Long,
+        downloadId: Long,
+        fileName: String,
+        expectedSizeBytes: Long,
+        autoInstallOnDone: Boolean,
+    ) {
+        val app = getApplication<Application>()
+        launchReplacing(::updateDownloadMonitorJob) {
+            while (isActive) {
+                if (_state.value.updateCheck?.id != sheetId) break
+                val snap = withContext(Dispatchers.IO) { UpdateDownloader.query(app, downloadId) }
+                when (snap.status) {
+                    UpdateDownloader.Status.PENDING,
+                    UpdateDownloader.Status.RUNNING,
+                    UpdateDownloader.Status.PAUSED,
+                    -> {
+                        _state.update { s ->
+                            val cur = s.updateCheck
+                            if (cur?.id != sheetId) return@update s
+                            s.copy(
+                                updateCheck = cur.copy(
+                                    downloadPhase = UpdateDownloadPhase.DOWNLOADING,
+                                    downloadedBytes = snap.downloadedBytes,
+                                    totalBytes = if (snap.totalBytes > 0L) snap.totalBytes else cur.assetSizeBytes,
+                                    downloadId = downloadId,
+                                ),
+                            )
+                        }
+                    }
+
+                    UpdateDownloader.Status.SUCCESSFUL -> {
+                        clearActiveDownloadTracking()
+                        val file = withContext(Dispatchers.IO) {
+                            UpdateDownloader.findCompletedApk(app, fileName, expectedSizeBytes)
+                        }
+                        if (file == null) {
+                            _state.update { s ->
+                                val cur = s.updateCheck
+                                if (cur?.id != sheetId) return@update s
+                                s.copy(updateCheck = cur.copy(downloadPhase = UpdateDownloadPhase.FAILED))
+                            }
+                            break
+                        }
+                        val canInstall = UpdateDownloader.canRequestPackageInstalls(app)
+                        _state.update { s ->
+                            val cur = s.updateCheck
+                            if (cur?.id != sheetId) return@update s
+                            s.copy(
+                                updateCheck = cur.copy(
+                                    downloadPhase = if (canInstall) {
+                                        UpdateDownloadPhase.READY_TO_INSTALL
+                                    } else {
+                                        UpdateDownloadPhase.NEED_INSTALL_PERMISSION
+                                    },
+                                    downloadedBytes = file.length(),
+                                    totalBytes = file.length(),
+                                ),
+                            )
+                        }
+                        if (autoInstallOnDone && canInstall) {
+                            UpdateDownloader.launchInstaller(app, file)
+                        }
+                        break
+                    }
+
+                    UpdateDownloader.Status.FAILED,
+                    UpdateDownloader.Status.MISSING,
+                    -> {
+                        clearActiveDownloadTracking()
+                        _state.update { s ->
+                            val cur = s.updateCheck
+                            if (cur?.id != sheetId) return@update s
+                            s.copy(updateCheck = cur.copy(downloadPhase = UpdateDownloadPhase.FAILED))
+                        }
+                        break
+                    }
+                }
+                delay(500L)
+            }
+        }
+    }
+
+    /** 调起系统包安装器；Android 8+ 缺少「安装未知应用」权限时先跳转系统授权页。 */
+    fun installDownloadedUpdate() {
+        val sheet = _state.value.updateCheck ?: return
+        val fileName = sheet.assetFileName ?: return
+        val sheetId = sheet.id
+        val app = getApplication<Application>()
+
+        viewModelScope.launch {
+            val file = withContext(Dispatchers.IO) {
+                UpdateDownloader.findCompletedApk(app, fileName, sheet.assetSizeBytes)
+            }
+            if (file == null) {
+                _state.update { s ->
+                    val cur = s.updateCheck
+                    if (cur?.id != sheetId) return@update s
+                    s.copy(updateCheck = cur.copy(downloadPhase = UpdateDownloadPhase.IDLE))
+                }
+                return@launch
+            }
+            if (!UpdateDownloader.canRequestPackageInstalls(app)) {
+                pendingInstallAfterPermission = true
+                _state.update { s ->
+                    val cur = s.updateCheck
+                    if (cur?.id != sheetId) return@update s
+                    s.copy(updateCheck = cur.copy(downloadPhase = UpdateDownloadPhase.NEED_INSTALL_PERMISSION))
+                }
+                UpdateDownloader.openUnknownSourcesSettings(app)
+                return@launch
+            }
+
+            pendingInstallAfterPermission = false
+            _state.update { s ->
+                val cur = s.updateCheck
+                if (cur?.id != sheetId) return@update s
+                s.copy(updateCheck = cur.copy(downloadPhase = UpdateDownloadPhase.READY_TO_INSTALL))
+            }
+            val launched = UpdateDownloader.launchInstaller(app, file)
+            if (!launched) {
+                _state.update { s ->
+                    val cur = s.updateCheck
+                    if (cur?.id != sheetId) return@update s
+                    s.copy(updateCheck = cur.copy(downloadPhase = UpdateDownloadPhase.FAILED))
+                }
+            }
+        }
+    }
+
+    /** 从系统「安装未知应用」设置页返回前台时，如已授权则自动继续拉起安装器。 */
+    fun onActivityResumedForUpdate() {
+        val sheet = _state.value.updateCheck ?: return
+        val app = getApplication<Application>()
+        if (pendingInstallAfterPermission && UpdateDownloader.canRequestPackageInstalls(app)) {
+            pendingInstallAfterPermission = false
+            installDownloadedUpdate()
+        } else if (sheet.downloadPhase == UpdateDownloadPhase.NEED_INSTALL_PERMISSION && UpdateDownloader.canRequestPackageInstalls(app)) {
+            _state.update { s ->
+                val cur = s.updateCheck
+                if (cur?.id != sheet.id) return@update s
+                s.copy(updateCheck = cur.copy(downloadPhase = UpdateDownloadPhase.READY_TO_INSTALL))
+            }
+        }
+    }
+
+    private fun clearActiveDownloadTracking() {
+        activeUpdateDownloadId = -1L
+        activeUpdateDownloadFileName = ""
+        persistPrefs { preferences.setActiveUpdateDownload(-1L, "") }
+    }
+
     fun closeUpdateCheck() {
         updateCheckJob?.cancel()
         updateCheckJob = null
+        updateDownloadMonitorJob?.cancel()
+        updateDownloadMonitorJob = null
+        pendingInstallAfterPermission = false
         _state.update { it.copy(updateCheck = null) }
     }
 
@@ -1209,15 +1679,33 @@ data class ProbeState(
     val result: ProbeResult? = null,
 )
 
-/** 关于页「检查更新」的四种结果；只比版本号，不承载上游正文。 */
+/** 更新检查结果状态。 */
 enum class UpdateCheckStatus { RUNNING, UPDATE_AVAILABLE, UP_TO_DATE, FAILED }
 
-/** 半屏弹层的瞬时状态；非 null 即弹层打开，关掉即丢弃。 */
+/** 安装包系统下载与拉起安装的阶段状态。 */
+enum class UpdateDownloadPhase {
+    IDLE,
+    DOWNLOADING,
+    READY_TO_INSTALL,
+    NEED_INSTALL_PERMISSION,
+    FAILED,
+}
+
+/** 更新底部弹层的瞬时状态；非 null 即弹层打开，关掉即丢弃（进行中的系统下载任务不中止）。 */
 data class UpdateCheckState(
     val id: Long = 0L,
     val currentVersion: String,
     val remoteVersion: String? = null,
     val status: UpdateCheckStatus,
+    val releaseNotes: String = "",
+    val matchedAbi: String? = null,
+    val assetFileName: String? = null,
+    val assetDownloadUrl: String? = null,
+    val assetSizeBytes: Long = 0L,
+    val downloadPhase: UpdateDownloadPhase = UpdateDownloadPhase.IDLE,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val downloadId: Long = -1L,
 )
 
 data class AppState(
@@ -1264,6 +1752,10 @@ data class AppState(
     val hideTimetableOverflow: Boolean = AppPreferences.DEFAULT_HIDE_TIMETABLE_OVERFLOW,
     val optimizeLocationExport: Boolean = AppPreferences.DEFAULT_OPTIMIZE_LOCATION_EXPORT,
     val campusWifiOnly: Boolean = true,
+    /** 自动检查更新开关（默认打开，24h 成功 / 6h 失败冷却，docs/android.md §8）。 */
+    val autoUpdateCheckEnabled: Boolean = AppPreferences.DEFAULT_AUTO_UPDATE_CHECK_ENABLED,
+    /** 本地已发现且高于当前版本的远端版本号（用于设置/关于页安静提示）。 */
+    val availableUpdateVersion: String? = null,
 
     /** 外观偏好真源；下列只读属性为既有页面提供直接访问入口，不维护两份副本。 */
     val theme: ThemeSettings = ThemeSettings(),

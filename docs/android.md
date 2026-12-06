@@ -8,7 +8,7 @@ Kotlin + Compose 原生 App，给人「随手看」：三个 tab（**课表 / �
 
 四个包共用同一把发布私钥与同一 `applicationId`，**新版直接覆盖安装即可**，设置页 Keystore 里的凭据与应用私有目录里的课表快照都会保留；不要先卸载再装。发布签名证书的 SHA-256 指纹写在每版 Release 说明里，可用 `apksigner verify --print-certs <文件>` 核对；指纹不一致时不要安装、不要填任何凭据。
 
-只发侧载 APK，不上架应用商店，不自动检查更新；可在「设置 → 关于 → 检查更新」手动对比版本号（§8），再回 Releases 页下载同架构 APK 覆盖安装。签名与发布流程见 [release.md](release.md)。
+只发侧载 APK，不上架应用商店；支持前台静默自动检查更新与手动检查（§8），可自动匹配本机架构并拉起系统下载管理器与系统安装器覆盖安装，也可前往 Releases 页手动下载。签名与发布流程见 [release.md](release.md)。
 
 ## 2. 缓存优先与触发策略
 
@@ -71,7 +71,7 @@ Kotlin + Compose 原生 App，给人「随手看」：三个 tab（**课表 / �
 - **日志**：请求记录开关默认关闭，下方列出已记录的请求，点条目看完整详情，可清空。记录只存 Go 进程内存、按原始字节保留报文，隐私边界见 [privacy.md §7](privacy.md)。
 - **交流**：点击走 QQ 官方「一键加群」发起加群申请（`mqqopensdkapi://bizAgent/qm/qr?url=<percent-encoded 内层 url>`，内层为官方生成的 `http://qm.qq.com/cgi-bin/qm/qr?...&k=<key>`，原样保留官方参数）；QQ 未安装或无接收者时回落 README 同一加群短链，均失败才本机提示。群号与 key 都是公开分发信息，链接不拼任何本机数据；key 按群生成，换群必须改常量并发版。
 - **分享**：经系统分享面板发送固定三行纯文本（`KeMao Life · 科贸生活` / `官网：https://echoping07.github.io/kemaolife/` / `项目地址：https://github.com/EchoPing07/kemaolife`），不含任何查询结果 / 凭据 / 日志 / 接入详情，不联网。
-- **关于**：版本 / 设备与 Android / 官网 / GitHub / MIT 许可 / 检查更新（§8），官网、GitHub 与开源许可同组外链。
+- **关于**：版本 / 设备与 Android / 官网 / GitHub / MIT 许可 / 检查更新与「自动检查更新」开关（§8），官网、GitHub 与开源许可同组外链；检测到新版本时在设置总览「关于」行与关于页「检查更新」行安静提示。
 
 交流、分享、取件码、检查更新都是 Kotlin 呈现层能力：不读门面、不新增 `op`、不携带本机私有数据。
 
@@ -86,11 +86,13 @@ Kotlin + Compose 原生 App，给人「随手看」：三个 tab（**课表 / �
 - 明文 HTTP 探测仅对探测地址放行（`network_security_config.xml`），不全局 `usesCleartextTraffic`；Portal 自签证书由 Go 侧专用 HTTPS 客户端处理，不全局 `InsecureSkipVerify`。
 - 完整规则见 [privacy.md](privacy.md)。
 
-## 8. 检查更新（纯手动）
+## 8. 检查更新与系统下载安装
 
-关于页「检查更新」打开半屏底部弹层，自动发一次检查：只取 GitHub `GET /repos/EchoPing07/kemaolife/releases/latest` 的 `tag_name`，与 `BuildConfig.VERSION_NAME` 按 `v?X.Y.Z` 白名单做三段数值比较，展示「当前版本 / 最新版本 / 一句结论」；失败用本地固定文案，关掉弹层重新点击即重查。底部「前往 Releases」按钮跳 Releases 列表页。
-
-不自动检查、不后台定时、不应用内下载或安装 APK；请求走 JDK `HttpURLConnection`（标准库），不带凭据 / Cookie / 学号 / 设备标识，不经 Go 门面（故不进请求日志）。打开 App / 进入关于页 / 后台均不触发。
+- **自动检查（默认开启，纯前台）**：可在「设置 → 关于 → 自动检查更新」开关。打开 App（冷启动或从后台回到前台）时静默请求一次 GitHub `GET /repos/EchoPing07/kemaolife/releases/latest`：成功后冷却 **24 小时**，失败后短冷却 **6 小时**（wall-clock 跨重启保留，系统时钟回拨时重置）；自动检查失败静默跳过，不弹错、不阻塞首屏。无后台服务、无 `WorkManager` 定时。
+- **通知提醒与安静兜底**：发现高于 `BuildConfig.VERSION_NAME` 的新版本（按 `v?X.Y.Z` 白名单做三段数值比较）时，经独立通知渠道「版本更新」（`IMPORTANCE_DEFAULT`，与电费通知渠道隔离）发送一次系统通知，同版本去重只提醒一次；复用既有通知权限，不额外重复弹权限框。同时在本地缓存新版本元数据，在设置总览「关于」行与关于页「检查更新」行安静提示；应用升级至对应或更高版本后自动清理旧缓存、残留 APK 与更新通知。
+- **更新弹层与摘要**：点击更新通知（优先用本地缓存秒开）或点击关于页「检查更新」（不受 24h / 6h 冷却限制，强制联网检查）打开自适应高度底部弹层，展示当前版本、最新版本、匹配到的本机 ABI 架构与包体积，以及从 Release 正文 `## 更新内容` 中提取的 `Mobile` 与 `Other` 纯文本摘要（不含 `Desktop` / `CLI` 与下载表）；检查失败使用本地固定文案并提供「重新检查」。
+- **系统下载与拉起安装**：按 `Build.SUPPORTED_ABIS` 优先顺序从 `assets` 匹配本机架构 APK，严格校验文件名与下载链接前缀（仅放行本仓库官方 GitHub Releases `.apk` 资产）。点击「下载安装包」后交由 Android 系统 `DownloadManager` 下载至应用专属外部下载目录（`getExternalFilesDir(DIRECTORY_DOWNLOADS)`，Android 7~15 全版本零存储权限），并在开始新下载前清理旧 APK；弹层打开期间轮询系统下载进度，关闭弹层不中断系统下载。下载完成后经最小范围 `FileProvider`（仅暴露 `Download/` 子目录）调起系统包安装器覆盖安装；Android 8+ 尚未授予「安装未知应用」权限时引导至系统授权页，授权返回后自动继续拉起安装。弹层始终保留「前往 Releases」外链作为兜底。
+- **隐私与分层**：全部留在 Kotlin 呈现层，走 JDK `HttpURLConnection` 与系统框架，不经 Go 门面（不进请求日志），不带凭据 / Cookie / 学号 / 设备标识。
 
 ## 9. 桌面小组件与快捷方式
 
@@ -107,4 +109,4 @@ Kotlin + Compose 原生 App，给人「随手看」：三个 tab（**课表 / �
 
 ## 10. 不做的事
 
-后台服务 / `WorkManager` / 自启动 / 定时（含自动检查更新）、应用内下载 / 安装 APK、自动认证、统计图表、浏览器内核。
+后台服务 / `WorkManager` / 自启动 / 后台定时轮询、自动认证、统计图表、浏览器内核。

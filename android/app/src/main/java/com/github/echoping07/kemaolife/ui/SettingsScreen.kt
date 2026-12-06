@@ -286,7 +286,10 @@ private fun SettingsOverview(
         SettingsRow(
             icon = TabIcons.Info,
             title = stringResource(R.string.settings_about),
-            supporting = stringResource(R.string.settings_about_hint),
+            supporting =
+                state.availableUpdateVersion?.let {
+                    stringResource(R.string.about_update_found_hint, it)
+                } ?: stringResource(R.string.settings_about_hint),
             onClick = { onOpen(SettingsPage.ABOUT) },
             position = GroupPosition.FIRST,
         )
@@ -404,7 +407,7 @@ internal fun SettingsRow(
  * toggleable 位于 padding 之前，水波纹铺满整张圆角卡片；内边距留在行内避免削字。
  */
 @Composable
-private fun SettingsSwitchRow(
+internal fun SettingsSwitchRow(
     title: String,
     supporting: String,
     checked: Boolean,

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 仅向系统包安装器暴露本应用专属下载目录，不暴露任何私有数据或快照（docs/privacy.md）。 -->
+<paths>
+    <external-files-path
+        name="updates"
+        path="Download/" />
+</paths>

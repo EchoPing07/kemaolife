@@ -37,7 +37,7 @@ import com.github.echoping07.kemaolife.ui.theme.appShape
 private const val WEBSITE_URL = "https://echoping07.github.io/kemaolife/"
 private const val REPOSITORY_URL = "https://github.com/EchoPing07/kemaolife"
 private const val LICENSE_URL = "$REPOSITORY_URL/blob/main/LICENSE"
-private const val RELEASES_URL = "$REPOSITORY_URL/releases"
+internal const val RELEASES_URL = "$REPOSITORY_URL/releases"
 
 @Composable
 internal fun AboutScreen(state: AppState, viewModel: AppViewModel) {
@@ -105,21 +105,26 @@ internal fun AboutScreen(state: AppState, viewModel: AppViewModel) {
             position = GroupPosition.LAST,
         )
         Spacer(Modifier.padding(top = 16.dp))
-        // 独立成组：上面两行是「跳外链」，这一行是「联网 → 出结果 → 弹半屏层」，行为不同。
+        // 更新分组：手动检查更新 + 自动检查开关；发现新版本时副标题安静高亮提示。
         AboutRow(
             icon = TabIcons.Refresh,
             title = stringResource(R.string.about_check_update),
-            value = stringResource(R.string.about_check_update_hint),
-            onClick = viewModel::openUpdateCheck,
-            position = GroupPosition.ONLY,
+            value =
+                state.availableUpdateVersion?.let {
+                    stringResource(R.string.about_update_found_hint, it)
+                } ?: stringResource(R.string.about_check_update_hint),
+            highlightValue = state.availableUpdateVersion != null,
+            onClick = { viewModel.openUpdateCheck(useCacheFirst = false) },
+            position = GroupPosition.FIRST,
         )
-    }
-
-    state.updateCheck?.let { sheet ->
-        UpdateCheckSheet(
-            state = sheet,
-            onDismiss = viewModel::closeUpdateCheck,
-            onOpenReleases = { open(RELEASES_URL) },
+        GroupGap()
+        SettingsSwitchRow(
+            icon = TabIcons.Clock,
+            title = stringResource(R.string.about_auto_check_update),
+            supporting = stringResource(R.string.about_auto_check_update_hint),
+            checked = state.autoUpdateCheckEnabled,
+            onCheckedChange = viewModel::setAutoUpdateCheckEnabled,
+            position = GroupPosition.LAST,
         )
     }
 }
@@ -128,7 +133,7 @@ internal fun AboutScreen(state: AppState, viewModel: AppViewModel) {
  * 外链共用一个入口：没有接收 ACTION_VIEW 的应用时提示一次，不让点击直接崩溃。
  * LocalContext 通常是 Activity，非 Activity 上下文仍需补 NEW_TASK。
  */
-private fun openExternalLink(context: Context, url: String) {
+internal fun openExternalLink(context: Context, url: String) {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
     if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     try {
@@ -143,6 +148,7 @@ private fun AboutRow(
     icon: ImageVector,
     title: String,
     value: String,
+    highlightValue: Boolean = false,
     onClick: (() -> Unit)? = null,
     position: GroupPosition,
 ) {
@@ -163,7 +169,12 @@ private fun AboutRow(
                 Text(
                     text = value,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (highlightValue) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    fontWeight = if (highlightValue) FontWeight.Medium else FontWeight.Normal,
                     modifier = Modifier.padding(top = 3.dp),
                 )
             }

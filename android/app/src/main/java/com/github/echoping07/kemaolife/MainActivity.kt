@@ -60,6 +60,7 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import com.github.echoping07.kemaolife.data.ElectricityNotifier
 import com.github.echoping07.kemaolife.data.ThemeSettings
+import com.github.echoping07.kemaolife.data.UpdateNotifier
 import com.github.echoping07.kemaolife.ui.AppBackStackOps
 import com.github.echoping07.kemaolife.ui.AppDestination
 import com.github.echoping07.kemaolife.ui.AppNavTransitions
@@ -75,13 +76,16 @@ import com.github.echoping07.kemaolife.ui.LocalAnimationsEnabled
 import com.github.echoping07.kemaolife.ui.MoreScreen
 import com.github.echoping07.kemaolife.ui.PageBottomPadding
 import com.github.echoping07.kemaolife.ui.ProbeSheet
+import com.github.echoping07.kemaolife.ui.RELEASES_URL
 import com.github.echoping07.kemaolife.ui.SettingsChildScreen
 import com.github.echoping07.kemaolife.ui.SettingsOverviewScreen
 import com.github.echoping07.kemaolife.ui.SettingsPage
 import com.github.echoping07.kemaolife.ui.TabIcons
 import com.github.echoping07.kemaolife.ui.TimetableScreen
+import com.github.echoping07.kemaolife.ui.UpdateCheckSheet
 import com.github.echoping07.kemaolife.ui.XiaomiPredictiveBackFix
 import com.github.echoping07.kemaolife.ui.animationsEnabled
+import com.github.echoping07.kemaolife.ui.openExternalLink
 import com.github.echoping07.kemaolife.ui.readAnimationsEnabled
 import com.github.echoping07.kemaolife.ui.rememberAppBackStack
 import com.github.echoping07.kemaolife.ui.theme.KemaolifeTheme
@@ -90,6 +94,7 @@ import com.github.echoping07.kemaolife.ui.theme.KemaolifeTheme
 class MainActivity : ComponentActivity() {
     private val viewModel: AppViewModel by viewModels()
     private val requestedTab = mutableStateOf<String?>(null)
+    private val requestedOpenUpdate = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -131,6 +136,8 @@ class MainActivity : ComponentActivity() {
                             theme = theme,
                             requestedTab = requestedTab.value,
                             onConsumeRequestedTab = { requestedTab.value = null },
+                            requestedOpenUpdate = requestedOpenUpdate.value,
+                            onConsumeRequestedOpenUpdate = { requestedOpenUpdate.value = false },
                         )
                     }
                 }
@@ -145,9 +152,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleNotificationIntent(intent: Intent?) {
-        val target = intent?.getStringExtra(ElectricityNotifier.EXTRA_OPEN_TAB) ?: return
-        requestedTab.value = target
-        intent.removeExtra(ElectricityNotifier.EXTRA_OPEN_TAB)
+        if (intent == null) return
+        val target = intent.getStringExtra(ElectricityNotifier.EXTRA_OPEN_TAB)
+        if (target != null) {
+            requestedTab.value = target
+            intent.removeExtra(ElectricityNotifier.EXTRA_OPEN_TAB)
+        }
+        if (intent.getBooleanExtra(UpdateNotifier.EXTRA_OPEN_UPDATE, false)) {
+            requestedOpenUpdate.value = true
+            intent.removeExtra(UpdateNotifier.EXTRA_OPEN_UPDATE)
+        }
     }
 
     companion object {
@@ -163,6 +177,8 @@ private fun AppRoot(
     theme: ThemeSettings,
     requestedTab: String?,
     onConsumeRequestedTab: () -> Unit,
+    requestedOpenUpdate: Boolean,
+    onConsumeRequestedOpenUpdate: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.TIMETABLE) }
@@ -187,15 +203,23 @@ private fun AppRoot(
         }
     }
 
-    // 默认开启低电费通知：Android 13+ 首次自动申请一次 POST_NOTIFICATIONS，避免反复打扰。
+    // 点开新版本系统通知：直接在当前页面之上弹出更新弹层（优先用本地缓存秒开）。
+    LaunchedEffect(requestedOpenUpdate) {
+        if (requestedOpenUpdate) {
+            viewModel.openUpdateCheck(useCacheFirst = true)
+            onConsumeRequestedOpenUpdate()
+        }
+    }
+
+    // 默认开启低电费通知与自动检查更新：Android 13+ 首次自动申请一次 POST_NOTIFICATIONS，避免反复打扰。
     val notificationPermissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) viewModel.onNotificationPermissionGranted()
         }
-    LaunchedEffect(state.electricityAlertEnabled) {
+    LaunchedEffect(state.electricityAlertEnabled, state.autoUpdateCheckEnabled) {
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            state.electricityAlertEnabled &&
+            (state.electricityAlertEnabled || state.autoUpdateCheckEnabled) &&
             !ElectricityNotifier.hasPermission(context) &&
             viewModel.shouldRequestNotificationPermissionOnLaunch()
         ) {
@@ -222,6 +246,7 @@ private fun AppRoot(
                         if (gate.onResume()) {
                             viewModel.onAppOpened()
                         }
+                        viewModel.onActivityResumedForUpdate()
                     }
 
                     else -> {
@@ -246,6 +271,18 @@ private fun AppRoot(
             state = probe,
             onClose = viewModel::closeProbe,
             onRetry = { viewModel.runProbe(probe.target) },
+        )
+    }
+
+    // 版本更新底部弹层：关于页手动检查与系统更新通知点击共用同一入口。
+    state.updateCheck?.let { sheet ->
+        UpdateCheckSheet(
+            state = sheet,
+            onDismiss = viewModel::closeUpdateCheck,
+            onRetryCheck = { viewModel.openUpdateCheck(useCacheFirst = false) },
+            onDownload = viewModel::startUpdateDownload,
+            onInstall = viewModel::installDownloadedUpdate,
+            onOpenReleases = { openExternalLink(context, RELEASES_URL) },
         )
     }
 
