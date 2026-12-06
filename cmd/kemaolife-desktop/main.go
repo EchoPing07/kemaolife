@@ -8,6 +8,8 @@
 //   - 平台能力（DPAPI / 注册表自启 / Portal 认证）来自 internal/platform。
 //
 // 明确不做：保活 / 守护、多账号、云端同步、浏览器内核。
+//
+//go:generate go run gen_rsrc.go
 package main
 
 import (

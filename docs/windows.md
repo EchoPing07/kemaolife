@@ -13,9 +13,9 @@
 
 ## 2. 安装与卸载
 
-从 [Releases](https://github.com/EchoPing07/kemaolife/releases) 下载 `kemaolife-desktop_<版本>_windows_<架构>.zip`（`amd64` 或 `arm64`），**解压到任意目录后双击 `install.bat`**。脚本会结束旧实例、复制程序到 `%LOCALAPPDATA%\Programs\Kemaolife\`、建开始菜单快捷方式并以普通方式启动一次（显示主窗口），不需要管理员权限。也可直接双击 `kemaolife-desktop.exe` 绿色运行，只是此时建议不要开启开机自启（自启项记录的是 exe 绝对路径，程序一挪位置就失效）。
+从 [Releases](https://github.com/EchoPing07/kemaolife/releases) 下载 `kemaolife-desktop_<版本>_windows_<架构>.zip`（`amd64` 或 `arm64`），**解压到任意目录后双击 `install.bat`**。脚本会结束旧实例、复制程序与卸载脚本到 `%LOCALAPPDATA%\Programs\Kemaolife\`、建开始菜单快捷方式、交互询问是否创建桌面快捷方式（默认创建，支持 `-DesktopShortcut` / `-NoDesktopShortcut`）、注册当前用户的 Windows「设置 → 应用 → 已安装的应用」卸载项，并以普通方式启动一次（显示主窗口），全程不需要管理员权限。也可直接双击 `kemaolife-desktop.exe` 绿色运行，只是此时建议不要开启开机自启（自启项记录的是 exe 绝对路径，程序一挪位置就失效）。
 
-卸载双击 `uninstall.bat`：结束进程、删自启项、删快捷方式与安装目录，**保留** `%LOCALAPPDATA%\Kemaolife\` 配置目录（含 DPAPI 加密的学号、教务密码与校园网凭据，重装可沿用）。
+卸载可直接在 Windows「设置 → 应用 → 已安装的应用」（或控制面板「程序和功能」）点击「卸载」，或双击安装目录 `%LOCALAPPDATA%\Programs\Kemaolife\uninstall.bat`（无需保留原始压缩包）：结束进程、删自启项、删开始菜单与桌面快捷方式、删系统卸载项与安装目录，并在存在 `%LOCALAPPDATA%\Kemaolife\` 配置目录时交互询问是否一并删除（默认保留；含 DPAPI 加密的学号、教务密码、校园网凭据与课表缓存，重装可沿用；命令行支持 `-KeepData` / `-RemoveData` / `-Quiet`）。
 
 > **本版没有代码签名**。Windows 会提示「Windows 已保护你的电脑」（点「更多信息 → 仍要运行」）；开启了 Smart App Control 的 Windows 11 设备会直接拦截且不提供放行按钮，只能到「Windows 安全中心」关闭 SAC（关闭后无法重新开启）。免费开源签名的跟进项见 [#4](https://github.com/EchoPing07/kemaolife/issues/4)。
 
