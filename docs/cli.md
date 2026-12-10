@@ -1,6 +1,6 @@
 # CLI 手册（linux / darwin）
 
-`kemaolife` 是给 agent 用的单二进制命令行工具：**课表查询**与**电费查询**。CLI 被问、Windows 主动说、Android 随手看——三端共用一份 Go 核心，CLI 是其中「被问」的形态。
+`kemaolife` 是给 agent 用的单二进制命令行工具：**课表查询**、**课程成绩查询**与**电费查询**。CLI 被问、Windows 主动说、Android 随手看——三端共用一份 Go 核心，CLI 是其中「被问」的形态。
 
 CLI **没有校园网能力**：不判态、不认证、不存校园网凭据。命令、退出码与字段的完整契约见 [contract.md](contract.md)。
 
@@ -86,12 +86,16 @@ kemaolife config set customercode <学校代码>    # 需要时覆盖学校代�
 kemaolife --json timetable                     # 今天什么课（默认当日）
 kemaolife --json timetable week [N]            # 当周 / 第 N 周
 kemaolife --json timetable date <YYYY-MM-DD>   # 指定日期
-kemaolife --json timetable sync                # 只刷新快照，不查询
+kemaolife --json timetable sync                # 只刷新课表快照，不查询
+kemaolife --json grades                        # 全部课程成绩与官方汇总（先联网刷新）
+kemaolife --json grades --term <YYYY-YYYY-N>   # 按开课学期筛选成绩
+kemaolife --json grades --failed               # 仅看挂科 / 未通过课程
+kemaolife --json grades sync                   # 只刷新成绩快照，不查询
 kemaolife --json electricity                   # 余额 + 每日用量
 kemaolife --json electricity --month <YYYY-MM> # 指定月份用量
 ```
 
-**每次课表查询都会先联网刷新一次**（会话有效时省掉登录），成功直接给最新数据；断网或会话失效时自动回落旧快照并标 `stale:true` + `syncedAt`，查询照常成功（退出码 `0`）。飞行模式下也能查整学期课表。`sync` 只在首次使用或快照被清时需要。
+**每次课表与成绩查询都会先联网刷新一次**（课表与成绩共享教务会话，有效时省掉登录），成功直接给最新数据；断网或会话失效时自动回落旧快照并标 `stale:true` + `syncedAt`，查询照常成功（退出码 `0`）。飞行模式下也能查已缓存的整学期课表与成绩。`sync` 只在首次使用或快照被清时需要。
 
 agent 固定带 `--json`、只解析 `stdout`；`stderr` 只有诊断与交互提示。全局参数（`--json` / `--config` / `--timeout` / `--verbose`）可放在子命令前后，详见 [contract.md §2](contract.md#2-cli-命令)。
 
@@ -106,6 +110,14 @@ agent 固定带 `--json`、只解析 `stdout`；`stderr` 只有诊断与交互�
 - **`stale: true` 表示本次刷新失败、返回的是旧快照**：必须告诉用户数据时间（`syncedAt`），不要说成「最新课表」。
 - `periods` 是小节节次（1..12），`time` 已按大节换算好；`location` 是该课节所属时段的真实地点，不是整门课所有地点的汇总。
 - `timetable week [N]` 的 `lastWeek` 是可选字段（学期最后一周），缺省视为 `0` = 未知。
+
+**课程成绩**
+
+- 当前仅接入教务「课程成绩查询」，不含平时成绩明细与等级考试成绩。
+- `summary` 是教务官方全学期汇总（含 `statsAt` 统计时间），不随 `--term` / `--failed` 筛选改变；筛选结果的门数与学分见 `termCourseCount` / `termCredits`。
+- **`stale: true` 表示本次刷新失败、返回的是旧快照**：人类可读输出会提示「刷新失败，以下为旧快照」，回答用户时须注明同步时间（`syncedAt`）。
+- **`evalRequired: true` 表示课程尚未评教**：此时 `score` 为 `null`、`scoreText` 为 `"请评教"`、`gpa` 为 `0`、`passed` 为 `false`，无 `--json` 表格在绩点列显示 `-`，不暴露原始分数或绩点；`--failed` 筛选会跳过未评教条目。
+- `passed` 同时覆盖百分制（`>= 60`）与等级制（「优秀 / 良好 / 中等 / 及格 / 合格」为 `true`，「不及格 / 不合格」与「未认定」为 `false`）。
 
 **电费**
 
@@ -122,10 +134,10 @@ agent 固定带 `--json`、只解析 `stdout`；`stderr` 只有诊断与交互�
 | `0` | 成功 | 读 `data` |
 | `1` | 业务失败 | 读脱敏后的 `error.message`，向用户说明 |
 | `2` | 参数错误 | 修正命令后重试，不要原样重跑 |
-| `3` | 凭据缺失 / 会话失效 / 快照缺失 | 引导 `config init` 或 `timetable sync` |
-| `4` | 网络或接口不可用 | 课表通常已自动回落旧快照（看 `stale`）；电费明确报错，不用缓存 |
+| `3` | 凭据缺失 / 会话失效 / 快照缺失 | 引导 `config init`、`timetable sync` 或 `grades sync` |
+| `4` | 网络或接口不可用 | 课表与成绩通常已自动回落旧快照（看 `stale`）；电费明确报错，不用缓存 |
 
-常见错误码：`3001` 凭据缺失（引导配置）；`3002` 会话失效（刷新内部会重登一次，仍失败且有旧快照时按 `stale:true` 返回，不要把它当 `4002`）；`3003` 快照缺失 / 损坏（引导 `timetable sync`）；`4001` 网络不可达；`4002` 响应格式异常（上游可能改版，如实告知，不要自己修正协议）；`4003` 账号密码错误；`5001` 未绑定房间（需先在 H5 页面绑定，本工具不做绑定）。
+常见错误码：`3001` 凭据缺失（引导配置）；`3002` 会话失效（刷新内部会重登一次，仍失败且有旧快照时按 `stale:true` 返回，不要把它当 `4002`）；`3003` 快照缺失 / 损坏（引导 `timetable sync` 或 `grades sync`）；`4001` 网络不可达；`4002` 响应格式异常（上游可能改版，如实告知，不要自己修正协议）；`4003` 账号密码错误；`5001` 未绑定房间（需先在 H5 页面绑定，本工具不做绑定）。
 
 ## 6. macOS 注意事项（试验性支持）
 
@@ -149,11 +161,11 @@ xattr -d com.apple.quarantine kemaolife        # 或 xattr -r -d com.apple.quara
 
 [`skills/kemaolife/SKILL.md`](../skills/kemaolife/SKILL.md) 是配套 skill，复制到 agent 的 skill 目录即可使用，Release 也提供单独的 skill zip。skill 必须写明：
 
-1. **触发场景**：今天有什么课 / 第 N 周课表 / 某天有没有课 / 电费还剩多少 / 版本与帮助。不含「能不能上网」——CLI 无校园网能力。
-2. **命令速查**：`kemaolife` 前缀、子命令含义、`timetable` 默认当日、`electricity` 一条命令同时给余额与用量、周次与 `weekdayCn` 口径、`periods` 与 `time` 的含义。
-3. **输出解读**：见 §4；`stale:true` 必须向用户说明数据时间。
+1. **触发场景**：今天有什么课 / 第 N 周课表 / 某天有没有课 / 查成绩 / 查某学期成绩 / 挂科情况 / GPA / 电费还剩多少 / 版本与帮助。不含「能不能上网」——CLI 无校园网能力。
+2. **命令速查**：`kemaolife` 前缀、子命令含义、`timetable` 默认当日、`grades` 支持 `--term <YYYY-YYYY-N>` / `--failed` 与 `grades sync`、`electricity` 一条命令同时给余额与用量、周次与 `weekdayCn` 口径、`periods` 与 `time` 的含义。
+3. **输出解读**：见 §4；`stale:true` 必须向用户说明数据时间；成绩需区分官方全学期汇总（`summary` + `statsAt`）与筛选小计，遇到 `evalRequired:true` 提示先评教。
 4. **失败处理**：见 §5。
-5. **隐私约束**：不复述密码、学号；不把姓名、宿舍号、`roomVerify` 拼进回复或日志；不代查他人；`config show` 中学号恒 `****`。完整规则见 [privacy.md](privacy.md)。
+5. **隐私约束**：不复述密码、学号；不把姓名、宿舍号、`roomVerify`、教务内部 ID 拼进回复或日志，不把个人成绩单 / 绩点记录写入日志或仓库；不代查他人；`config show` 中学号恒 `****`。完整规则见 [privacy.md](privacy.md)。
 6. **固定用法**：所有命令带 `--json`，只解析 `stdout`。
 
 ## 8. 不做的事

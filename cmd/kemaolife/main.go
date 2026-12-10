@@ -52,7 +52,7 @@ func run(args []string) int {
 			"未知命令 "+quote(rest[0])+"，执行 kemaolife --help 查看用法"))
 	}
 
-	rt, err := newRuntime(opts)
+	rt, err := newSession(opts)
 	if err != nil {
 		return failWith(opts, nil, err)
 	}
@@ -76,7 +76,7 @@ func run(args []string) int {
 
 func knownCommand(name string) bool {
 	switch name {
-	case "config", "timetable", "electricity":
+	case "config", "timetable", "grades", "electricity":
 		return true
 	}
 	return false
@@ -89,6 +89,8 @@ func dispatch(ctx context.Context, opts options, rt *session, args []string) err
 		return cmdConfig(ctx, opts, rt, args[1:])
 	case "timetable":
 		return cmdTimetable(ctx, opts, rt, args[1:])
+	case "grades":
+		return cmdGrades(ctx, opts, rt, args[1:])
 	case "electricity":
 		return cmdElectricity(ctx, opts, rt, args[1:])
 	}
@@ -139,6 +141,9 @@ type session struct {
 	configPath string
 	cacheDir   string
 }
+
+// newSession 在测试里被替换以注入 httptest 与固定时钟。
+var newSession = newRuntime
 
 // newRuntime 是唯一知道「CLI（linux / darwin）用哪些适配器」的地方。
 func newRuntime(opts options) (*session, error) {
