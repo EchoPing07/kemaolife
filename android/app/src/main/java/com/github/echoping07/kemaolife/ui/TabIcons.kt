@@ -168,6 +168,7 @@ internal object TabIcons {
         ))
     }
 
+    // Tabler outline/school.svg：底栏「教务」未选中态及学校代码输入框图标。
     val School: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         icon("School", listOf(
             "M22 9l-10 -4l-10 4l10 4l10 -4v6",
@@ -175,18 +176,17 @@ internal object TabIcons {
         ))
     }
 
+    // Tabler filled/school.svg：底栏「教务」选中态图标。
     val SchoolFilled: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         icon("SchoolFilled", listOf(
-            "M12 4.2l10.2 4.5l-10.2 4.5l-10.2 -4.5z",
-            "M5.5 11.7v4.3c0 1.9 2.9 3.3 6.5 3.3s6.5 -1.4 6.5 -3.3v-4.3l-6.5 2.9z",
-            "M20.2 9.2h1.6v6a0.8 0.8 0 0 1 -1.6 0z",
+            "M19 13.431v2.569c0 2.398 -3.205 4 -7 4s-7 -1.602 -7 -4v-2.569l5.886 2.354a3 3 0 0 0 2.011 .078l.217 -.078zm2 -2.955l-8.629 3.452a1 1 0 0 1 -.742 0l-10 -4c-.839 -.335 -.839 -1.521 0 -1.856l10 -4a1 1 0 0 1 .245 -.064l.126 -.008l.126 .008a1 1 0 0 1 .245 .064l10.032 4.013l.108 .055l.099 .068l.088 .076l.075 .082l.035 .044l.073 .115l.052 .115l.034 .102l.025 .135l.006 .058l.002 6.065a1 1 0 0 1 -2 0z",
         ), filled = true)
     }
 
-    // Tabler `award`：教务「课程成绩」入口图标。
+    // Tabler outline/award.svg：教务「课程成绩」入口图标。
     val Award: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         icon("Award", listOf(
-            "M12 9m-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0",
+            "M6 9a6 6 0 1 0 12 0a6 6 0 1 0 -12 0",
             "M12 15l3.4 5.89l1.598 -3.233l3.598 .232l-3.4 -5.889",
             "M6.802 12l-3.4 5.89l3.598 -.233l1.598 3.232l3.4 -5.889",
         ))
