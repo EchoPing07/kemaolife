@@ -76,3 +76,56 @@ type CampusStatus struct {
 	DeviceIP    string      `json:"deviceIp,omitempty"`
 	Mac         string      `json:"mac,omitempty"`
 }
+
+// GradeSummary 是教务官方全学期成绩汇总（来自 cjcx_list 顶层字段）。
+type GradeSummary struct {
+	CourseCount  int     `json:"courseCount"`
+	TotalCredits float64 `json:"totalCredits"`
+	GPA          float64 `json:"gpa"`
+	WeightedAvg  float64 `json:"weightedAvg"`
+	AvgScore     float64 `json:"avgScore"`
+	StatsAt      string  `json:"statsAt"`
+	GPANote      string  `json:"gpaNote,omitempty"`
+}
+
+// GradeItem 是一条课程成绩记录（不含任何教务内部 ID）。
+type GradeItem struct {
+	Term         string   `json:"term"`
+	CourseCode   string   `json:"courseCode"`
+	CourseName   string   `json:"courseName"`
+	Department   string   `json:"department,omitempty"`
+	Score        *float64 `json:"score"`
+	ScoreText    string   `json:"scoreText"`
+	GPA          float64  `json:"gpa"`
+	Credit       float64  `json:"credit"`
+	Hours        float64  `json:"hours,omitempty"`
+	ExamMethod   string   `json:"examMethod"`
+	ExamNature   string   `json:"examNature"`
+	CourseAttr   string   `json:"courseAttr"`
+	CourseNature string   `json:"courseNature"`
+	Flag         string   `json:"flag,omitempty"`
+	RetakeTerm   string   `json:"retakeTerm,omitempty"`
+	EvalRequired bool     `json:"evalRequired"`
+	Passed       bool     `json:"passed"`
+}
+
+// GradeReport 是课程成绩查询的完整返回 DTO（含官方汇总与本地筛选明细）。
+type GradeReport struct {
+	SyncedAt        string       `json:"syncedAt"`
+	Summary         GradeSummary `json:"summary"`
+	Terms           []string     `json:"terms"`
+	Term            string       `json:"term"`
+	OnlyFailed      bool         `json:"onlyFailed"`
+	TermCourseCount int          `json:"termCourseCount"`
+	TermCredits     float64      `json:"termCredits"`
+	Items           []GradeItem  `json:"items"`
+}
+
+// GradeSyncResult 是一次成绩同步的产出摘要；不含 Cookie 与内部 ID。
+type GradeSyncResult struct {
+	SyncedAt     string  `json:"syncedAt"`
+	ItemCount    int     `json:"itemCount"`
+	CourseCount  int     `json:"courseCount"`
+	TotalCredits float64 `json:"totalCredits"`
+	GPA          float64 `json:"gpa"`
+}

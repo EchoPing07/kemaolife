@@ -753,7 +753,7 @@ func TestAbsorbCookiesStripsPathAttribute(t *testing.T) {
 	if _, err := c.get(context.Background(), srv.URL, "/"); err != nil {
 		t.Fatal(err)
 	}
-	if got := c.cookies[SessionCookie]; got != "abc123" {
+	if got := c.Cookies()[SessionCookie]; got != "abc123" {
 		t.Errorf("cookie = %q, want abc123", got)
 	}
 }

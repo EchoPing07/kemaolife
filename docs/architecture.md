@@ -27,19 +27,22 @@
 ┌───────────────── 触发 / 呈现层（各端独有，全部原生） ─────────────────┐
 │ CLI（linux / darwin）：`kemaolife timetable` 单次进程 / stdout / 退出码│
 │ Windows：主窗口 + 开机自启 + ticker + 托盘                              │
-│ Android：Compose（三 tab / 缓存优先 / 打开联网覆盖）                   │
+│ Android：Compose（四 tab / 缓存优先 / 打开联网覆盖）                   │
 └───────────────────────────────┬───────────────────────────────────────┘
                                 │ 调用同一组用例
 ┌───────────────────────────────▼───────────────────────────────────────┐
 │ internal/app · 用例编排                                    【100% 复用】│
-│ SyncTimetable / GetSchedule / GetWeekSchedule / CheckElectricity       │
-│ ExportTimetableCSV                                                     │
+│ SyncTimetable / GetSchedule / GetWeekSchedule / ExportTimetableCSV     │
+│ SyncGrades / GetGrades / ClearGradesData                               │
+│ CheckElectricity                                                       │
 │ EnsureCampusNetwork / GetCampusNetworkStatus                           │
 │ LoginCampusNetwork / LogoutCampusNetwork / ReloginCampusNetwork        │
 │ （告警判定不在 app：core/alert.Evaluate 纯函数，由 desktop.Engine 调）  │
 ├────────────────────────────────────────────────────────────────────────┤
 │ internal/core · 纯领域逻辑                                 【100% 复用】│
+│ jwauth: CAS 登录 / 路径 Cookie 吸收 / 假 200 判活 / 共享会话 `jw/session`│
 │ timetable: client / snapshot / parse / query(纯函数) / export(纯函数)  │
+│ grades: client / protocol / parse / snapshot / query(纯函数)           │
 │ electricity: client / protocol / flexjson / estimate                  │
 │ campusnet: status 判定 / auth 表单构造（纯函数）                        │
 │ alert: evaluate(纯函数)                                                │
@@ -69,13 +72,19 @@ kemaolife/                         # GitHub: EchoPing07/kemaolife
 ├── go.mod                         # module github.com/EchoPing07/kemaolife（单 module）
 ├── internal/
 │   ├── core/
-│   │   ├── model/                 # DaySchedule / ElectricityStatus / ElectricityUsage / ElectricityReport / CampusStatus / ErrorCode
+│   │   ├── model/                 # DaySchedule / GradeReport / ElectricityReport / CampusStatus / ErrorCode
+│   │   ├── jwauth/                # 共享教务认证：CAS 登录、路径 Cookie 吸收、假 200 判活、jw/session
 │   │   ├── timetable/
-│   │   │   ├── client.go          # CAS 登录、fetchWeek1、fetchCourses（经 HTTPDoer）
-│   │   │   ├── snapshot.go        # 快照结构、version、编解码
+│   │   │   ├── client.go          # fetchWeek1 / fetchCourses（复用 jwauth）
+│   │   │   ├── snapshot.go        # 快照结构、version=3、编解码
 │   │   │   ├── parse.go           # expandWeeks / parseSktime / slotTimes
 │   │   │   ├── query.go           # ★ 纯函数：Query / QueryRange（后者仅内部用于当周 7 日）
 │   │   │   └── export.go          # ★ 纯函数：WakeUp 课程表 CSV（BOM + CRLF、显式排序）
+│   │   ├── grades/
+│   │   │   ├── client.go          # cjcx_list 分页拉取（复用 jwauth）与解析
+│   │   │   ├── protocol.go        # 成绩接口路径与常量
+│   │   │   ├── snapshot.go        # 成绩快照（grades/snapshot, version=1，无 Cookie/内部 ID）
+│   │   │   └── query.go           # ★ 纯函数：Query(snap, term, onlyFailed) + 显式稳定排序
 │   │   ├── electricity/
 │   │   │   ├── client.go          # SWAEServlet 表单 + 双层 JSON
 │   │   │   ├── protocol.go        # 命令名与字段常量
@@ -89,8 +98,9 @@ kemaolife/                         # GitHub: EchoPing07/kemaolife
 │   ├── desktop/                   # Windows 端编排（轮询 / 告警 / 窗口状态机，无平台调用）
 │   ├── app/                       # 用例编排
 │   │   ├── deps.go                # Deps：组装平台实现
-│   │   ├── timetable.go           # SyncTimetable
+│   │   ├── timetable.go           # SyncTimetable（共享 jw/session）
 │   │   ├── schedule.go            # GetSchedule / GetWeekSchedule（含 CacheOption）
+│   │   ├── grades.go              # SyncGrades / GetGrades / ClearGradesData
 │   │   ├── electricity.go         # CheckElectricity（2 主请求 + 采集时刻请求）
 │   │   ├── export.go              # ExportTimetableCSV（只读快照、0 请求）
 │   │   ├── config.go / timefmt.go # 配置读写与本地时区格式化
@@ -111,11 +121,11 @@ kemaolife/                         # GitHub: EchoPing07/kemaolife
 │       └── requestlog.go          # Android 请求记录（包在既有 Transport 外层，见 privacy.md §7）
 ├── cmd/
 │   ├── kemaolife/                 # CLI（linux / darwin）：单二进制 + 子命令
-│   ├── kemaolife-desktop/         # Windows：六页主窗口 + 托盘 + 自启 + ticker（GUI 子系统无控制台）
+│   ├── kemaolife-desktop/         # Windows：七页主窗口 + 托盘 + 自启 + ticker（GUI 子系统无控制台）
 │   │   ├── console_windows.go     # FreeConsole 兜底
 │   │   └── ui/                    # MyGo 主窗口 + Win32 托盘、菜单与通知；UI 只消费 DTO
 │   └── kemaolife-mobile/          # Android：gomobile bind 薄门面（§6）
-├── android/                       # Kotlin + Compose，仅渲染与门面调用（构建见 android/README.md）
+├── android/                       # Kotlin + Compose，四 tab 渲染与门面调用（构建见 android/README.md）
 ├── skills/kemaolife/SKILL.md      # agent skill
 ├── packaging/windows/             # Windows 便携包的安装 / 卸载脚本与 INSTALL.txt
 ├── .github/workflows/             # ci.yml / ci-android.yml / release.yml（见 release.md）
@@ -213,10 +223,13 @@ fake-ip（198.18.0.0/15）时，探测地址会被送去代理节点而非被 BR
 ## 5. 用例层：触发器留在外面
 
 ```go
-func SyncTimetable(ctx context.Context, d Deps, cfg model.Config) (SyncResult, error)  // 含可选会话探活
+func SyncTimetable(ctx context.Context, d Deps, cfg model.Config) (SyncResult, error)  // 含共享会话探活
 func GetSchedule(ctx context.Context, d Deps, cfg model.Config, date model.Date, mode CacheOption) (ScheduleResult, error)
 func GetWeekSchedule(ctx context.Context, d Deps, cfg model.Config, week int, mode CacheOption) (WeekResult, error)
 func ExportTimetableCSV(ctx context.Context, d Deps, cfg model.Config) (ExportResult, error) // 只读快照、0 请求
+func SyncGrades(ctx context.Context, d Deps, cfg model.Config) (GradeSyncResult, error)    // 复用共享教务会话
+func GetGrades(ctx context.Context, d Deps, cfg model.Config, filter GradesFilter, mode CacheOption) (GradesResult, error)
+func ClearGradesData(store core.KVStore) error                                              // 清理成绩快照与共享教务会话
 // CacheOption：RefreshFirst = 先刷新再计算（CLI）；CacheOnly = 只读本地快照、0 请求、stale 恒 false（Windows / Android）
 func CheckElectricity(ctx context.Context, d Deps, cfg model.Config, yearMonth string) (model.ElectricityReport, error)
 func alert.Evaluate(prev alert.State, cur model.ElectricityStatus, now time.Time, cfg alert.Config) (alert.Decision, alert.State) // ★ 纯函数
@@ -233,12 +246,14 @@ func ReloginCampusNetwork(ctx context.Context, d CampusDeps) error
 |---|---|---|---|
 | `GetSchedule` / `GetWeekSchedule` | 每次进程调用一次，`RefreshFirst`：内部先刷新 | 首页 / 课表页与切周均 `CacheOnly`：只读本地快照，不联网 | 打开 / 切周，`CacheOnly`：只读本地快照 |
 | `SyncTimetable` | 显式 `sync`（只刷新不查询） | 启动读快照后后台同步一次；「刷新课表」独立触发，不与切周合并 | 打开 App（不受最小查询间隔约束）、切回课表 tab（按间隔）、手动刷新 / 设置页「测试」（不受节流） |
+| `GetGrades` | 每次进程调用一次，`RefreshFirst`：先刷新再按 `--term` / `--failed` 过滤 | 「教务 → 课程成绩」`CacheOnly`：只读本地快照，筛选不联网 | 「教务 → 课程成绩」`CacheOnly`：只读本地快照，筛选不联网 |
+| `SyncGrades` | 显式 `grades sync`（只刷新不查询） | 教务页 / 成绩页独立手动刷新 | 教务页 / 成绩页独立刷新（与课表共享教务会话） |
 | `ExportTimetableCSV` | 不调 | 不调 | 课表页「导出课表」：只读快照，SAF 落盘 |
 | `CheckElectricity` | 显式 `kemaolife electricity` | `PollOnce` 启动立即查一次，之后 ticker 默认 4 小时；默认立即刷新保留告警；`QueryElectricity` 支持指定月份手动查询且不告警、不改退避 | 打开 App + 进入更多按间隔 + 手动刷新 |
 | `alert.Evaluate` | 不调 | 仅 `PollOnce` 电费成功后由 `desktop.Engine` 调用；月份手动查询不调 | 电费查询成功后经门面 `electricity.alert` 调用（0 请求，无后台定时） |
 | `EnsureCampusNetwork` | 不调 | 仅自动模式，每轮电费轮询前置 | 不调 |
 | `GetCampusNetworkStatus` 等 | 不调 | 启动立即判态一次，之后独立 ticker 默认 120s；主窗口 / 托盘手动按钮用 `CampusNetwork` | 「更多」页 / 手动动作前（默认仅 WiFi 下探测） |
-| 结果去向 | stdout（`--json` 只出数据） | 六页主窗口 + 托盘状态 / 悬浮提示 + 系统通知 | Compose 三 tab |
+| 结果去向 | stdout（`--json` 只出数据） | 七页主窗口 + 托盘状态 / 悬浮提示 + 系统通知 | Compose 四 tab |
 | 进程生命 | 秒级 | 天级（登录时 `--background` 自启仅托盘，普通启动显示主窗口，不保活） | 分钟级，随时被杀 |
 
 CLI 不调用校园网用例。校园网用例用独立的 `app.CampusDeps`（`Clock` / `Net` / `Ready`），不挂在 `app.Deps` 下；`platform/campusnet_stub.go` 与 `notify_stub.go` 是备用实现（返回 `2001` / no-op），当前无装配点。
@@ -270,7 +285,7 @@ CLI 不调用校园网用例。校园网用例用独立的 `app.CampusDeps`（`C
 
 Windows 是一个原生主窗口 + 托盘程序，不是浏览器套壳：主窗口使用 MyGo 原生 UI（Direct3D 11 + DirectWrite），托盘、菜单与通知保留标准库 `syscall` 的 Win32 实现，自启注册表项与 DPAPI 继续使用 advapi32 / crypt32。发布构建通过 `mygo_nowebview` 移除网页加载路径，单二进制、免 .NET。通知由托盘 `NIF_INFO` 承载，进程启动时设置 `Kemaolife.Desktop` AUMID 用于归类；不承诺 WinRT Toast 或操作中心归档。
 
-主窗口固定为首页 / 课表 / 电费 / 校园网 / 设置 / 关于六页。首页与完整周课表均通过 `CacheOnly` 读取快照，切周不联网；启动先读快照再后台 `SyncTimetable`，手动刷新走同一独立用例。Windows 新增保存教务密码，和校园网凭据一样使用用户级 DPAPI。
+主窗口固定为首页 / 课表 / 教务 / 电费 / 校园网 / 设置 / 关于七页。首页、完整周课表与教务课程成绩均通过 `CacheOnly` 读取快照，切周与本地筛选不联网；启动先读快照再后台 `SyncTimetable`，手动刷新走各自独立用例。Windows 新增保存教务密码，和校园网凭据一样使用用户级 DPAPI。
 
 普通启动显示主窗口；自启注册表命令带 `--background`，新实例只驻留托盘。关闭主窗口只隐藏到托盘，重复启动唤起已有主窗口，托盘左键定位「首页」。校园网页展示三态与对应动作，不展示接入详情；电费页展示完整报告和按日期升序的每日明细，月份查询使用 `Engine.QueryElectricity`，不改变默认轮询的告警与退避。
 

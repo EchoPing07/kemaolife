@@ -6,17 +6,22 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
+	"github.com/EchoPing07/kemaolife/internal/core/grades"
 	"github.com/EchoPing07/kemaolife/internal/core/timetable"
 )
 
 // fakeSchool 起两个 httptest，模拟实测的跨主机链路：
 // CAS 在 casURL，教务 jsxsd 在 jsbURL。
 type fakeSchool struct {
-	casURL string
-	jsbURL string
-	client *fakeDoer
+	casURL        string
+	jsbURL        string
+	client        *fakeDoer
+	loginCount    atomic.Int32
+	gradesJSON    string
+	gradesHandler func(w http.ResponseWriter, r *http.Request)
 }
 
 // 实测形状的锚点页与课表 JSON（占位值）。
@@ -36,6 +41,11 @@ const fakeCoursesJSON = `{"msg":"","code":0,"count":1,"data":[
   "skddmc":"<地点A>;<地点B>","skxqmc":"<校区>","kt_mc":"<教学班>"}
 ]}`
 
+const fakeGradesJSON = `{"code":0,"msg":"","count":2,"sxms":"2","sxzxf":"5.0","pjxfjd":"3.60","pjxfj":"86.0","pjcj":"86.0","tjsj":"2026-12-10 10:00:00","data":[
+ {"xnxqid":"2025-2026-1","kch":"K01","kc_mc":"新课程甲","zcj":88,"zcjstr":"88","jd":3.8,"xf":3.0,"zxs":48,"ksfs":"考试","ksxz":"正常考试","kcsx":"必修","kcxzmc":"公共必修课","kz":0},
+ {"xnxqid":"2024-2025-2","kch":"K02","kc_mc":"新课程乙","zcj":55,"zcjstr":"55","jd":0,"xf":2.0,"zxs":32,"ksfs":"考试","ksxz":"正常考试","kcsx":"必修","kcxzmc":"专业必修课","kz":0}
+]}`
+
 // 实测会话失效响应：HTTP 200 + 一层 JS 跳转到 CAS，既不含登录页标记也不含教务内容。
 // 旧实现在这里会误判成「会话仍有效」，导致会话过期后永不重登（docs/contract.md §4）。
 const expiredSessionStub = `<script languge='javascript'>window.location.href='https://aic.gdkm.edu.cn/cas_server/?service=http%3A%2F%2Fjw.gdkm.edu.cn%2Fjsxsd%2Fframework%2FxsMainV.htmlx'</script>`
@@ -43,6 +53,7 @@ const expiredSessionStub = `<script languge='javascript'>window.location.href='h
 func newFakeSchool(t *testing.T) *fakeSchool {
 	t.Helper()
 
+	school := &fakeSchool{gradesJSON: fakeGradesJSON}
 	jsbMux := http.NewServeMux()
 	jsbMux.HandleFunc("/jsxsd/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("ticket") != "" {
@@ -81,6 +92,18 @@ func newFakeSchool(t *testing.T) *fakeSchool {
 		w.Header().Set("Content-Type", "text/html;charset=utf-8")
 		fmt.Fprint(w, fakeCoursesJSON)
 	})
+	jsbMux.HandleFunc(grades.ListPath, func(w http.ResponseWriter, r *http.Request) {
+		if !hasFakeSession(r) {
+			_, _ = io.WriteString(w, expiredSessionStub)
+			return
+		}
+		if school.gradesHandler != nil {
+			school.gradesHandler(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json;charset=utf-8")
+		_, _ = io.WriteString(w, school.gradesJSON)
+	})
 
 	jsb := httptest.NewServer(jsbMux)
 	t.Cleanup(jsb.Close)
@@ -105,17 +128,17 @@ func newFakeSchool(t *testing.T) *fakeSchool {
 			fmt.Fprint(w, `<title>统一身份认证平台</title><input name="signupInputUserName" />`)
 			return
 		}
+		school.loginCount.Add(1)
 		http.Redirect(w, r, jsb.URL+"/jsxsd/?ticket=ST-1", http.StatusFound)
 	})
 
 	cas := httptest.NewServer(casMux)
 	t.Cleanup(cas.Close)
 
-	return &fakeSchool{
-		casURL: cas.URL,
-		jsbURL: jsb.URL,
-		client: &fakeDoer{client: &http.Client{}},
-	}
+	school.casURL = cas.URL
+	school.jsbURL = jsb.URL
+	school.client = &fakeDoer{client: &http.Client{}}
+	return school
 }
 
 // hasFakeSession 只把登录下发的 sess-1 / srv-1 当成有效会话。
