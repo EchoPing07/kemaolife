@@ -164,6 +164,12 @@ internal object TodayTimetableWidgetLogic {
         return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
     }
 
+    /** 顶栏左侧标题：处于学期内且周次有效时附带当前周次（如 `课程表 · 第14周`），否则仅显示基础标题。 */
+    fun formatHeaderTitle(baseTitle: String, day: DaySchedule?): String {
+        val week = day?.takeIf { it.inSemester && it.week > 0 }?.week ?: return baseTitle
+        return "$baseTitle · 第${week}周"
+    }
+
     /** 顶栏日期格式：`M.d`（如 `12.2`）。 */
     fun formatHeaderDate(
         nowMillis: Long = System.currentTimeMillis(),

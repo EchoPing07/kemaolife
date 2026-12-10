@@ -81,6 +81,10 @@ class TodayTimetableWidgetProvider : AppWidgetProvider() {
                     prefixLocationAt = prefs.prefixLocationAt,
                     isDark = isDark,
                 )
+                val headerTitle = TodayTimetableWidgetLogic.formatHeaderTitle(
+                    baseTitle = appContext.getString(R.string.widget_timetable_header),
+                    day = day,
+                )
                 val headerDate = TodayTimetableWidgetLogic.formatHeaderDate(nowMillis)
                 val headerWeekday = TodayTimetableWidgetLogic.formatHeaderWeekday(nowMillis)
 
@@ -88,6 +92,7 @@ class TodayTimetableWidgetProvider : AppWidgetProvider() {
                     val views = buildRemoteViews(
                         context = appContext,
                         appWidgetId = widgetId,
+                        headerTitle = headerTitle,
                         headerDate = headerDate,
                         headerWeekday = headerWeekday,
                         state = state,
@@ -111,11 +116,13 @@ class TodayTimetableWidgetProvider : AppWidgetProvider() {
     private fun buildRemoteViews(
         context: Context,
         appWidgetId: Int,
+        headerTitle: String,
         headerDate: String,
         headerWeekday: String,
         state: TodayWidgetState,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_today_timetable)
+        views.setTextViewText(R.id.widget_header_title, headerTitle)
         views.setTextViewText(R.id.widget_header_date, headerDate)
         views.setTextViewText(R.id.widget_header_weekday, headerWeekday)
 

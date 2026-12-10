@@ -196,4 +196,63 @@ class TodayTimetableWidgetLogicTest {
         assertEquals("12.2", TodayTimetableWidgetLogic.formatHeaderDate(ts, tz))
         assertEquals("周三", TodayTimetableWidgetLogic.formatHeaderWeekday(ts, tz))
     }
+
+    @Test
+    fun `header title appends current week only when in semester with positive week`() {
+        assertEquals(
+            "课程表 · 第14周",
+            TodayTimetableWidgetLogic.formatHeaderTitle("课程表", day(inSemester = true)),
+        )
+        assertEquals(
+            "课程表",
+            TodayTimetableWidgetLogic.formatHeaderTitle("课程表", day(inSemester = false)),
+        )
+        assertEquals(
+            "课程表",
+            TodayTimetableWidgetLogic.formatHeaderTitle("课程表", null),
+        )
+        assertEquals(
+            "课程表",
+            TodayTimetableWidgetLogic.formatHeaderTitle(
+                "课程表",
+                day(inSemester = true).copy(week = 0),
+            ),
+        )
+    }
+
+    @Test
+    fun `course bar colors are vivid and clearly distinguishable in light and dark modes`() {
+        // 覆盖全部 8 个散列桶
+        val names = (0 until 64).map { "课程$it" }
+        val lightColors = names.map { courseBarColorArgb(it, dark = false) }.distinct()
+        val darkColors = names.map { courseBarColorArgb(it, dark = true) }.distinct()
+
+        assertEquals(8, lightColors.size)
+        assertEquals(8, darkColors.size)
+
+        fun hslLightnessAndSaturation(argb: Int): Pair<Float, Float> {
+            val r = ((argb ushr 16) and 0xFF) / 255f
+            val g = ((argb ushr 8) and 0xFF) / 255f
+            val b = (argb and 0xFF) / 255f
+            val max = maxOf(r, g, b)
+            val min = minOf(r, g, b)
+            val l = (max + min) / 2f
+            val d = max - min
+            val s = if (d == 0f) 0f else d / (1f - kotlin.math.abs(2f * l - 1f))
+            return l to s
+        }
+
+        for (c in lightColors) {
+            assertEquals(0xFF, (c ushr 24) and 0xFF)
+            val (l, s) = hslLightnessAndSaturation(c)
+            assertTrue("浅色竖条明度过低会接近黑色: #${Integer.toHexString(c)} (L=$l)", l in 0.42f..0.72f)
+            assertTrue("浅色竖条饱和度不足: #${Integer.toHexString(c)} (S=$s)", s >= 0.45f)
+        }
+        for (c in darkColors) {
+            assertEquals(0xFF, (c ushr 24) and 0xFF)
+            val (l, s) = hslLightnessAndSaturation(c)
+            assertTrue("深色竖条明度应清晰且不泛白: #${Integer.toHexString(c)} (L=$l)", l in 0.55f..0.82f)
+            assertTrue("深色竖条饱和度不足: #${Integer.toHexString(c)} (S=$s)", s >= 0.50f)
+        }
+    }
 }

@@ -271,6 +271,7 @@
     <string name="widget_timetable_desc">展示当天尚未结束的课程，下课后自动隐藏</string>
     <string name="widget_timetable_no_data">点击打开应用同步课表</string>
     <string name="widget_timetable_all_ended">今日课程已结束</string>
+    <string name="widget_timetable_preview_header">课程表 · 第1周</string>
     <string name="widget_timetable_preview_date">9.1</string>
     <string name="widget_timetable_preview_weekday">周一</string>
     <string name="widget_timetable_preview_course">高等数学</string>

@@ -42,6 +42,28 @@ private val DarkColorPairs = listOf(
     CourseColorPair(0xFF542441.toInt(), 0xFFFBD9EE.toInt()),
 )
 
+private val LightBarColors = listOf(
+    0xFFEB5E6E.toInt(), // 玫瑰
+    0xFFF08545.toInt(), // 蜜桃
+    0xFFE0A01D.toInt(), // 琥珀
+    0xFF62BA47.toInt(), // 新芽
+    0xFF30BA96.toInt(), // 薄荷
+    0xFF4A98E8.toInt(), // 天蓝
+    0xFF8570E6.toInt(), // 淡紫
+    0xFFDD68B8.toInt(), // 樱粉
+)
+
+private val DarkBarColors = listOf(
+    0xFFF48594.toInt(), // 玫瑰
+    0xFFF7A26B.toInt(), // 蜜桃
+    0xFFF2C14E.toInt(), // 琥珀
+    0xFF8BD46E.toInt(), // 新芽
+    0xFF5CD4B3.toInt(), // 薄荷
+    0xFF74B4F5.toInt(), // 天蓝
+    0xFFA696F5.toInt(), // 淡紫
+    0xFFF08CC9.toInt(), // 樱粉
+)
+
 private val LightPalettes by lazy(LazyThreadSafetyMode.NONE) {
     LightColorPairs.map { CoursePalette(Color(it.containerArgb), Color(it.onContainerArgb)) }
 }
@@ -62,10 +84,12 @@ internal fun coursePalette(name: String): CoursePalette {
 
 /**
  * 桌面小组件课程左侧竖条色值（ARGB）：
- * 复用与主课表完全相同的课程名散列索引；在浅色/深色卡片上统一取 `onContainer`，
- * 既保持同课程同色系，又避免小组件冷启动初始化 Compose 图形色彩空间。
+ * 复用与主课表完全相同的课程名散列索引与 8 个色系，但使用专为 4dp 细条调优的中高明度强调色：
+ * 主课表浅色 `onContainer` 是高对比正文深色，落在 4dp 细条上近乎纯黑难以分辨色相；
+ * 深色 `onContainer` 则偏淡白。独立强调色阶既保留同课程同色系，又在浅/深色卡片上清晰可辨，
+ * 同时避免小组件冷启动初始化 Compose 图形色彩空间。
  */
 internal fun courseBarColorArgb(name: String, dark: Boolean): Int {
-    val pairs = if (dark) DarkColorPairs else LightColorPairs
-    return pairs[courseColorIndex(name)].onContainerArgb
+    val colors = if (dark) DarkBarColors else LightBarColors
+    return colors[courseColorIndex(name)]
 }
