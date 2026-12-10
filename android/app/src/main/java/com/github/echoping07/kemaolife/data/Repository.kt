@@ -61,6 +61,24 @@ class Repository(private val bridge: Bridge) {
         bridge.call("timetable.export", "optimizeLocation" to optimizeLocation)
             .toResult { TimetableExport.from(it) }
 
+    // ---- 成绩 -------------------------------------------------------------
+
+    /** `grades.sync`：联网刷新成绩快照并返回摘要。 */
+    fun syncGrades(): Result<GradeSyncResult> =
+        bridge.call("grades.sync").toResult { GradeSyncResult.from(it) }
+
+    /** `grades.list`：纯读本地成绩快照（CacheOnly，0 请求），按学期与仅不及格筛选。 */
+    fun grades(term: String = "", onlyFailed: Boolean = false): Result<GradesView> =
+        bridge.call("grades.list", "term" to term, "onlyFailed" to onlyFailed)
+            .toResult { env, data ->
+                val report = GradeReport.from(data)
+                val syncedAt = env.syncedAt.ifBlank { report.syncedAt }
+                GradesView(
+                    report = if (report.syncedAt.isBlank()) report.copy(syncedAt = syncedAt) else report,
+                    syncedAt = syncedAt,
+                )
+            }
+
     // ---- 电费 -------------------------------------------------------------
 
     /** `electricity.report`：一次拿余额 + 每日用量，任一失败整体报错。 */
@@ -166,6 +184,12 @@ data class WeekView(
     val syncedAt: String,
     /** 学期最后一周（`timetable.week` 的可选 `lastWeek`）；0 = 未知。 */
     val lastWeek: Int = 0,
+)
+
+/** 成绩查询响应：DTO + 快照同步时间（`CacheOnly`，0 请求）。 */
+data class GradesView(
+    val report: GradeReport,
+    val syncedAt: String,
 )
 
 /**

@@ -42,12 +42,14 @@ class AppNavigationTest {
     }
 
     @Test
-    fun `encode and decode round-trip home and every settings page`() {
+    fun `encode and decode round-trip home, grades, and every settings page`() {
         val allDestinations =
-            listOf(AppDestination.Home) + SettingsPage.entries.map(AppDestination::Settings)
+            listOf(AppDestination.Home, AppDestination.Grades) +
+                SettingsPage.entries.map(AppDestination::Settings)
         val encoded = AppBackStackOps.encode(allDestinations)
         assertEquals(allDestinations.size, encoded.toSet().size)
         assertEquals(allDestinations, AppBackStackOps.decode(encoded))
+        assertEquals(AppDestination.Grades, AppDestination.fromId("academic/grades"))
     }
 
     @Test
@@ -130,6 +132,7 @@ class AppNavigationTest {
     @Test
     fun `forward transition corrects direction when target is home`() {
         val home = AppDestination.Home.routeId
+        val grades = AppDestination.Grades.routeId
         val appearance = SettingsPage.APPEARANCE.routeId
         val about = SettingsPage.ABOUT.routeId
         val push = AppNavTransitions.push(motionEnabled = true)
@@ -142,11 +145,13 @@ class AppNavigationTest {
         assertNotEquals(pop.targetContentEnter, predictivePop.targetContentEnter)
         assertNotEquals(pop.initialContentExit, predictivePop.initialContentExit)
 
-        // 正常进入子页（Home → Settings，以及子页间推入）走 push。
+        // 正常进入子页（Home → Grades / Settings，以及子页间推入）走 push。
+        assertSameTransform(push, AppNavTransitions.forward(home, grades, motionEnabled = true))
         assertSameTransform(push, AppNavTransitions.forward(home, appearance, motionEnabled = true))
         assertSameTransform(push, AppNavTransitions.forward(appearance, about, motionEnabled = true))
 
-        // 进场未完被返回打断（Settings → Home）及启动首帧缓存（Home → Home）走 predictivePop。
+        // 进场未完被返回打断（Grades / Settings → Home）及启动首帧缓存（Home → Home）走 predictivePop。
+        assertSameTransform(predictivePop, AppNavTransitions.forward(grades, home, motionEnabled = true))
         assertSameTransform(predictivePop, AppNavTransitions.forward(appearance, home, motionEnabled = true))
         assertSameTransform(predictivePop, AppNavTransitions.forward(home, home, motionEnabled = true))
     }

@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/EchoPing07/kemaolife/internal/core"
+	"github.com/EchoPing07/kemaolife/internal/core/grades"
+	"github.com/EchoPing07/kemaolife/internal/core/jwauth"
 	"github.com/EchoPing07/kemaolife/internal/core/model"
 	"github.com/EchoPing07/kemaolife/internal/core/timetable"
 )
@@ -968,5 +970,198 @@ func TestMobileSnapshotCacheHitAndInvalidation(t *testing.T) {
 	// 进程级 Go 内存软上限在 Init 成功后应已按移动端预算生效。
 	if got := debug.SetMemoryLimit(-1); got != mobileMemoryLimitBytes {
 		t.Errorf("Go memory limit = %d, want %d", got, mobileMemoryLimitBytes)
+	}
+}
+
+// grades.sync 成功路径：返回 GradeSyncResult + 信封 syncedAt，并写入成绩快照与共享教务会话。
+func TestGradesSyncSuccessAndListCacheOnly(t *testing.T) {
+	var cas, jsb *httptest.Server
+	var httpHits atomic.Int64
+	jsb = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		httpHits.Add(1)
+		if r.URL.Query().Get("ticket") != "" {
+			http.SetCookie(w, &http.Cookie{Name: timetable.SessionCookie, Value: "sess-g1"})
+			http.SetCookie(w, &http.Cookie{Name: timetable.ServerCookie, Value: "srv-g1"})
+			http.Redirect(w, r, "/jsxsd/framework/xsMainV.htmlx", http.StatusFound)
+			return
+		}
+		if !hasLocalSession(r) {
+			fmt.Fprint(w, `<title>统一身份认证平台</title>`)
+			return
+		}
+		if strings.Contains(r.URL.Path, grades.ListPath) {
+			fmt.Fprint(w, `{
+				"code":0,"msg":"","count":3,
+				"sxms":"3","sxzxf":"7.5","pjxfjd":"3.45","pjxfj":"84.2","pjcj":"85.0",
+				"tjsj":"2026-12-10 12:00:00","pjxfjdts":"教务官方统计说明",
+				"data":[
+					{"xnxqid":"2025-2026-2","kch":"CS101","kc_mc":"程序设计","ksdw":"计算机学院","zcj":90,"zcjstr":"90","jd":4.0,"xf":3.0,"zxs":48,"ksfs":"考试","ksxz":"正常考试","kcsx":"必修","kcxzmc":"专业必修课","cjbs":"","bcxq":"","kz":0},
+					{"xnxqid":"2025-2026-1","kch":"MA101","kc_mc":"高等数学","ksdw":"理学院","zcj":52,"zcjstr":"52","jd":0.0,"xf":3.5,"zxs":64,"ksfs":"考试","ksxz":"正常考试","kcsx":"必修","kcxzmc":"公共必修课","cjbs":"","bcxq":"2025-2026-2","kz":0},
+					{"xnxqid":"2025-2026-2","kch":"PE101","kc_mc":"体育","ksdw":"体育部","zcj":88,"zcjstr":"88","jd":3.8,"xf":1.0,"zxs":32,"ksfs":"考查","ksxz":"正常考试","kcsx":"必修","kcxzmc":"公共必修课","cjbs":"","bcxq":"","kz":1}
+				]
+			}`)
+			return
+		}
+		fmt.Fprint(w, `<html>教务首页</html>`)
+	}))
+	defer jsb.Close()
+	cas = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		httpHits.Add(1)
+		if r.Method == http.MethodGet {
+			if strings.Contains(r.URL.Path, "logout") {
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+			fmt.Fprint(w, `<title>统一身份认证平台</title><input name="signupInputUserName" />`)
+			return
+		}
+		_ = r.ParseForm()
+		if r.Form.Get(timetable.CASFieldUser) != "<学号>" ||
+			r.Form.Get(timetable.CASFieldPass) != "<密码>" {
+			fmt.Fprint(w, `<title>统一身份认证平台</title>`)
+			return
+		}
+		http.Redirect(w, r, jsb.URL+"/jsxsd/?ticket=ST-G1", http.StatusFound)
+	}))
+	defer cas.Close()
+
+	s := testSession(t, initConfig{StudentID: "<学号>", EduPassword: "<密码>"})
+	s.deps.CASBaseURL = cas.URL
+	s.deps.JSBBaseURL = jsb.URL
+	s.deps.HTTP = localHTTPDoer{}
+
+	// 同步前 grades.list 应返回 3001 且不出现 stale。
+	absent := decode(t, Call(`{"op":"grades.list"}`))
+	if absent["ok"] != false {
+		t.Fatalf("无成绩快照必须失败: %v", absent)
+	}
+	if code := int(absent["error"].(map[string]any)["code"].(float64)); code != 3001 {
+		t.Errorf("code = %d, want 3001", code)
+	}
+	if _, has := absent["stale"]; has {
+		t.Error("失败信封不应出现 stale")
+	}
+
+	syncEnv := decode(t, Call(`{"op":"grades.sync"}`))
+	if syncEnv["ok"] != true {
+		t.Fatalf("grades.sync 失败: %v", syncEnv)
+	}
+	if syncEnv["syncedAt"] == "" || syncEnv["ts"] == "" {
+		t.Errorf("grades.sync 必须带 syncedAt 与 ts: %v", syncEnv)
+	}
+	syncData := syncEnv["data"].(map[string]any)
+	if int(syncData["itemCount"].(float64)) != 3 || int(syncData["courseCount"].(float64)) != 3 {
+		t.Errorf("syncData = %v", syncData)
+	}
+	if syncData["gpa"] != 3.45 || syncData["totalCredits"] != 7.5 {
+		t.Errorf("syncData summary mismatch = %v", syncData)
+	}
+
+	// grades.list 必须走 CacheOnly（0 请求），且 stale 恒为 false。
+	hitsBeforeList := httpHits.Load()
+	listEnv := decode(t, Call(`{"op":"grades.list"}`))
+	if httpHits.Load() != hitsBeforeList {
+		t.Fatalf("grades.list 不得发网络请求: before=%d after=%d", hitsBeforeList, httpHits.Load())
+	}
+	if listEnv["ok"] != true || listEnv["stale"] != false || listEnv["syncedAt"] == "" {
+		t.Fatalf("grades.list 信封异常: %v", listEnv)
+	}
+	report := listEnv["data"].(map[string]any)
+	items := report["items"].([]any)
+	if len(items) != 3 {
+		t.Fatalf("items len = %d, want 3", len(items))
+	}
+	// 确认未评教课程已屏蔽分数与绩点。
+	var foundEval bool
+	for _, raw := range items {
+		it := raw.(map[string]any)
+		if it["courseName"] == "体育" {
+			foundEval = true
+			if it["evalRequired"] != true || it["score"] != nil || it["scoreText"] != "请评教" || it["gpa"] != 0.0 {
+				t.Errorf("未评教课程未屏蔽: %v", it)
+			}
+		}
+	}
+	if !foundEval {
+		t.Error("缺少未评教测试课程")
+	}
+
+	// 按学期 + 仅不及格筛选（0 请求）。
+	failedEnv := decode(t, Call(`{"op":"grades.list","term":"2025-2026-1","onlyFailed":true}`))
+	if httpHits.Load() != hitsBeforeList {
+		t.Fatal("带筛选的 grades.list 不得发网络请求")
+	}
+	failedData := failedEnv["data"].(map[string]any)
+	if failedData["term"] != "2025-2026-1" || failedData["onlyFailed"] != true {
+		t.Errorf("筛选参数未回显: %v", failedData)
+	}
+	if int(failedData["termCourseCount"].(float64)) != 1 || failedData["termCredits"] != 3.5 {
+		t.Errorf("筛选小计不对: %v", failedData)
+	}
+}
+
+// 损坏的成绩快照在 CacheOnly 下应返回 3003，而不是被压成 3001。
+func TestGradesListCorruptedSnapshotReturns3003(t *testing.T) {
+	s := testSession(t, initConfig{})
+	if err := s.deps.Store.Put(grades.SnapshotStoreKey, []byte(`{"version":999}`)); err != nil {
+		t.Fatal(err)
+	}
+	env := decode(t, Call(`{"op":"grades.list"}`))
+	if env["ok"] != false {
+		t.Fatalf("损坏快照不应成功: %v", env)
+	}
+	if code := int(env["error"].(map[string]any)["code"].(float64)); code != 3003 {
+		t.Errorf("code = %d, want 3003", code)
+	}
+}
+
+// resetSnapshot=true 除清课表快照外，必须同步清理成绩快照与共享教务会话。
+func TestInitResetSnapshotClearsGradesAndSharedSession(t *testing.T) {
+	dir := filepath.ToSlash(t.TempDir())
+	resetTimeZoneForTest()
+	first, _ := json.Marshal(initConfig{CacheDir: dir})
+	if env := decode(t, Init(string(first))); env["ok"] != true {
+		t.Fatalf("Init 失败: %v", env)
+	}
+	s := currentSession()
+	if err := grades.SaveSnapshot(s.deps.Store, &grades.Snapshot{
+		Version:  grades.SnapshotVersion,
+		SyncedAt: time.Date(2026, 12, 10, 12, 0, 0, 0, time.Local),
+		Summary:  model.GradeSummary{CourseCount: 1, TotalCredits: 2, GPA: 3.5},
+		Items:    []model.GradeItem{{Term: "2025-2026-2", CourseName: "高等数学", ScoreText: "90", Passed: true}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := jwauth.SaveSession(s.deps.Store, time.Date(2026, 12, 10, 12, 0, 0, 0, time.Local), map[string]string{
+		timetable.SessionCookie: "old-sess",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	second, _ := json.Marshal(initConfig{CacheDir: dir, ResetSnapshot: true})
+	if env := decode(t, Init(string(second))); env["ok"] != true {
+		t.Fatalf("带 resetSnapshot 的 Init 失败: %v", env)
+	}
+	s2 := currentSession()
+
+	env := decode(t, Call(`{"op":"grades.list"}`))
+	if env["ok"] != false || int(env["error"].(map[string]any)["code"].(float64)) != 3001 {
+		t.Fatalf("旧成绩快照应已清除并回 3001: %v", env)
+	}
+	if _, err := jwauth.LoadSession(s2.deps.Store); !errors.Is(err, core.ErrKeyNotFound) {
+		t.Errorf("共享教务会话应已清除, got err=%v", err)
+	}
+}
+
+// 会话代次守卫：重 Init 后旧会话不得写入 grades/snapshot 或 jw/session。
+func TestGenerationStoreRejectsStaleGradesWrite(t *testing.T) {
+	old := testSession(t, initConfig{})
+	_ = testSession(t, initConfig{})
+
+	if err := old.deps.Store.Put(grades.SnapshotStoreKey, []byte("stale")); err == nil {
+		t.Fatal("旧会话仍能写成绩快照")
+	}
+	if err := old.deps.Store.Put(jwauth.SessionStoreKey, []byte("stale")); err == nil {
+		t.Fatal("旧会话仍能写共享教务会话")
 	}
 }

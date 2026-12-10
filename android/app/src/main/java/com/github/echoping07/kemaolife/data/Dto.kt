@@ -237,6 +237,17 @@ private inline fun <T> JSONArray?.mapObjects(block: (JSONObject) -> T): List<T> 
     return out
 }
 
+/** 把 JSON 字符串数组投影成非空字符串列表。 */
+private fun JSONArray?.toStringList(): List<String> {
+    if (this == null) return emptyList()
+    val out = ArrayList<String>(length())
+    for (i in 0 until length()) {
+        val value = optString(i)
+        if (value.isNotBlank()) out.add(value)
+    }
+    return out
+}
+
 /**
  * 设置页「测试」按钮的统一回报（`*.probe` 三个 op 同构）。
  *
@@ -368,6 +379,126 @@ data class LogEntry(
             responseHeaders = obj.optString("responseHeaders"),
             responseBody = obj.optString("responseBody"),
             error = obj.optString("error"),
+        )
+    }
+}
+
+/**
+ * 教务官方全学期成绩汇总（`GradeSummary`，docs/contract.md §7.5）。
+ * 只做字段投影，不自行重算 GPA 或学分（AGENTS A3）。
+ */
+data class GradeSummary(
+    val courseCount: Int = 0,
+    val totalCredits: Double = 0.0,
+    val gpa: Double = 0.0,
+    val weightedAvg: Double = 0.0,
+    val avgScore: Double = 0.0,
+    val statsAt: String = "",
+    val gpaNote: String = "",
+) {
+    companion object {
+        fun from(obj: JSONObject): GradeSummary = GradeSummary(
+            courseCount = obj.optInt("courseCount", 0),
+            totalCredits = obj.optDouble("totalCredits", 0.0),
+            gpa = obj.optDouble("gpa", 0.0),
+            weightedAvg = obj.optDouble("weightedAvg", 0.0),
+            avgScore = obj.optDouble("avgScore", 0.0),
+            statsAt = obj.optString("statsAt"),
+            gpaNote = obj.optString("gpaNote"),
+        )
+    }
+}
+
+/**
+ * 单门课程成绩（`GradeItem`，docs/contract.md §7.5；不含任何教务内部 ID）。
+ */
+data class GradeItem(
+    val term: String,
+    val courseCode: String,
+    val courseName: String,
+    val department: String = "",
+    val score: Double? = null,
+    val scoreText: String = "",
+    val gpa: Double = 0.0,
+    val credit: Double = 0.0,
+    val hours: Double = 0.0,
+    val examMethod: String = "",
+    val examNature: String = "",
+    val courseAttr: String = "",
+    val courseNature: String = "",
+    val flag: String = "",
+    val retakeTerm: String = "",
+    val evalRequired: Boolean = false,
+    val passed: Boolean = false,
+) {
+    companion object {
+        fun from(obj: JSONObject): GradeItem {
+            val evalRequired = obj.optBoolean("evalRequired", false)
+            return GradeItem(
+                term = obj.optString("term"),
+                courseCode = obj.optString("courseCode"),
+                courseName = obj.optString("courseName"),
+                department = obj.optString("department"),
+                score = if (evalRequired || obj.isNull("score")) null else obj.optDouble("score"),
+                scoreText = if (evalRequired) "请评教" else obj.optString("scoreText"),
+                gpa = if (evalRequired) 0.0 else obj.optDouble("gpa", 0.0),
+                credit = obj.optDouble("credit", 0.0),
+                hours = obj.optDouble("hours", 0.0),
+                examMethod = obj.optString("examMethod"),
+                examNature = obj.optString("examNature"),
+                courseAttr = obj.optString("courseAttr"),
+                courseNature = obj.optString("courseNature"),
+                flag = obj.optString("flag"),
+                retakeTerm = obj.optString("retakeTerm"),
+                evalRequired = evalRequired,
+                passed = if (evalRequired) false else obj.optBoolean("passed", false),
+            )
+        }
+    }
+}
+
+/**
+ * `grades.list` 的 `data`（`GradeReport`，docs/contract.md §7.5）。
+ */
+data class GradeReport(
+    val syncedAt: String = "",
+    val summary: GradeSummary = GradeSummary(),
+    val terms: List<String> = emptyList(),
+    val term: String = "",
+    val onlyFailed: Boolean = false,
+    val termCourseCount: Int = 0,
+    val termCredits: Double = 0.0,
+    val items: List<GradeItem> = emptyList(),
+) {
+    companion object {
+        fun from(obj: JSONObject): GradeReport = GradeReport(
+            syncedAt = obj.optString("syncedAt"),
+            summary = GradeSummary.from(obj.optJSONObject("summary") ?: JSONObject()),
+            terms = obj.optJSONArray("terms").toStringList(),
+            term = obj.optString("term"),
+            onlyFailed = obj.optBoolean("onlyFailed", false),
+            termCourseCount = obj.optInt("termCourseCount", 0),
+            termCredits = obj.optDouble("termCredits", 0.0),
+            items = obj.optJSONArray("items").mapObjects { GradeItem.from(it) },
+        )
+    }
+}
+
+/** `grades.sync` 的 `data`：同步摘要（不含 Cookie 与内部 ID）。 */
+data class GradeSyncResult(
+    val syncedAt: String,
+    val itemCount: Int,
+    val courseCount: Int,
+    val totalCredits: Double,
+    val gpa: Double,
+) {
+    companion object {
+        fun from(obj: JSONObject): GradeSyncResult = GradeSyncResult(
+            syncedAt = obj.optString("syncedAt"),
+            itemCount = obj.optInt("itemCount", 0),
+            courseCount = obj.optInt("courseCount", 0),
+            totalCredits = obj.optDouble("totalCredits", 0.0),
+            gpa = obj.optDouble("gpa", 0.0),
         )
     }
 }

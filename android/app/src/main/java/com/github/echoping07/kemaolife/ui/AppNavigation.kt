@@ -37,7 +37,7 @@ enum class SettingsPage(val routeId: String) {
 /**
  * 全应用页面路由键（供 Jetpack Navigation 3 [androidx.navigation3.ui.NavDisplay] 使用）。
  *
- * 顶层三 Tab 与悬浮底栏共同作为 [Home] 根场景；二级页（当前为 [Settings]）
+ * 顶层四 Tab 与底栏共同作为 [Home] 根场景；二级页（[Settings]、[Grades]）
  * 与 [Home] 同处一条返回栈，统一获得弹簧物理转场、状态持久化与系统预测性返回手势。
  */
 sealed interface AppDestination : NavKey {
@@ -46,6 +46,10 @@ sealed interface AppDestination : NavKey {
 
     data object Home : AppDestination {
         override val routeId: String = "home"
+    }
+
+    data object Grades : AppDestination {
+        override val routeId: String = "academic/grades"
     }
 
     data class Settings(val page: SettingsPage) : AppDestination {
@@ -57,12 +61,11 @@ sealed interface AppDestination : NavKey {
         private val settingsById: Map<String, SettingsPage> =
             SettingsPage.entries.associateBy(SettingsPage::routeId)
 
-        fun fromId(id: String): AppDestination? =
-            if (id == Home.routeId) {
-                Home
-            } else {
-                settingsById[id]?.let(AppDestination::Settings)
-            }
+        fun fromId(id: String): AppDestination? = when (id) {
+            Home.routeId -> Home
+            Grades.routeId -> Grades
+            else -> settingsById[id]?.let(AppDestination::Settings)
+        }
     }
 }
 

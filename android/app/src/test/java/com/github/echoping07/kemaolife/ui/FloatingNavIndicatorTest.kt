@@ -88,4 +88,24 @@ class FloatingNavIndicatorTest {
         assertEquals(PillBounds(0f, 0f), FloatingNavIndicatorMath.bounds(0f, 0f, itemCount = 0, totalWidthPx = 320f, gapPx = 10f))
         assertEquals(PillBounds(0f, 0f), FloatingNavIndicatorMath.bounds(0f, 0f, itemCount = 3, totalWidthPx = 0f, gapPx = 10f))
     }
+
+    @Test
+    fun `four tabs align cleanly to each equal slot`() {
+        // 4 个 80px 槽位 + 3 个 10px 缝隙 = 350px 总宽。
+        val total = 350f
+        val gap = 10f
+
+        for (slot in 0 until 4) {
+            val bounds = FloatingNavIndicatorMath.bounds(
+                leftSlot = slot.toFloat(),
+                rightSlot = slot.toFloat(),
+                itemCount = 4,
+                totalWidthPx = total,
+                gapPx = gap,
+            )
+            assertEquals(slot * 90f, bounds.leftPx, 1e-4f)
+            assertEquals(slot * 90f + 80f, bounds.rightPx, 1e-4f)
+            assertEquals(80f, bounds.widthPx, 1e-4f)
+        }
+    }
 }

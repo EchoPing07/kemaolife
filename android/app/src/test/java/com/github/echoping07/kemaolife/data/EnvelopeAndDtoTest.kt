@@ -306,6 +306,56 @@ class EnvelopeAndDtoTest {
         assertFalse(stateJson.getBoolean("daysAlerted"))
     }
 
+    @Test
+    fun `grades sync 与 grades list 信封投影保留汇总与未评教屏蔽`() {
+        val syncEnv = Envelope.parse(
+            """{"ok":true,"data":{"syncedAt":"2026-12-10T12:00:00+08:00","itemCount":2,"courseCount":2,"totalCredits":5.0,"gpa":3.45},
+               "ts":"2026-12-10T12:00:01+08:00","syncedAt":"2026-12-10T12:00:00+08:00"}""",
+        )
+        assertTrue(syncEnv.ok)
+        val syncResult = GradeSyncResult.from(syncEnv.data!!)
+        assertEquals(2, syncResult.itemCount)
+        assertEquals(3.45, syncResult.gpa, 1e-9)
+
+        val listEnv = Envelope.parse(
+            """{"ok":true,"stale":false,"syncedAt":"2026-12-10T12:00:00+08:00",
+               "ts":"2026-12-10T12:00:02+08:00",
+               "data":{
+                 "syncedAt":"2026-12-10T12:00:00+08:00",
+                 "summary":{"courseCount":2,"totalCredits":5.0,"gpa":3.45,"weightedAvg":84.2,"avgScore":85.0,"statsAt":"2026-12-10 12:00:00","gpaNote":"官方说明"},
+                 "terms":["2025-2026-2","2025-2026-1"],
+                 "term":"2025-2026-2",
+                 "onlyFailed":false,
+                 "termCourseCount":2,
+                 "termCredits":5.0,
+                 "items":[
+                   {"term":"2025-2026-2","courseCode":"CS101","courseName":"程序设计","score":null,"scoreText":"未认定","gpa":0,"credit":3.0,"examMethod":"考试","examNature":"正常考试","courseAttr":"必修","courseNature":"专业必修课","evalRequired":false,"passed":false},
+                   {"term":"2025-2026-2","courseCode":"PE101","courseName":"体育","score":88,"scoreText":"88","gpa":3.8,"credit":2.0,"examMethod":"考查","examNature":"正常考试","courseAttr":"必修","courseNature":"公共必修课","evalRequired":true,"passed":true}
+                 ]
+               }}""",
+        )
+        assertTrue(listEnv.ok)
+        assertFalse(listEnv.stale)
+        val report = GradeReport.from(listEnv.data!!)
+        assertEquals(2, report.summary.courseCount)
+        assertEquals("官方说明", report.summary.gpaNote)
+        assertEquals(listOf("2025-2026-2", "2025-2026-1"), report.terms)
+        assertEquals("2025-2026-2", report.term)
+        assertEquals(2, report.items.size)
+
+        val uncertified = report.items[0]
+        assertNull(uncertified.score)
+        assertEquals("未认定", uncertified.scoreText)
+        assertFalse(uncertified.passed)
+
+        val evalRequired = report.items[1]
+        assertTrue(evalRequired.evalRequired)
+        assertNull(evalRequired.score)
+        assertEquals("请评教", evalRequired.scoreText)
+        assertEquals(0.0, evalRequired.gpa, 1e-9)
+        assertFalse(evalRequired.passed)
+    }
+
     private companion object {
         /** UTF-8 BOM：用码位构造，源码里不出现不可见字符。 */
         val BOM: String = String(Character.toChars(0xFEFF))

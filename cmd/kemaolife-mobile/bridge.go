@@ -260,6 +260,9 @@ func Init(configJSON string) string {
 		if err := s.deps.Store.Delete(timetable.SnapshotStoreKey); err != nil {
 			return failure(model.WrapError(model.CodeNetworkDown, "清理旧快照失败", err))
 		}
+		if err := app.ClearGradesData(s.deps.Store); err != nil {
+			return failure(model.WrapError(model.CodeNetworkDown, "清理旧成绩快照失败", err))
+		}
 	}
 
 	return success(clock.Now(), map[string]any{
@@ -364,6 +367,9 @@ type callRequest struct {
 	Enabled bool `json:"enabled"`
 	// OptimizeLocation 给 `timetable.export` 用，缺省 false（导出原始课室名）。
 	OptimizeLocation bool `json:"optimizeLocation"`
+	// Term / OnlyFailed 给 `grades.list` 用，其余 op 忽略。
+	Term       string `json:"term"`
+	OnlyFailed bool   `json:"onlyFailed"`
 	// 以下五个字段仅给 `electricity.alert` 用（纯本地判定，0 请求；docs/contract.md §6）。
 	AlertStatus      *model.ElectricityStatus `json:"status"`
 	AlertMode        string                   `json:"mode"`
@@ -412,6 +418,10 @@ func Call(reqJSON string) string {
 	case "timetable.probe":
 		// 设置页测试按钮：同步一次并回报耗时与课时数（docs/android.md）。
 		return s.timetableProbe()
+	case "grades.sync":
+		return s.gradesSync()
+	case "grades.list":
+		return s.gradesList(req.Term, req.OnlyFailed)
 	case "electricity.report":
 		return s.electricityReport(req.Month)
 	case "electricity.probe":
@@ -558,6 +568,30 @@ func (s *session) timetableExport(optimizeLocation bool) string {
 	env := model.Success(s.clock.Now(), result)
 	env.SyncedAt = result.SyncedAt
 	return encode(env)
+}
+
+// gradesSync 对应 CLI 的 `grades sync`：联网刷新成绩快照并返回摘要，信封带 syncedAt（docs/contract.md §5 / §6）。
+func (s *session) gradesSync() string {
+	result, err := app.SyncGrades(s.ctx, s.deps, s.cfg)
+	if err != nil {
+		return failure(err)
+	}
+	env := model.Success(s.clock.Now(), result)
+	env.SyncedAt = result.SyncedAt
+	return encode(env)
+}
+
+// gradesList 对应 `grades.list`：纯读本地成绩快照（CacheOnly，0 请求，stale 恒 false；docs/contract.md §6）。
+// 无快照映射 3001，损坏 / 版本不匹配保留 3003，均由 app.GetGrades 保证。
+func (s *session) gradesList(term string, onlyFailed bool) string {
+	res, err := app.GetGrades(s.ctx, s.deps, s.cfg, app.GradesFilter{
+		Term:       strings.TrimSpace(term),
+		OnlyFailed: onlyFailed,
+	}, app.CacheOnly)
+	if err != nil {
+		return failure(err)
+	}
+	return envelopeWithStale(s.clock.Now(), res.Report, false, res.SyncedAt)
 }
 
 // electricityReport 对应 `kemaolife electricity`（ElectricityReport）。

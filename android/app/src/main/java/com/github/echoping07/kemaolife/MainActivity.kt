@@ -61,6 +61,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.github.echoping07.kemaolife.data.ElectricityNotifier
 import com.github.echoping07.kemaolife.data.ThemeSettings
 import com.github.echoping07.kemaolife.data.UpdateNotifier
+import com.github.echoping07.kemaolife.ui.AcademicScreen
 import com.github.echoping07.kemaolife.ui.AppBackStackOps
 import com.github.echoping07.kemaolife.ui.AppDestination
 import com.github.echoping07.kemaolife.ui.AppNavTransitions
@@ -72,6 +73,7 @@ import com.github.echoping07.kemaolife.ui.DockedNavBarMetrics
 import com.github.echoping07.kemaolife.ui.FloatingNavBar
 import com.github.echoping07.kemaolife.ui.FloatingNavBarMetrics
 import com.github.echoping07.kemaolife.ui.FloatingNavItemData
+import com.github.echoping07.kemaolife.ui.GradesScreen
 import com.github.echoping07.kemaolife.ui.LocalAnimationsEnabled
 import com.github.echoping07.kemaolife.ui.MoreScreen
 import com.github.echoping07.kemaolife.ui.PageBottomPadding
@@ -90,7 +92,7 @@ import com.github.echoping07.kemaolife.ui.readAnimationsEnabled
 import com.github.echoping07.kemaolife.ui.rememberAppBackStack
 import com.github.echoping07.kemaolife.ui.theme.KemaolifeTheme
 
-/** 单 Activity + Jetpack Navigation 3 返回栈；顶层三 Tab 与二级页共享整屏边到边与预测性返回。 */
+/** 单 Activity + Jetpack Navigation 3 返回栈；顶层四 Tab 与二级页共享整屏边到边与预测性返回。 */
 class MainActivity : ComponentActivity() {
     private val viewModel: AppViewModel by viewModels()
     private val requestedTab = mutableStateOf<String?>(null)
@@ -169,7 +171,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab { TIMETABLE, MORE, SETTINGS }
+private enum class Tab { TIMETABLE, MORE, ACADEMIC, SETTINGS }
 
 @Composable
 private fun AppRoot(
@@ -309,6 +311,10 @@ private fun AppRoot(
         remember(backStack) {
             { page -> AppBackStackOps.push(backStack, AppDestination.Settings(page)) }
         }
+    val onOpenGrades: () -> Unit =
+        remember(backStack) {
+            { AppBackStackOps.push(backStack, AppDestination.Grades) }
+        }
     val onBack: () -> Unit =
         remember(backStack) {
             { AppBackStackOps.pop(backStack) }
@@ -370,7 +376,17 @@ private fun AppRoot(
                                     navScrollClearance = navScrollClearance,
                                     motionEnabled = motionEnabled,
                                     onSelectTab = onSelectTab,
+                                    onOpenGrades = onOpenGrades,
                                     onOpenSettings = onOpenSettings,
+                                )
+                            }
+
+                            AppDestination.Grades -> {
+                                GradesScreen(
+                                    state = state,
+                                    viewModel = viewModel,
+                                    onBack = onBack,
+                                    onOpenEducationSettings = { onOpenSettings(SettingsPage.EDUCATION) },
                                 )
                             }
 
@@ -406,13 +422,15 @@ private fun HomeShell(
     navScrollClearance: Dp,
     motionEnabled: Boolean,
     onSelectTab: (Tab) -> Unit,
+    onOpenGrades: () -> Unit,
     onOpenSettings: (SettingsPage) -> Unit,
 ) {
     val timetableLabel = stringResource(R.string.tab_timetable)
     val moreLabel = stringResource(R.string.tab_more)
+    val academicLabel = stringResource(R.string.tab_academic)
     val settingsLabel = stringResource(R.string.tab_settings)
     val navItems =
-        remember(tab, timetableLabel, moreLabel, settingsLabel, onSelectTab) {
+        remember(tab, timetableLabel, moreLabel, academicLabel, settingsLabel, onSelectTab) {
             listOf(
                 FloatingNavItemData(
                     label = timetableLabel,
@@ -427,6 +445,13 @@ private fun HomeShell(
                     selectedIcon = TabIcons.MoreFilled,
                     selected = tab == Tab.MORE,
                     onClick = { onSelectTab(Tab.MORE) },
+                ),
+                FloatingNavItemData(
+                    label = academicLabel,
+                    icon = TabIcons.School,
+                    selectedIcon = TabIcons.SchoolFilled,
+                    selected = tab == Tab.ACADEMIC,
+                    onClick = { onSelectTab(Tab.ACADEMIC) },
                 ),
                 FloatingNavItemData(
                     label = settingsLabel,
@@ -490,6 +515,15 @@ private fun HomeShell(
                                 state = state,
                                 viewModel = viewModel,
                                 onGoSettings = onGoSettings,
+                                bottomContentPadding = pageBottomPadding,
+                            )
+                        }
+
+                        Tab.ACADEMIC -> {
+                            AcademicScreen(
+                                state = state,
+                                viewModel = viewModel,
+                                onOpenGrades = onOpenGrades,
                                 bottomContentPadding = pageBottomPadding,
                             )
                         }

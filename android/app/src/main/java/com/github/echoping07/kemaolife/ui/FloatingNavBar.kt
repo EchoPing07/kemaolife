@@ -64,7 +64,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
 
-/** 悬浮底栏条目描述：供主界面三 tab 复用。 */
+/** 悬浮底栏条目描述：供主界面四 tab 复用。 */
 internal data class FloatingNavItemData(
     val label: String,
     val icon: ImageVector,

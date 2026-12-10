@@ -175,6 +175,23 @@ internal object TabIcons {
         ))
     }
 
+    val SchoolFilled: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("SchoolFilled", listOf(
+            "M12 4.2l10.2 4.5l-10.2 4.5l-10.2 -4.5z",
+            "M5.5 11.7v4.3c0 1.9 2.9 3.3 6.5 3.3s6.5 -1.4 6.5 -3.3v-4.3l-6.5 2.9z",
+            "M20.2 9.2h1.6v6a0.8 0.8 0 0 1 -1.6 0z",
+        ), filled = true)
+    }
+
+    // Tabler `award`：教务「课程成绩」入口图标。
+    val Award: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("Award", listOf(
+            "M12 9m-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0",
+            "M12 15l3.4 5.89l1.598 -3.233l3.598 .232l-3.4 -5.889",
+            "M6.802 12l-3.4 5.89l3.598 -.233l1.598 3.232l3.4 -5.889",
+        ))
+    }
+
     val Fingerprint: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         icon("Fingerprint", listOf(
             "M18.9 7a8 8 0 0 1 1.1 5v1a6 6 0 0 0 .8 3",

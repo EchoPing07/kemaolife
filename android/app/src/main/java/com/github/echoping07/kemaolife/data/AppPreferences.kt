@@ -25,6 +25,7 @@ class AppPreferences(context: Context) {
     private val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
     private val timetableCacheFile = File(context.filesDir, TIMETABLE_CACHE_FILE)
     private val electricityCacheFile = File(context.filesDir, ELECTRICITY_CACHE_FILE)
+    private val gradesCacheFile = File(context.filesDir, GRADES_CACHE_FILE)
     private val cacheFileLock = Any()
 
     /**
@@ -219,6 +220,14 @@ class AppPreferences(context: Context) {
         set(value) = prefs.editCommit { putLong(KEY_LAST_ELECTRICITY, value) }
 
     /**
+     * 上次成绩同步**尝试**时刻（单调时钟，独立于 [lastTimetableSyncAt]）。
+     * 复用「设置 → 教务 → 高级」的最小查询间隔值，但课表与成绩各自独立节流。
+     */
+    var lastGradesSyncAt: Long
+        get() = prefs.getLong(KEY_LAST_GRADES_SYNC, 0L)
+        set(value) = prefs.editCommit { putLong(KEY_LAST_GRADES_SYNC, value) }
+
+    /**
      * 上一次电费结果（UI 必需字段的 JSON，由 [ElectricityCache] 编解码）。
      *
      * 为什么要落盘：电费页冷启动时也要「先出缓存再联网」（docs/android.md）。
@@ -275,6 +284,29 @@ class AppPreferences(context: Context) {
             prefs.editCommit {
                 if (prefs.contains(KEY_ELECTRICITY_CACHE)) remove(KEY_ELECTRICITY_CACHE)
                 putLong(KEY_LAST_ELECTRICITY, 0L)
+            }
+        }
+    }
+
+    /** 成绩全量展示镜像（[GradesCache] 编码），落在 `filesDir/grades_cache.json`。 */
+    var gradesCacheJson: String
+        get() = synchronized(cacheFileLock) {
+            readCacheFile(
+                file = gradesCacheFile,
+                readLegacy = { null },
+                removeLegacy = {},
+            )
+        }
+        set(value) = synchronized(cacheFileLock) {
+            writeCacheFile(gradesCacheFile, value)
+        }
+
+    /** 换账号或凭据身份变更时清空成绩展示镜像与独立节流时刻。 */
+    fun clearGradesCache() {
+        synchronized(cacheFileLock) {
+            deleteCacheFile(gradesCacheFile)
+            prefs.editCommit {
+                putLong(KEY_LAST_GRADES_SYNC, 0L)
             }
         }
     }
@@ -484,6 +516,7 @@ class AppPreferences(context: Context) {
 
         private const val TIMETABLE_CACHE_FILE = "timetable_cache.json"
         private const val ELECTRICITY_CACHE_FILE = "electricity_cache.json"
+        private const val GRADES_CACHE_FILE = "grades_cache.json"
 
         private const val KEY_TIMETABLE_INTERVAL = "timetable_interval_minutes"
         private const val KEY_ELECTRICITY_INTERVAL = "electricity_interval_minutes"
@@ -502,6 +535,7 @@ class AppPreferences(context: Context) {
         private const val KEY_REQUEST_LOG = "request_log_enabled"
         private const val KEY_LAST_TIMETABLE_SYNC = "last_timetable_sync_at"
         private const val KEY_LAST_ELECTRICITY = "last_electricity_at"
+        private const val KEY_LAST_GRADES_SYNC = "last_grades_sync_at"
         private const val KEY_ELECTRICITY_CACHE = "electricity_cache_json"
         private const val KEY_TIMETABLE_CACHE = "timetable_cache_json"
         private const val KEY_AUTO_UPDATE_CHECK_ENABLED = "auto_update_check_enabled"

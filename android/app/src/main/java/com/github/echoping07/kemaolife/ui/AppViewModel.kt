@@ -17,6 +17,8 @@ import com.github.echoping07.kemaolife.data.DaySchedule
 import com.github.echoping07.kemaolife.data.ElectricityCache
 import com.github.echoping07.kemaolife.data.ElectricityNotifier
 import com.github.echoping07.kemaolife.data.ElectricityReport
+import com.github.echoping07.kemaolife.data.GradeReport
+import com.github.echoping07.kemaolife.data.GradesCache
 import com.github.echoping07.kemaolife.data.LogEntry
 import com.github.echoping07.kemaolife.data.LogState
 import com.github.echoping07.kemaolife.data.NetworkState
@@ -90,6 +92,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // 每个链路只保留一个在途 Job：用 Job.isActive 判重入，比普通 Boolean 更可靠
     // ——协程被取消时 Job 自然完成，不会留下永远为 true 的标志。
     private var syncJob: Job? = null
+    private var gradesSyncJob: Job? = null
+    private var gradesLoadJob: Job? = null
     private var electricityJob: Job? = null
     private var campusJob: Job? = null
     private var campusActionJob: Job? = null
@@ -103,12 +107,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // 图标结果态只跟随显式手动点击；自动查询共用 Job，但不能反复闪成功提示。
     internal val timetableFeedback = ActionFeedbackController(viewModelScope)
+    internal val gradesFeedback = ActionFeedbackController(viewModelScope)
     internal val electricityFeedback = ActionFeedbackController(viewModelScope)
     internal val campusFeedback = ActionFeedbackController(viewModelScope)
 
     // 课表读取代次：切周 / 同步回读都可能并发，只允许最新一次写 state。
     @Volatile
     private var weekSeq = 0L
+
+    // 成绩读取代次：筛选 / 同步回读都可能并发，只允许最新一次写 state。
+    @Volatile
+    private var gradesSeq = 0L
 
     // 预取只保留一个在途 Job：滑得快时不需要为每个中间周都排队读一次。
     private var prefetchJob: Job? = null
@@ -128,6 +137,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // 既避免主线程被 SharedPreferences.commit() fsync 阻塞，也不让紧随其后的节流判断读到旧值。
     @Volatile
     private var lastTimetableSyncAt: Long
+
+    @Volatile
+    private var lastGradesSyncAt: Long
 
     @Volatile
     private var lastElectricityAt: Long
@@ -160,6 +172,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile
     private var pendingOpen = false
 
+    /** Init 未就绪时进入「课程成绩」二级页的挂起标记，Init 完成后补跑一次自动查询。 */
+    @Volatile
+    private var pendingGradesOpen = false
+
     private val _themeSettings: MutableStateFlow<ThemeSettings>
     val themeSettings: StateFlow<ThemeSettings>
 
@@ -172,11 +188,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // 作为 init 局部变量而非 ViewModel 成员，避免首帧 7 天课表长期驻留堆内存。
         val rawTimetableCache = preferences.timetableCacheJson
         val cachedWeek = TimetableCache.decode(rawTimetableCache)
+        val rawGradesCache = preferences.gradesCacheJson
+        val cachedGrades = GradesCache.decode(rawGradesCache)
         val cachedElectricity = ElectricityCache.decode(preferences.electricityCacheJson)
         val credentials = store.load()
         val initialTheme = themePreferences.loadSettings()
         val initialRequestLog = preferences.requestLogEnabled
         lastTimetableSyncAt = preferences.lastTimetableSyncAt
+        lastGradesSyncAt = preferences.lastGradesSyncAt
         lastElectricityAt = preferences.lastElectricityAt
         notificationPermissionAsked = preferences.notificationPermissionAsked
         val initialAutoUpdateCheck = preferences.autoUpdateCheckEnabled
@@ -214,6 +233,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // 更多页「今日概览」也从镜像里取：否则首帧课表出了、概览还空着。
                 todayDay = cachedWeek?.schedule?.days?.firstOrNull { it.date == today },
                 weekSyncedAt = cachedWeek?.syncedAt.orEmpty(),
+                grades = cachedGrades,
+                gradesSyncedAt = cachedGrades?.syncedAt.orEmpty(),
                 electricity = cachedElectricity,
                 credentials = credentials,
                 timetableInterval = preferences.timetableIntervalMinutes,
@@ -253,6 +274,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 WidgetUpdater.refreshTimetableWidgets(getApplication())
             }
         }
+        if (cachedGrades == null && rawGradesCache.isNotEmpty()) {
+            persistPrefs { preferences.clearGradesCache() }
+        }
         // 老版本用 wall-clock 存时间戳，升到单调时钟后那些值全部失效，重查一次即可。
         migrateClockBase()
 
@@ -267,6 +291,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // 与挂起的 ON_RESUME 合并，保证冷启动恰好一轮。
             pendingOpen = true
             replayPendingOpen()
+            replayPendingGradesOpen()
         }
     }
 
@@ -308,12 +333,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun migrateClockBase() {
         val now = preferences.nowElapsed()
         val resetTimetable = lastTimetableSyncAt > now
+        val resetGrades = lastGradesSyncAt > now
         val resetElectricity = lastElectricityAt > now
-        if (!resetTimetable && !resetElectricity) return
+        if (!resetTimetable && !resetGrades && !resetElectricity) return
         if (resetTimetable) lastTimetableSyncAt = 0L
+        if (resetGrades) lastGradesSyncAt = 0L
         if (resetElectricity) lastElectricityAt = 0L
         persistPrefs {
             if (resetTimetable) preferences.lastTimetableSyncAt = 0L
+            if (resetGrades) preferences.lastGradesSyncAt = 0L
             if (resetElectricity) preferences.lastElectricityAt = 0L
         }
     }
@@ -351,6 +379,204 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         maybeAutoElectricity()
         val s = _state.value
         if (s.campus == null || s.campusSkipped) refreshCampusStatus(manual = false)
+    }
+
+    /** 进入「教务」页：纯读一次本地成绩缓存用于入口卡片摘要（0 请求）。 */
+    fun onEnterAcademic() {
+        if (_state.value.grades == null && repo.isReady()) {
+            loadCachedGrades(silentOnAbsent = true)
+        }
+    }
+
+    // ---- 课程成绩 ---------------------------------------------------------
+
+    /**
+     * 进入「课程成绩」二级页（docs/android.md）：
+     * 先展示本地缓存（0 请求），再按「设置 → 教务 → 高级」最小查询间隔
+     * 使用独立单调时钟上次尝试时刻节流自动触发一次 `grades.sync`。
+     */
+    fun onEnterGrades() {
+        if (!repo.isReady()) {
+            pendingGradesOpen = true
+            return
+        }
+        val s = _state.value
+        loadCachedGrades(term = s.gradesTerm, onlyFailed = s.gradesOnlyFailed, silentOnAbsent = true)
+        maybeAutoSyncGrades()
+    }
+
+    fun onExitGrades() {
+        pendingGradesOpen = false
+    }
+
+    private fun replayPendingGradesOpen() {
+        if (repo.isReady() && pendingGradesOpen) {
+            pendingGradesOpen = false
+            onEnterGrades()
+        }
+    }
+
+    /** 复用「设置 → 教务 → 高级」最小查询间隔，独立于课表节流自动同步成绩。 */
+    fun maybeAutoSyncGrades() {
+        if (!repo.isReady() || gradesSyncJob?.isActive == true) return
+        if (!preferences.isDue(lastGradesSyncAt, _state.value.timetableInterval)) return
+        val c = _state.value.credentials
+        if (c.studentId.isBlank() || c.eduPassword.isBlank()) return
+        syncGrades()
+    }
+
+    /** 成绩页右上角手动刷新：永不受最小查询间隔约束。 */
+    fun refreshGrades() {
+        if (gradesSyncJob?.isActive == true) return
+        val c = _state.value.credentials
+        if (c.studentId.isBlank() || c.eduPassword.isBlank()) {
+            gradesFeedback.show(ActionFeedback.UNAVAILABLE)
+            return
+        }
+        syncGrades(gradesFeedback.begin())
+    }
+
+    /** 切学期筛选（纯本地 `CacheOnly`，0 请求）。 */
+    fun selectGradesTerm(term: String) {
+        if (_state.value.gradesTerm == term) return
+        _state.update { it.copy(gradesTerm = term) }
+        loadCachedGrades(term = term, onlyFailed = _state.value.gradesOnlyFailed, silentOnAbsent = false)
+    }
+
+    /** 切换「仅看不及格」（纯本地 `CacheOnly`，0 请求）。 */
+    fun setGradesOnlyFailed(onlyFailed: Boolean) {
+        if (_state.value.gradesOnlyFailed == onlyFailed) return
+        _state.update { it.copy(gradesOnlyFailed = onlyFailed) }
+        loadCachedGrades(term = _state.value.gradesTerm, onlyFailed = onlyFailed, silentOnAbsent = false)
+    }
+
+    private fun loadCachedGrades(
+        term: String = _state.value.gradesTerm,
+        onlyFailed: Boolean = _state.value.gradesOnlyFailed,
+        silentOnAbsent: Boolean = false,
+    ) {
+        if (!repo.isReady()) return
+        launchReplacing(::gradesLoadJob) {
+            fetchGrades(
+                term = term,
+                onlyFailed = onlyFailed,
+                fromSync = false,
+                silentOnAbsent = silentOnAbsent,
+            )
+        }
+    }
+
+    private suspend fun fetchGrades(
+        term: String,
+        onlyFailed: Boolean,
+        fromSync: Boolean,
+        silentOnAbsent: Boolean,
+    ): Boolean {
+        val seq = ++gradesSeq
+        if (!repo.isReady()) return false
+        _state.update { it.copy(gradesLoading = true) }
+        val result = withContext(Dispatchers.IO) { repo.grades(term, onlyFailed) }
+        return result.fold(
+            onSuccess = { view ->
+                if (seq != gradesSeq) return false
+                if (term.isBlank() && !onlyFailed) {
+                    persistPrefs {
+                        preferences.gradesCacheJson = GradesCache.encode(view.report, view.syncedAt)
+                    }
+                } else if (fromSync) {
+                    // 当前正在查看筛选子集时，顺便把无筛选全量报告刷新进本地镜像（CacheOnly，0 请求）。
+                    val full = withContext(Dispatchers.IO) { repo.grades("", false) }.getOrNull()
+                    if (full != null) {
+                        persistPrefs {
+                            preferences.gradesCacheJson = GradesCache.encode(full.report, full.syncedAt)
+                        }
+                    }
+                }
+                _state.update { s ->
+                    if (seq != gradesSeq) return@update s
+                    s.copy(
+                        grades = view.report,
+                        gradesSyncedAt = view.syncedAt,
+                        gradesStale = if (fromSync) false else s.gradesStale,
+                        gradesLoading = false,
+                        gradesError = null,
+                    )
+                }
+                true
+            },
+            onFailure = { ex ->
+                _state.update { s ->
+                    if (seq != gradesSeq) return@update s
+                    val code = (ex as? AppException)?.code
+                    val internalNotReady = !repo.isReady() && code == 2001
+                    val absent = code == 3001
+                    s.copy(
+                        gradesLoading = false,
+                        gradesError = when {
+                            internalNotReady -> null
+                            absent && silentOnAbsent && s.grades == null -> null
+                            else -> (ex as? AppException)?.displayMessage ?: "成绩读取失败"
+                        },
+                        gradesStale = if (fromSync && s.grades != null) true else s.gradesStale,
+                    )
+                }
+                false
+            },
+        )
+    }
+
+    private fun syncGrades(feedbackId: Long? = null) = launchSingleFlight(::gradesSyncJob) {
+        try {
+            _state.update { it.copy(gradesSyncing = true) }
+            val result = withContext(Dispatchers.IO) { repo.syncGrades() }
+            val attemptedAt = preferences.nowElapsed()
+            lastGradesSyncAt = attemptedAt
+            persistPrefs { preferences.lastGradesSyncAt = attemptedAt }
+
+            result.fold(
+                onSuccess = {
+                    val s = _state.value
+                    val refreshed = fetchGrades(
+                        term = s.gradesTerm,
+                        onlyFailed = s.gradesOnlyFailed,
+                        fromSync = true,
+                        silentOnAbsent = false,
+                    )
+                    feedbackId?.let {
+                        gradesFeedback.complete(
+                            it,
+                            if (refreshed) ActionFeedback.SUCCESS else ActionFeedback.FAILURE,
+                        )
+                    }
+                    _state.update { it.copy(gradesSyncing = false) }
+                },
+                onFailure = { ex ->
+                    feedbackId?.let { gradesFeedback.complete(it, actionFeedbackFor(ex)) }
+                    _state.update { s ->
+                        s.copy(
+                            gradesSyncing = false,
+                            gradesStale = s.grades != null,
+                            gradesError = if (s.grades == null) {
+                                (ex as? AppException)?.displayMessage ?: "成绩同步失败"
+                            } else {
+                                s.gradesError
+                            },
+                        )
+                    }
+                    if (feedbackId != null || _state.value.grades == null) {
+                        pushError(ex)
+                    }
+                },
+            )
+        } finally {
+            _state.update { s ->
+                if (s.gradesSyncing || s.gradesLoading) {
+                    s.copy(gradesSyncing = false, gradesLoading = false)
+                } else {
+                    s
+                }
+            }
+        }
     }
 
     // ---- 课表 -------------------------------------------------------------
@@ -1408,9 +1634,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     merged.customerCode != previous.customerCode
                 if (identityChanged) {
                     ++weekSeq
+                    ++gradesSeq
                     prefetchJob?.cancel()
                     prefetchJob = null
+                    gradesSyncJob?.cancel()
+                    gradesSyncJob = null
+                    gradesLoadJob?.cancel()
+                    gradesLoadJob = null
                     lastElectricityAt = 0L
+                    lastGradesSyncAt = 0L
                     _state.update {
                         it.copy(
                             electricity = null,
@@ -1422,12 +1654,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             weekStale = false,
                             weekSyncedAt = "",
                             timetableError = null,
+                            grades = null,
+                            gradesSyncedAt = "",
+                            gradesStale = false,
+                            gradesSyncing = false,
+                            gradesLoading = false,
+                            gradesError = null,
+                            gradesTerm = "",
+                            gradesOnlyFailed = false,
                         )
                     }
                     withPrefsIO {
                         preferences.clearElectricityCache()
                         preferences.clearElectricityAlertState()
                         preferences.clearTimetableCache()
+                        preferences.clearGradesCache()
                         WidgetUpdater.refreshTimetableWidgets(getApplication())
                     }
                 }
@@ -1455,6 +1696,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
                 // 冷启动 Init 失败时挂起的那一轮打开，在设置页保存成功后补跑。
                 replayPendingOpen()
+                replayPendingGradesOpen()
                 fetchWeek(_state.value.week?.week ?: 0)
                 // 首次配置 / 换账号后立刻取一次，不必再让用户手动点刷新。
                 if (identityChanged || _state.value.week == null) maybeAutoSync(force = true)
@@ -1729,6 +1971,15 @@ data class AppState(
 
     val todayDate: String = "",
     val todayDay: DaySchedule? = null,
+
+    val grades: GradeReport? = null,
+    val gradesSyncedAt: String = "",
+    val gradesStale: Boolean = false,
+    val gradesSyncing: Boolean = false,
+    val gradesLoading: Boolean = false,
+    val gradesError: String? = null,
+    val gradesTerm: String = "",
+    val gradesOnlyFailed: Boolean = false,
 
     val electricity: ElectricityReport? = null,
     val electricityLoading: Boolean = false,
