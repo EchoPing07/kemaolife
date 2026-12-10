@@ -54,8 +54,8 @@ Portal   ──探测 302──► 判态 ──► 登录 / 下线 / 重登（W
 | 文档 | 内容 |
 |---|---|
 | [CLI 手册](./docs/cli.md) | 安装、配置、命令、输出解读、macOS 注意事项 |
-| [Windows 主窗口与托盘](./docs/windows.md) | 安装、六页主窗口、课表缓存与刷新、托盘行为、轮询与告警规则、设置 |
-| [Android App](./docs/android.md) | 安装、缓存优先与触发策略、三 tab 功能 |
+| [Windows 主窗口与托盘](./docs/windows.md) | 安装、七页主窗口、课表与成绩缓存刷新、托盘行为、轮询与告警规则、设置 |
+| [Android App](./docs/android.md) | 安装、缓存优先与触发策略、四 tab 功能（含教务课程成绩） |
 | [对外契约参考](./docs/contract.md) | 命名、CLI 命令与退出码、JSON 信封、门面 `op`、DTO、错误码 |
 | [架构设计](./docs/architecture.md) | 分层、端口、用例、gomobile 复用、依赖约束 |
 | [构建与发布](./docs/release.md) | 版本号、产物清单、签名、CI |
@@ -75,7 +75,7 @@ Portal   ──探测 302──► 判态 ──► 登录 / 下线 / 重登（W
 
 ## 交流
 
-**QQ 交流群：1126474633** · [点此加群](https://qm.qq.com/q/rf4PfFM5RA)。聊想法、问用法都行，但群内讨论不代替 Issue 和 PR；请勿在群里发真实学号、密码、Cookie、课表快照或其他个人信息。
+**QQ 交流群：1126474633** · [点此加群](https://qm.qq.com/q/rf4PfFM5RA)。聊想法、问用法都行，但群内讨论不代替 Issue 和 PR；请勿在群里发真实学号、密码、Cookie、课表/成绩快照或其他个人信息。
 
 ## 安全与隐私
 

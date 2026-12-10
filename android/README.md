@@ -1,6 +1,6 @@
 # Android 构建说明
 
-> 状态：课表、电费与校园网手动动作的基础链路已在 Android 15 真机跑通；单页周视图 / 横向翻页、WakeUp 课程表 CSV 导出、多级设置与外观页由 Go 单测、Kotlin 纯函数单测及构建流程覆盖，增量未在真机复验。
+> 状态：课表、电费与校园网手动动作的基础链路已在 Android 15 真机跑通；单页周视图 / 横向翻页、WakeUp 课程表 CSV 导出、四 tab 教务/课程成绩、多级设置与外观页由 Go 单测、Kotlin 纯函数单测及构建流程覆盖，增量未在真机复验。
 > `release.yml` 自动产出四个已签名 APK；版本号以 `../internal/version/version.go` 为准，发布流程见 `../docs/release.md`。
 > 契约以 `../docs/contract.md` 为准，本文件只说「怎么把 APK 造出来」；呈现层行为详见 `../docs/android.md`。
 
@@ -59,7 +59,7 @@ gomobile bind -target=android -androidapi 24 \
 cd android
 ./gradlew :app:assembleDebug        # 4 个 ABI 的 debug APK
 ./gradlew :app:assembleRelease      # 未注入发布密钥时回落 debug 签名，仅供自测
-./gradlew :app:testDebugUnitTest    # 信封 / DTO / probe、查询间隔、镜像、启动时序、课程布局、翻页、分享正文与 QQ 群 scheme 纯函数单测
+./gradlew :app:testDebugUnitTest    # 信封 / DTO / probe、查询间隔、镜像、成绩缓存、四底栏导航、启动时序、课程布局、翻页、分享正文与 QQ 群 scheme 纯函数单测
 ```
 
 产物在 `app/build/outputs/apk/<变体>/app-<ABI>-<变体>.apk`。装到真机：
@@ -155,4 +155,4 @@ adb shell am start -n com.github.echoping07.kemaolife/.MainActivity
 Android 12+ 另有 `app/src/main/res/xml/data_extraction_rules.xml`：云备份与设备迁移
 排除 `root` / `database` / `sharedpref` / `external` 全部私有数据；
 配合 `AndroidManifest.xml` 的 `allowBackup=false`，凭据密文、Go 快照（含 Cookie）、
-课表展示镜像与电费缓存都不参与备份 / 迁移（`../docs/privacy.md` §6）。
+课表/成绩展示镜像与电费缓存都不参与备份 / 迁移（`../docs/privacy.md` §6）。

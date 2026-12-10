@@ -36,10 +36,10 @@
 
 ### 2.5 不在本项目范围内
 
-- 新增第四个功能域、多学校 / 多账号抽象、代查他人数据。
-- 电费充值、绑房间、解绑房间。
+- 新增第五个查询域、多学校 / 多账号抽象、代查他人数据。
+- 电费充值、绑房间、解绑房间；教务平时分明细与等级考试成绩。
 - 浏览器内核方案（WebView / CEF / Wails / PWA / Electron / Tauri）。
-- Android 后台服务 / 自启动 / 桌面小组件、统计图表、TUI / GUI 富文本输出（CLI 端）。Windows 主窗口按 [windows.md](docs/windows.md) 提供五页原生界面。
+- Android 后台服务 / `WorkManager` / 自启动、统计图表、TUI / GUI 富文本输出（CLI 端）。Windows 主窗口按 [windows.md](docs/windows.md) 提供七页原生界面。
 - 学校系统自身的漏洞与账号问题。
 
 范围依据见各端文档的「不做的事」一节与 [架构设计](docs/architecture.md)。
@@ -94,7 +94,7 @@ Fork 后从 `main` 建短生命周期分支，命名 `<类型>/<简述>`，例�
 - 单 Go module；Go 代码 `gofmt` + `go vet` 干净，错误用 `%w` 包装，不用 `panic` 处理业务错误。
 - 分层与依赖约束见 [架构设计 §8](docs/architecture.md)：`internal/core` / `internal/app` / `internal/desktop` 中不得出现 `runtime.GOOS`、路径拼接、`os.Getenv`、`syscall`、直接 `time.Now()`、`fmt.Print*`。
 - 新增平台差异先加端口（`internal/core/ports.go`），再写适配器；每个新端口实现要有内存 fake。
-- 时间统一经 `Clock` 获取，构造 `time.Time` 明确 `time.Local`；列表输出显式排序（课表按起始节次 + 课程名，每日用量按日期升序）。
+- 时间统一经 `Clock` 获取，构造 `time.Time` 明确 `time.Local`；列表输出显式排序（课表按起始节次 + 课程名，成绩按学期降序 + 课程编号 + 课程名 + 考试性质，每日用量按日期升序）。
 - 新增第三方依赖前先在 Issue 说明理由并取得确认；标准库能解决的用标准库。
 - 文档示例值一律占位符；`api-docs/**` 示例代码必须是 Go。
 
