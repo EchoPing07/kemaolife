@@ -28,6 +28,12 @@ type MainWindowState struct {
 	TimetableLoading  bool
 	TimetableError    string
 
+	GradesReport   model.GradeReport
+	HasGrades      bool
+	GradesSyncedAt string
+	GradesLoading  bool
+	GradesError    string
+
 	Report             model.ElectricityReport
 	HasReport          bool
 	ElectricityLoading bool
@@ -51,6 +57,9 @@ type MainWindowHandler struct {
 	OnRefreshAll       func()
 	OnTimetableWeek    func(int)
 	OnTimetableRefresh func()
+	OnGradesEnter      func(term string, onlyFailed bool)
+	OnGradesRefresh    func(term string, onlyFailed bool)
+	OnGradesFilter     func(term string, onlyFailed bool)
 	OnElectricityMonth func(string)
 	OnElectricityPoll  func()
 	OnCampusAction     func(string)
@@ -63,6 +72,7 @@ type MainWindowHandler struct {
 const (
 	mainPageHome = iota
 	mainPageTimetable
+	mainPageAcademic
 	mainPageElectricity
 	mainPageCampus
 	mainPageSettings
@@ -71,8 +81,14 @@ const (
 
 const (
 	MainPageHome     = mainPageHome
+	MainPageAcademic = mainPageAcademic
 	MainPageSettings = mainPageSettings
 	MainPageAbout    = mainPageAbout
+)
+
+const (
+	academicSubOverview = iota
+	academicSubGrades
 )
 
 const (
@@ -100,6 +116,13 @@ type mainWindow struct {
 	courseDialogOpen bool
 	courseDialogDay  model.DaySchedule
 	courseDialogItem model.Entry
+
+	academicSubPage int
+	gradeTerm       string
+	gradeOnlyFailed bool
+	gradeScroll     myui.ScrollState
+	gradeDialogOpen bool
+	gradeDialogItem model.GradeItem
 }
 
 var (
@@ -134,6 +157,8 @@ func OpenMainWindow(owner, icon uintptr, state MainWindowState, h MainWindowHand
 		w.handler = h
 		w.state = cloneMainState(state)
 		w.page = mainPageHome
+		w.academicSubPage = academicSubOverview
+		w.gradeDialogOpen = false
 		w.syncStateForView()
 		mainMu.Unlock()
 		w.native.Update(func() {})
@@ -187,7 +212,11 @@ func OpenMainPage(page int) {
 	}
 	w.native.Update(func() {
 		w.page = page
+		if page == mainPageAcademic {
+			w.academicSubPage = academicSubOverview
+		}
 		w.courseDialogOpen = false
+		w.gradeDialogOpen = false
 	})
 	w.native.Show()
 	w.native.Focus()
@@ -215,6 +244,10 @@ func UpdateMainWindow(state MainWindowState) {
 		if w.state.Week != state.Week {
 			w.timetableScroll.Y = 0
 		}
+		if w.state.GradesReport.Term != state.GradesReport.Term ||
+			w.state.GradesReport.OnlyFailed != state.GradesReport.OnlyFailed {
+			w.gradeScroll.Y = 0
+		}
 		w.state = cloneMainState(state)
 		w.syncStateForView()
 	})
@@ -228,6 +261,11 @@ func (w *mainWindow) syncStateForView() {
 	if month != "" && !w.monthDirty {
 		w.month = month
 	}
+	if !w.state.HasGrades {
+		w.gradeTerm = ""
+		w.gradeOnlyFailed = false
+		w.gradeDialogOpen = false
+	}
 	if !w.settingsDirty && w.state.SettingsForm != w.settingsBase {
 		w.setSettingsForm(w.state.SettingsForm)
 	}
@@ -240,6 +278,19 @@ func cloneMainState(s MainWindowState) MainWindowState {
 	for i, day := range s.Days {
 		out.Days[i] = day
 		out.Days[i].Entries = append([]model.Entry(nil), day.Entries...)
+	}
+	if s.GradesReport.Terms != nil {
+		out.GradesReport.Terms = append([]string(nil), s.GradesReport.Terms...)
+	}
+	if s.GradesReport.Items != nil {
+		out.GradesReport.Items = make([]model.GradeItem, len(s.GradesReport.Items))
+		for i, item := range s.GradesReport.Items {
+			out.GradesReport.Items[i] = item
+			if item.Score != nil {
+				v := *item.Score
+				out.GradesReport.Items[i].Score = &v
+			}
+		}
 	}
 	out.Report.Usage.Days = append([]model.DayUsage(nil), s.Report.Usage.Days...)
 	if s.Report.Status.DailyAvg != nil {
@@ -314,7 +365,11 @@ func (w *mainWindow) view(c *myui.Context) {
 			w.paintSidebar(c)
 			// 整窗通铺纯净 Mica 淡色调，内容区不加多余灰底套娃，白/深灰卡片直接浮在 Mica 上。
 			myui.Column(c).Grow(1).MinWidth(0).FillHeight().Clip().Children(func() {
-				myui.Column(c.Key(w.page)).Fill().Transition(myui.ElementTransition{
+				pageKey := w.page * 10
+				if w.page == mainPageAcademic {
+					pageKey += w.academicSubPage
+				}
+				myui.Column(c.Key(pageKey)).Fill().Transition(myui.ElementTransition{
 					Duration: 160 * time.Millisecond,
 					Enter:    &myui.Motion{Y: 8, Opacity: 0},
 				}).Children(func() {
@@ -323,6 +378,8 @@ func (w *mainWindow) view(c *myui.Context) {
 						w.paintHome(c)
 					case mainPageTimetable:
 						w.paintTimetable(c)
+					case mainPageAcademic:
+						w.paintAcademic(c)
 					case mainPageElectricity:
 						w.paintElectricity(c)
 					case mainPageCampus:
@@ -338,6 +395,7 @@ func (w *mainWindow) view(c *myui.Context) {
 	})
 
 	w.paintCourseDialog(c)
+	w.paintGradeDialog(c)
 }
 
 type navItem struct {
@@ -351,6 +409,7 @@ func (w *mainWindow) paintSidebar(c *myui.Context) {
 	primaryNav := []navItem{
 		{mainPageHome, "首页", mainIcons.home},
 		{mainPageTimetable, "课表", mainIcons.calendar},
+		{mainPageAcademic, "教务", mainIcons.app},
 		{mainPageElectricity, "电费", mainIcons.electricity},
 		{mainPageCampus, "校园网", mainIcons.network},
 	}
@@ -428,7 +487,11 @@ func (w *mainWindow) paintNavButton(c *myui.Context, item navItem, p mainColors)
 	}
 	if button.Clicked() {
 		w.page = item.page
+		if item.page == mainPageAcademic {
+			w.academicSubPage = academicSubOverview
+		}
 		w.courseDialogOpen = false
+		w.gradeDialogOpen = false
 	}
 }
 

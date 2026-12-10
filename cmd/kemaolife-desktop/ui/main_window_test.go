@@ -127,10 +127,14 @@ func TestSettingsSuccessfulSaveClearsPasswords(t *testing.T) {
 }
 
 func TestCloneMainStateDoesNotAliasSlices(t *testing.T) {
-	avg, days := 2.5, 4
+	avg, days, score := 2.5, 4, 88.0
 	s := MainWindowState{
 		Today: model.DaySchedule{Entries: []model.Entry{{Name: "A"}}},
 		Days:  []model.DaySchedule{{Entries: []model.Entry{{Name: "B"}}}},
+		GradesReport: model.GradeReport{
+			Terms: []string{"2025-2026-1"},
+			Items: []model.GradeItem{{CourseName: "示例课程", Score: &score}},
+		},
 		Report: model.ElectricityReport{Status: model.ElectricityStatus{
 			DailyAvg: &avg, EstimatedDays: &days,
 		}, Usage: model.ElectricityUsage{Days: []model.DayUsage{{Use: 1}}}},
@@ -138,9 +142,13 @@ func TestCloneMainStateDoesNotAliasSlices(t *testing.T) {
 	clone := cloneMainState(s)
 	s.Today.Entries[0].Name = "changed"
 	s.Days[0].Entries[0].Name = "changed"
+	s.GradesReport.Terms[0] = "changed"
+	s.GradesReport.Items[0].CourseName = "changed"
 	s.Report.Usage.Days[0].Use = 99
-	avg, days = 0, 0
+	avg, days, score = 0, 0, 0
 	if clone.Today.Entries[0].Name != "A" || clone.Days[0].Entries[0].Name != "B" ||
+		clone.GradesReport.Terms[0] != "2025-2026-1" || clone.GradesReport.Items[0].CourseName != "示例课程" ||
+		*clone.GradesReport.Items[0].Score != 88.0 ||
 		clone.Report.Usage.Days[0].Use != 1 || *clone.Report.Status.DailyAvg != 2.5 ||
 		*clone.Report.Status.EstimatedDays != 4 {
 		t.Fatal("MainWindowState 必须持有 DTO 切片与可选值的副本")
@@ -148,7 +156,7 @@ func TestCloneMainStateDoesNotAliasSlices(t *testing.T) {
 }
 
 func TestDarkThemePagesRender(t *testing.T) {
-	for _, page := range []int{mainPageHome, mainPageTimetable, mainPageElectricity, mainPageCampus, mainPageSettings, mainPageAbout} {
+	for _, page := range []int{mainPageHome, mainPageTimetable, mainPageAcademic, mainPageElectricity, mainPageCampus, mainPageSettings, mainPageAbout} {
 		w := testMainWindow(page)
 		tt := myui.NewTester(w.view, 960, 640)
 		tt.SetDark(true)
@@ -378,7 +386,7 @@ func TestTimetableGridDisplaysTeacher(t *testing.T) {
 }
 
 func TestSidebarCompactToggleAndTimetableRender(t *testing.T) {
-	for _, page := range []int{mainPageHome, mainPageTimetable, mainPageElectricity, mainPageCampus, mainPageSettings, mainPageAbout} {
+	for _, page := range []int{mainPageHome, mainPageTimetable, mainPageAcademic, mainPageElectricity, mainPageCampus, mainPageSettings, mainPageAbout} {
 		w := testMainWindow(page)
 		w.sidebarCompact = true
 		tt := myui.NewTester(w.view, 960, 640)
@@ -445,7 +453,7 @@ func TestAboutPageRendersAndChecksUpdate(t *testing.T) {
 
 func TestAllPagesRenderAcrossWindowSizes(t *testing.T) {
 	sizes := [][2]int{{960, 640}, {1180, 760}, {1440, 900}}
-	pages := []int{mainPageHome, mainPageTimetable, mainPageElectricity, mainPageCampus, mainPageSettings, mainPageAbout}
+	pages := []int{mainPageHome, mainPageTimetable, mainPageAcademic, mainPageElectricity, mainPageCampus, mainPageSettings, mainPageAbout}
 	for _, sz := range sizes {
 		for _, compact := range []bool{false, true} {
 			for _, page := range pages {
@@ -457,5 +465,231 @@ func TestAllPagesRenderAcrossWindowSizes(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func sampleGradeReport() model.GradeReport {
+	scorePass := 88.0
+	scoreFail := 52.0
+	return model.GradeReport{
+		SyncedAt: "2026-12-10T10:00:00+08:00",
+		Summary: model.GradeSummary{
+			CourseCount:  3,
+			TotalCredits: 7.5,
+			GPA:          3.45,
+			WeightedAvg:  84.2,
+			AvgScore:     82.0,
+			StatsAt:      "2026-12-10 09:50:00",
+			GPANote:      "统计范围说明示例",
+		},
+		Terms:           []string{"2025-2026-1", "2024-2025-2"},
+		TermCourseCount: 3,
+		TermCredits:     7.5,
+		Items: []model.GradeItem{
+			{
+				Term:         "2025-2026-1",
+				CourseCode:   "CS101",
+				CourseName:   "示例必修课",
+				Department:   "计算机学院",
+				Score:        &scorePass,
+				ScoreText:    "88",
+				GPA:          3.8,
+				Credit:       3.0,
+				Hours:        48,
+				ExamMethod:   "考试",
+				ExamNature:   "正常考试",
+				CourseAttr:   "必修",
+				CourseNature: "专业必修课",
+				Passed:       true,
+			},
+			{
+				Term:         "2025-2026-1",
+				CourseCode:   "CS102",
+				CourseName:   "示例待评教课",
+				Department:   "计算机学院",
+				Score:        nil,
+				ScoreText:    "请评教",
+				GPA:          0,
+				Credit:       2.5,
+				Hours:        40,
+				ExamMethod:   "考查",
+				ExamNature:   "正常考试",
+				CourseAttr:   "必修",
+				CourseNature: "学科基础课",
+				EvalRequired: true,
+				Passed:       false,
+			},
+			{
+				Term:         "2024-2025-2",
+				CourseCode:   "MA101",
+				CourseName:   "示例重修课",
+				Department:   "基础教学部",
+				Score:        &scoreFail,
+				ScoreText:    "52",
+				GPA:          0,
+				Credit:       2.0,
+				Hours:        32,
+				ExamMethod:   "考试",
+				ExamNature:   "重修",
+				CourseAttr:   "必修",
+				CourseNature: "公共基础课",
+				Flag:         "成绩标识示例",
+				RetakeTerm:   "2025-2026-1",
+				Passed:       false,
+			},
+		},
+	}
+}
+
+func TestSidebarSevenPagesAndHomeUnchanged(t *testing.T) {
+	w := testMainWindow(mainPageHome)
+	w.state.HasGrades = true
+	w.state.GradesSyncedAt = "2026-12-10 10:00"
+	w.state.GradesReport = sampleGradeReport()
+
+	tt := myui.NewTester(w.view, 1180, 760)
+	for _, nav := range []string{"首页", "课表", "教务", "电费", "校园网", "设置", "关于"} {
+		if !tt.HasText(nav) {
+			t.Fatalf("导航栏缺少 %q；当前文本：%q", nav, tt.Texts())
+		}
+	}
+	if tt.HasText("官方全学期汇总") || tt.HasText("课程成绩") {
+		t.Fatalf("首页不应增加成绩摘要卡；当前文本：%q", tt.Texts())
+	}
+
+	if err := tt.Click("教务"); err != nil {
+		t.Fatal(err)
+	}
+	if w.page != mainPageAcademic || w.academicSubPage != academicSubOverview {
+		t.Fatalf("点击教务应进入教务功能入口页: page=%d sub=%d", w.page, w.academicSubPage)
+	}
+}
+
+func TestAcademicOverviewAndGradesSubviewFlow(t *testing.T) {
+	w := testMainWindow(mainPageAcademic)
+	w.state.HasGrades = true
+	w.state.GradesSyncedAt = "2026-12-10 10:00"
+	w.state.GradesReport = sampleGradeReport()
+
+	var entered, refreshed, filtered int
+	var lastTerm string
+	var lastOnlyFailed bool
+	w.handler.OnGradesEnter = func(term string, onlyFailed bool) {
+		entered++
+		lastTerm, lastOnlyFailed = term, onlyFailed
+	}
+	w.handler.OnGradesRefresh = func(term string, onlyFailed bool) {
+		refreshed++
+		lastTerm, lastOnlyFailed = term, onlyFailed
+	}
+	w.handler.OnGradesFilter = func(term string, onlyFailed bool) {
+		filtered++
+		lastTerm, lastOnlyFailed = term, onlyFailed
+		w.state.GradesReport.Term = term
+		w.state.GradesReport.OnlyFailed = onlyFailed
+		w.state.GradesReport.TermCourseCount = 1
+		w.state.GradesReport.TermCredits = 3.0
+	}
+
+	tt := myui.NewTester(w.view, 1180, 760)
+	for _, want := range []string{"教务", "课程成绩", "GPA 3.45", "总学分 7.5", "同步于 2026-12-10 10:00"} {
+		if !tt.HasText(want) {
+			t.Fatalf("教务入口页缺少 %q；当前文本：%q", want, tt.Texts())
+		}
+	}
+
+	if err := tt.Click("课程成绩"); err != nil {
+		t.Fatal(err)
+	}
+	if entered != 1 || w.academicSubPage != academicSubGrades {
+		t.Fatalf("点击课程成绩未进入子视图: entered=%d sub=%d", entered, w.academicSubPage)
+	}
+
+	ttSub := myui.NewTester(w.view, 1180, 760)
+	for _, want := range []string{
+		"课程成绩", "刷新成绩", "统计于 2026-12-10 09:50:00", "同步于 2026-12-10 10:00",
+		"平均学分绩点 GPA", "3.45", "平均成绩", "82.00", "所修总学分", "7.5", "所修门数", "3",
+		"统计范围说明示例", "全部学期", "仅看不及格", "示例必修课", "示例待评教课", "请评教", "示例重修课",
+	} {
+		if !ttSub.HasText(want) {
+			t.Fatalf("课程成绩子视图缺少 %q；当前文本：%q", want, ttSub.Texts())
+		}
+	}
+
+	if err := ttSub.Click("刷新成绩"); err != nil {
+		t.Fatal(err)
+	}
+	if refreshed != 1 {
+		t.Fatalf("点击刷新成绩应触发 OnGradesRefresh, got %d", refreshed)
+	}
+
+	if err := ttSub.Click("2025-2026-1"); err != nil {
+		t.Fatal(err)
+	}
+	if filtered != 1 || lastTerm != "2025-2026-1" || lastOnlyFailed {
+		t.Fatalf("点击学期筛选状态异常: filtered=%d term=%q onlyFailed=%v", filtered, lastTerm, lastOnlyFailed)
+	}
+
+	ttFiltered := myui.NewTester(w.view, 1180, 760)
+	if !ttFiltered.HasText("当前筛选 1 门 · 共 3 学分") {
+		t.Fatalf("筛选后应展示本地小计行；当前文本：%q", ttFiltered.Texts())
+	}
+
+	if err := ttFiltered.Click("仅看不及格"); err != nil {
+		t.Fatal(err)
+	}
+	if filtered != 2 || lastTerm != "2025-2026-1" || !lastOnlyFailed {
+		t.Fatalf("点击仅看不及格状态异常: filtered=%d term=%q onlyFailed=%v", filtered, lastTerm, lastOnlyFailed)
+	}
+
+	if err := ttFiltered.Click("示例重修课"); err != nil {
+		t.Fatal(err)
+	}
+	if !w.gradeDialogOpen {
+		t.Fatal("点击课程行应打开单科详情弹层")
+	}
+	ttDlg := myui.NewTester(w.view, 1180, 760)
+	for _, want := range []string{"MA101", "基础教学部", "32 学时", "考试", "重修", "公共基础课", "成绩标识示例", "2025-2026-1", "关闭"} {
+		if !ttDlg.HasText(want) {
+			t.Fatalf("成绩详情弹层缺少 %q；当前文本：%q", want, ttDlg.Texts())
+		}
+	}
+	if err := ttDlg.Click("关闭"); err != nil {
+		t.Fatal(err)
+	}
+	if w.gradeDialogOpen {
+		t.Fatal("点击关闭后应关闭成绩详情弹层")
+	}
+
+	if err := ttDlg.Click("返回教务"); err != nil {
+		t.Fatal(err)
+	}
+	if w.academicSubPage != academicSubOverview {
+		t.Fatalf("点击返回教务应回到入口总览, got sub=%d", w.academicSubPage)
+	}
+}
+
+func TestGradesEmptyStateErrorPreservationAndDarkTheme(t *testing.T) {
+	wEmpty := testMainWindow(mainPageAcademic)
+	wEmpty.academicSubPage = academicSubGrades
+	ttEmpty := myui.NewTester(wEmpty.view, 960, 640)
+	if !ttEmpty.HasText("尚未同步成绩") || !ttEmpty.HasText("刷新成绩") {
+		t.Fatalf("无快照时应展示空态引导；当前文本：%q", ttEmpty.Texts())
+	}
+
+	wErr := testMainWindow(mainPageAcademic)
+	wErr.academicSubPage = academicSubGrades
+	wErr.state.HasGrades = true
+	wErr.state.GradesSyncedAt = "2026-12-10 10:00"
+	wErr.state.GradesReport = sampleGradeReport()
+	wErr.state.GradesError = "教务接口暂时不可用，请稍后重试"
+
+	ttErr := myui.NewTester(wErr.view, 960, 640)
+	ttErr.SetDark(true)
+	if !ttErr.HasText("教务接口暂时不可用，请稍后重试") || !ttErr.HasText("示例必修课") {
+		t.Fatalf("同步失败应保留旧数据并展示错误提示；当前文本：%q", ttErr.Texts())
+	}
+	if ttErr.Image() == nil {
+		t.Fatal("深色主题课程成绩子视图渲染失败")
 	}
 }

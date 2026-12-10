@@ -234,12 +234,12 @@ func tAccent(c *myui.Context) myui.Color { return c.Theme().Accent }
 
 type mainIconSet struct {
 	app, home, calendar, calendarEvent, electricity, network, settings *myui.SVG
-	refresh, left, right, chevronRight, close                          *myui.SVG
+	refresh, left, right, arrowLeft, chevronRight, close               *myui.SVG
 	alert, info, clock, pin, user, update                              *myui.SVG
 	menu, palette, key, building, layout                               *myui.SVG
 	shield, cable, power, bell, timer, moonClock                       *myui.SVG
 	bookOpen, check, externalLink, github, usersGroup                  *myui.SVG
-	scale, tag, chartBar, chartLine                                    *myui.SVG
+	scale, tag, chartBar, chartLine, award, filter                     *myui.SVG
 }
 
 // 全部图标取自 Tabler Icons outline v3.35.0（24×24 viewBox，统一 1.5px 线条）。
@@ -254,6 +254,7 @@ var mainIcons = mainIconSet{
 	refresh:       mainIcon(`<path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/>`),
 	left:          mainIcon(`<path d="M15 6l-6 6l6 6"/>`),
 	right:         mainIcon(`<path d="M9 6l6 6l-6 6"/>`),
+	arrowLeft:     mainIcon(`<path d="M5 12l14 0"/><path d="M5 12l6 6"/><path d="M5 12l6 -6"/>`),
 	chevronRight:  mainIcon(`<path d="M9 6l6 6l-6 6"/>`),
 	close:         mainIcon(`<path d="M18 6l-12 12"/><path d="M6 6l12 12"/>`),
 	alert:         mainIcon(`<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 8v4"/><path d="M12 16h.01"/>`),
@@ -282,6 +283,8 @@ var mainIcons = mainIconSet{
 	tag:           mainIcon(`<path d="M7.5 7.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3z"/>`),
 	chartBar:      mainIcon(`<path d="M3 13a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M15 9a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M9 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M4 20h14"/>`),
 	chartLine:     mainIcon(`<path d="M4 19l16 0"/><path d="M4 15l4 -6l4 2l4 -5l4 4"/>`),
+	award:         mainIcon(`<path d="M12 9m-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0"/><path d="M12 15l3.4 5.89l1.598 -3.233l3.598 .232l-3.4 -5.889"/><path d="M6.802 12l-3.4 5.89l3.598 -.233l1.598 3.232l3.4 -5.889"/>`),
+	filter:        mainIcon(`<path d="M4 4h16v2.172a2 2 0 0 1 -.586 1.414l-4.414 4.414v7l-6 2v-8.5l-4.48 -4.928a2 2 0 0 1 -.52 -1.345v-2.227z"/>`),
 }
 
 func mainIcon(shapes string) *myui.SVG {

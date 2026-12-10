@@ -25,6 +25,9 @@ func (a *desktopApp) openMainReady() {
 		OnRefreshAll:       a.refreshAll,
 		OnTimetableWeek:    a.selectTimetableWeek,
 		OnTimetableRefresh: func() { a.startTimetableSync() },
+		OnGradesEnter:      a.enterGradesSubview,
+		OnGradesRefresh:    a.refreshGrades,
+		OnGradesFilter:     a.filterGrades,
 		OnElectricityMonth: a.startElectricityQuery,
 		OnElectricityPoll:  a.startElectricityPoll,
 		OnCampusAction:     a.startCampusAction,
@@ -45,6 +48,7 @@ func (a *desktopApp) mainState() ui.MainWindowState {
 	state := a.view
 	state.Version = version + " (" + commit + ")"
 	state.Days = append([]model.DaySchedule(nil), a.view.Days...)
+	state.GradesReport = cloneGradeReport(a.view.GradesReport)
 	electricityErr, campusErr := a.electricityErr, a.campusErr
 	a.viewMu.Unlock()
 
@@ -255,6 +259,199 @@ func (a *desktopApp) selectTimetableWeek(week int) {
 		a.view.TimetableLoading = false
 		a.viewMu.Unlock()
 	}()
+}
+
+func cloneGradeReport(r model.GradeReport) model.GradeReport {
+	out := r
+	if r.Terms != nil {
+		out.Terms = append([]string(nil), r.Terms...)
+	}
+	if r.Items != nil {
+		out.Items = make([]model.GradeItem, len(r.Items))
+		for i, item := range r.Items {
+			out.Items[i] = item
+			if item.Score != nil {
+				v := *item.Score
+				out.Items[i].Score = &v
+			}
+		}
+	}
+	return out
+}
+
+func (a *desktopApp) ensureGradesSync() *desktop.GradesSyncTracker {
+	a.viewMu.Lock()
+	defer a.viewMu.Unlock()
+	if a.gradesSync == nil {
+		var clk = a.engine.Deps().Clock
+		a.gradesSync = desktop.NewGradesSyncTracker(clk, desktop.DefaultGradesSyncInterval)
+	}
+	return a.gradesSync
+}
+
+// loadCachedGradesSnapshot 仅在启动时读取本地成绩快照（CacheOnly，0 请求），
+// 让「教务」功能入口卡展示已缓存的 GPA / 学分 / 同步时间摘要。
+func (a *desktopApp) loadCachedGradesSnapshot() {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	generation := a.snapshotGenerations.current()
+	a.loadCachedGrades(ctx, a.currentSettings().TimetableConfig(), generation, "", false, false)
+	a.postMainUpdate()
+}
+
+// enterGradesSubview 进入「课程成绩」子视图时立即以 CacheOnly 读取本地快照渲染，
+// 若从未同步或距上次同步尝试已超过 5 分钟节流间隔，则在后台异步触发一次 SyncGrades。
+func (a *desktopApp) enterGradesSubview(term string, onlyFailed bool) {
+	a.viewMu.Lock()
+	a.gradesTerm = term
+	a.gradesOnlyFailed = onlyFailed
+	a.viewMu.Unlock()
+
+	generation := a.snapshotGenerations.current()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		cfg := a.currentSettings().TimetableConfig()
+		a.loadCachedGrades(ctx, cfg, generation, term, onlyFailed, false)
+		cancel()
+		a.postMainUpdate()
+
+		hasCreds := strings.TrimSpace(cfg.StudentID) != "" && cfg.EduPassword != ""
+		syncGen, shouldSync := a.ensureGradesSync().TryBeginAuto(hasCreds)
+		if !shouldSync {
+			return
+		}
+		a.runGradesSync(generation, syncGen)
+	}()
+}
+
+// refreshGrades 手动点击「刷新成绩」：永不受 5 分钟节流限制，只在已有同步在途时防并发。
+func (a *desktopApp) refreshGrades(term string, onlyFailed bool) {
+	a.viewMu.Lock()
+	a.gradesTerm = term
+	a.gradesOnlyFailed = onlyFailed
+	a.viewMu.Unlock()
+
+	syncGen, ok := a.ensureGradesSync().TryBeginManual()
+	if !ok {
+		return
+	}
+	generation := a.snapshotGenerations.current()
+	go a.runGradesSync(generation, syncGen)
+}
+
+// filterGrades 切学期或切换「仅看不及格」：纯本地 CacheOnly（0 请求）。
+func (a *desktopApp) filterGrades(term string, onlyFailed bool) {
+	a.viewMu.Lock()
+	a.gradesTerm = term
+	a.gradesOnlyFailed = onlyFailed
+	a.viewMu.Unlock()
+
+	generation := a.snapshotGenerations.current()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		a.loadCachedGrades(ctx, a.currentSettings().TimetableConfig(), generation, term, onlyFailed, true)
+		a.postMainUpdate()
+	}()
+}
+
+func (a *desktopApp) loadCachedGrades(ctx context.Context, cfg model.Config, generation uint64, term string, onlyFailed, preserveErr bool) {
+	res, err := app.GetGrades(ctx, a.timetableDeps(generation), cfg, app.GradesFilter{
+		Term:       term,
+		OnlyFailed: onlyFailed,
+	}, app.CacheOnly)
+
+	a.viewMu.Lock()
+	defer a.viewMu.Unlock()
+	if generation != a.snapshotGenerations.current() {
+		return
+	}
+	if err != nil {
+		// 3001 表示本地还没有成绩快照，交由空态引导呈现，不显示错误条；3003 等损坏错码需提示。
+		if model.CodeOf(err) == model.CodeCredentialMissing {
+			a.view.HasGrades = false
+			a.view.GradesReport = model.GradeReport{}
+			a.view.GradesSyncedAt = ""
+			if !preserveErr {
+				a.view.GradesError = ""
+			}
+			return
+		}
+		a.view.HasGrades = false
+		a.view.GradesReport = model.GradeReport{}
+		a.view.GradesSyncedAt = ""
+		a.view.GradesError = model.MessageOf(err)
+		return
+	}
+	a.view.GradesReport = cloneGradeReport(res.Report)
+	a.view.HasGrades = true
+	a.view.GradesSyncedAt = res.SyncedAt.Local().Format("2006-01-02 15:04")
+	if !preserveErr {
+		a.view.GradesError = ""
+	}
+}
+
+func (a *desktopApp) runGradesSync(generation, syncGen uint64) {
+	tracker := a.ensureGradesSync()
+	ctx, cancel := a.commandContext()
+	a.viewMu.Lock()
+	if generation != a.snapshotGenerations.current() {
+		a.viewMu.Unlock()
+		cancel()
+		tracker.Finish(syncGen)
+		return
+	}
+	a.gradesInFlight = true
+	a.gradesCancel = cancel
+	a.view.GradesLoading = true
+	a.view.GradesError = ""
+	a.viewMu.Unlock()
+	a.postMainUpdate()
+
+	defer cancel()
+	defer tracker.Finish(syncGen)
+	defer func() {
+		a.viewMu.Lock()
+		if generation == a.snapshotGenerations.current() {
+			a.gradesInFlight = false
+			a.gradesCancel = nil
+			a.view.GradesLoading = false
+		}
+		a.viewMu.Unlock()
+		a.postMainUpdate()
+	}()
+
+	cfg := a.currentSettings().TimetableConfig()
+	if _, err := app.SyncGrades(ctx, a.timetableDeps(generation), cfg); err != nil {
+		a.viewMu.Lock()
+		if generation == a.snapshotGenerations.current() {
+			a.view.GradesError = model.MessageOf(err)
+		}
+		a.viewMu.Unlock()
+		return
+	}
+
+	a.viewMu.RLock()
+	term := a.gradesTerm
+	onlyFailed := a.gradesOnlyFailed
+	a.viewMu.RUnlock()
+
+	res, err := app.GetGrades(ctx, a.timetableDeps(generation), cfg, app.GradesFilter{
+		Term:       term,
+		OnlyFailed: onlyFailed,
+	}, app.CacheOnly)
+	a.viewMu.Lock()
+	if generation == a.snapshotGenerations.current() {
+		if err != nil {
+			a.view.GradesError = model.MessageOf(err)
+		} else {
+			a.view.GradesReport = cloneGradeReport(res.Report)
+			a.view.HasGrades = true
+			a.view.GradesSyncedAt = res.SyncedAt.Local().Format("2006-01-02 15:04")
+			a.view.GradesError = ""
+		}
+	}
+	a.viewMu.Unlock()
 }
 
 func (a *desktopApp) startElectricityQuery(month string) {

@@ -25,6 +25,7 @@ import (
 	"github.com/EchoPing07/kemaolife/cmd/kemaolife-desktop/ui"
 	"github.com/EchoPing07/kemaolife/internal/app"
 	"github.com/EchoPing07/kemaolife/internal/core"
+	"github.com/EchoPing07/kemaolife/internal/core/jwauth"
 	"github.com/EchoPing07/kemaolife/internal/core/timetable"
 	"github.com/EchoPing07/kemaolife/internal/desktop"
 	"github.com/EchoPing07/kemaolife/internal/platform"
@@ -58,6 +59,11 @@ type desktopApp struct {
 	campusErr           string
 	timetableInFlight   bool
 	timetableCancel     context.CancelFunc
+	gradesSync          *desktop.GradesSyncTracker
+	gradesInFlight      bool
+	gradesCancel        context.CancelFunc
+	gradesTerm          string
+	gradesOnlyFailed    bool
 	snapshotGenerations snapshotGeneration
 	activeJobs          map[string]bool
 
@@ -134,6 +140,7 @@ func run() (err error) {
 	a := &desktopApp{
 		tray:       ui.NewTray(trayWnd, trayIcon),
 		wnd:        trayWnd,
+		gradesSync: desktop.NewGradesSyncTracker(platform.RealClock{}, desktop.DefaultGradesSyncInterval),
 		stop:       make(chan struct{}),
 		activeJobs: make(map[string]bool),
 	}
@@ -221,6 +228,7 @@ func run() (err error) {
 	})
 
 	go a.bootstrapTimetable()
+	go a.loadCachedGradesSnapshot()
 
 	// 自动检查更新默认关闭；开启后每次启动只查一次，失败静默（docs/windows.md §3.5）。
 	if a.currentSettings().AutoUpdateCheck {
@@ -270,20 +278,7 @@ func (a *desktopApp) applySettings(res desktop.SettingsResult) error {
 	ui.ApplyThemeMode(next.ThemeMode)
 
 	a.refreshTrayTip()
-	if strings.TrimSpace(previous.StudentID) != strings.TrimSpace(next.StudentID) {
-		// 先推进代次再取消与删除：即使旧同步已收到响应，也不能写回新账号快照。
-		a.snapshotGenerations.next()
-		a.viewMu.Lock()
-		cancel := a.timetableCancel
-		a.timetableCancel = nil
-		a.timetableInFlight = false
-		a.view = ui.MainWindowState{TimetableError: "教务账号已更改，请重新同步课表"}
-		a.viewMu.Unlock()
-		if cancel != nil {
-			cancel()
-		}
-		_ = a.secure.Delete(timetable.SnapshotStoreKey)
-	}
+	a.handleEduAccountChange(previous, next)
 	// 模式切换会改变按钮组，立即重建一次菜单状态。
 	ui.PostTrigger(a.wnd, ui.WM_QUERY_DONE)
 
@@ -295,6 +290,39 @@ func (a *desktopApp) applySettings(res desktop.SettingsResult) error {
 		return desktop.ErrSettingsClamped
 	}
 	return nil
+}
+
+// handleEduAccountChange 在学号或教务密码变更时清理旧会话与旧账号缓存。
+func (a *desktopApp) handleEduAccountChange(previous, next desktop.Settings) {
+	if strings.TrimSpace(previous.StudentID) != strings.TrimSpace(next.StudentID) {
+		// 先推进代次再取消与删除：即使旧同步已收到响应，也不能写回新账号快照。
+		a.snapshotGenerations.next()
+		a.ensureGradesSync().Reset()
+		a.viewMu.Lock()
+		ttCancel := a.timetableCancel
+		a.timetableCancel = nil
+		a.timetableInFlight = false
+		grCancel := a.gradesCancel
+		a.gradesCancel = nil
+		a.gradesInFlight = false
+		a.gradesTerm = ""
+		a.gradesOnlyFailed = false
+		a.view = ui.MainWindowState{TimetableError: "教务账号已更改，请重新同步课表"}
+		a.viewMu.Unlock()
+		if ttCancel != nil {
+			ttCancel()
+		}
+		if grCancel != nil {
+			grCancel()
+		}
+		_ = a.secure.Delete(timetable.SnapshotStoreKey)
+		_ = app.ClearGradesData(a.secure)
+		return
+	}
+	if previous.EduPassword != next.EduPassword {
+		_ = jwauth.ClearSession(a.secure)
+		a.ensureGradesSync().Reset()
+	}
 }
 
 // openSettings 在同一个 ready 回调里创建窗口并切到「设置」页，

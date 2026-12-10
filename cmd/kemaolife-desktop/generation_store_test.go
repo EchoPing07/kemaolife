@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/EchoPing07/kemaolife/internal/core/grades"
+	"github.com/EchoPing07/kemaolife/internal/core/jwauth"
 	"github.com/EchoPing07/kemaolife/internal/core/porttest"
 	"github.com/EchoPing07/kemaolife/internal/core/timetable"
 )
@@ -108,4 +110,28 @@ func TestGenerationSnapshotStoreConcurrentSwitch(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+// 成绩快照与共享教务会话同样受代次守卫，防止换账号后旧请求覆盖新快照或串用旧会话。
+func TestGenerationSnapshotStoreGuardsGradesAndSharedSession(t *testing.T) {
+	inner := porttest.NewMemStore()
+	gens := &snapshotGeneration{}
+	stale := generationSnapshotStore{inner: inner, gens: gens, gen: gens.next()}
+	current := generationSnapshotStore{inner: inner, gens: gens, gen: gens.next()}
+
+	for _, key := range []string{grades.SnapshotStoreKey, jwauth.SessionStoreKey} {
+		if err := current.Put(key, []byte("new")); err != nil {
+			t.Fatalf("当前代次写入 %s 失败: %v", key, err)
+		}
+		if err := stale.Put(key, []byte("old")); !errors.Is(err, errGenerationSuperseded) {
+			t.Fatalf("旧代次写入 %s 应被拦截, got %v", key, err)
+		}
+		if err := stale.Delete(key); !errors.Is(err, errGenerationSuperseded) {
+			t.Fatalf("旧代次删除 %s 应被拦截, got %v", key, err)
+		}
+		got, err := inner.Get(key)
+		if err != nil || string(got) != "new" {
+			t.Fatalf("%s 内容被旧代次破坏: got=%q err=%v", key, got, err)
+		}
+	}
 }
