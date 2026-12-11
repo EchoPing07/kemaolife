@@ -67,10 +67,18 @@ class Repository(private val bridge: Bridge) {
     fun syncGrades(): Result<GradeSyncResult> =
         bridge.call("grades.sync").toResult { GradeSyncResult.from(it) }
 
-    /** `grades.list`：纯读本地成绩快照（CacheOnly，0 请求），按学期与仅不及格筛选。 */
-    fun grades(term: String = "", onlyFailed: Boolean = false): Result<GradesView> =
-        bridge.call("grades.list", "term" to term, "onlyFailed" to onlyFailed)
-            .toResult { env, data ->
+    /** `grades.list`：纯读本地成绩快照（CacheOnly，0 请求），按学期与及格状态筛选。 */
+    fun grades(
+        term: String = "",
+        onlyFailed: Boolean = false,
+        onlyPassed: Boolean = false,
+    ): Result<GradesView> =
+        bridge.call(
+            "grades.list",
+            "term" to term,
+            "onlyFailed" to onlyFailed,
+            "onlyPassed" to onlyPassed,
+        ).toResult { env, data ->
                 val report = GradeReport.from(data)
                 val syncedAt = env.syncedAt.ifBlank { report.syncedAt }
                 GradesView(

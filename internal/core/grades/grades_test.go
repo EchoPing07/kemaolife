@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -211,12 +212,21 @@ func TestQueryFilterAndStableSort(t *testing.T) {
 	}
 
 	// 全量查询：校验 terms 降序去重、items 显式排序
-	all := Query(snap, "", false)
+	all := Query(snap, "", false, false)
 	if len(all.Terms) != 3 || all.Terms[0] != "2025-2026-1" || all.Terms[1] != "2024-2025-2" || all.Terms[2] != "2024-2025-1" {
 		t.Errorf("terms = %v", all.Terms)
 	}
 	if all.TermCourseCount != 5 || all.TermCredits != 12.0 {
 		t.Errorf("count=%d credits=%v", all.TermCourseCount, all.TermCredits)
+	}
+	// 学期小计：按学期降序，门数与学分各自两位小数，且只有筛选后仍有课程的学期
+	wantAll := []model.GradeTermSummary{
+		{Term: "2025-2026-1", CourseCount: 3, Credits: 7.5},
+		{Term: "2024-2025-2", CourseCount: 1, Credits: 2.0},
+		{Term: "2024-2025-1", CourseCount: 1, Credits: 2.5},
+	}
+	if !reflect.DeepEqual(all.TermSummaries, wantAll) {
+		t.Errorf("termSummaries = %+v, want %+v", all.TermSummaries, wantAll)
 	}
 	if all.Items[0].CourseCode != "C01" || all.Items[0].ExamNature != "正常考试" ||
 		all.Items[1].CourseCode != "C01" || all.Items[1].ExamNature != "重修" {
@@ -224,21 +234,96 @@ func TestQueryFilterAndStableSort(t *testing.T) {
 	}
 
 	// 按学期筛选：summary 仍保留官方全学期汇总，termCourseCount/termCredits 按筛选统计
-	termOnly := Query(snap, "2025-2026-1", false)
+	termOnly := Query(snap, "2025-2026-1", false, false)
 	if termOnly.TermCourseCount != 3 || termOnly.TermCredits != 7.5 {
 		t.Errorf("termOnly count=%d credits=%v", termOnly.TermCourseCount, termOnly.TermCredits)
+	}
+	if len(termOnly.TermSummaries) != 1 || termOnly.TermSummaries[0].CourseCount != 3 {
+		t.Errorf("termOnly 学期小计应只含该学期: %+v", termOnly.TermSummaries)
 	}
 	if termOnly.Summary.CourseCount != 5 {
 		t.Errorf("summary 应保持全学期汇总: %+v", termOnly.Summary)
 	}
 
 	// 仅看不及格：跳过未评教（EvalRequired=true），保留真正未通过课程
-	failedOnly := Query(snap, "", true)
+	failedOnly := Query(snap, "", true, false)
 	if failedOnly.TermCourseCount != 2 {
 		t.Fatalf("failedOnly count = %d, want 2: %+v", failedOnly.TermCourseCount, failedOnly.Items)
 	}
 	if failedOnly.Items[0].Term != "2025-2026-1" || failedOnly.Items[1].Term != "2024-2025-1" {
 		t.Errorf("failedOnly 排序不对: %+v", failedOnly.Items)
+	}
+	if !failedOnly.OnlyFailed || failedOnly.OnlyPassed {
+		t.Errorf("筛选标记未回显: %+v", failedOnly)
+	}
+
+	// 仅看及格：同样跳过未评教，保留通过课程
+	passedOnly := Query(snap, "", false, true)
+	if passedOnly.TermCourseCount != 2 {
+		t.Fatalf("passedOnly count = %d, want 2: %+v", passedOnly.TermCourseCount, passedOnly.Items)
+	}
+	if passedOnly.TermCredits != 5.0 {
+		t.Errorf("passedOnly credits = %v, want 5", passedOnly.TermCredits)
+	}
+	// 筛掉未评教后，2025-2026-1 的小计只算通过的 3.0 学分（未评教 1.5 已被跳过）
+	if len(passedOnly.TermSummaries) != 2 ||
+		passedOnly.TermSummaries[0] != (model.GradeTermSummary{Term: "2025-2026-1", CourseCount: 1, Credits: 3.0}) ||
+		passedOnly.TermSummaries[1] != (model.GradeTermSummary{Term: "2024-2025-2", CourseCount: 1, Credits: 2.0}) {
+		t.Errorf("passedOnly 学期小计不对: %+v", passedOnly.TermSummaries)
+	}
+	for _, it := range passedOnly.Items {
+		if !it.Passed || it.EvalRequired {
+			t.Errorf("passedOnly 不应含未通过 / 未评教条目: %+v", it)
+		}
+	}
+	if passedOnly.OnlyFailed || !passedOnly.OnlyPassed {
+		t.Errorf("筛选标记未回显: %+v", passedOnly)
+	}
+
+	// 学期 + 及格组合筛选：只留该学期的通过课程
+	termPassed := Query(snap, "2025-2026-1", false, true)
+	if termPassed.TermCourseCount != 1 || termPassed.Items[0].CourseName != "乙" {
+		t.Errorf("termPassed = %+v", termPassed.Items)
+	}
+
+	// 两条件同时开启时交集为空（互斥校验由 app.GetGrades 返回 2001，这里只验筛选语义）
+	both := Query(snap, "", true, true)
+	if both.TermCourseCount != 0 || len(both.Items) != 0 {
+		t.Errorf("onlyFailed+onlyPassed 应为空: %+v", both.Items)
+	}
+	if len(both.TermSummaries) != 0 {
+		t.Errorf("空结果不应带学期小计: %+v", both.TermSummaries)
+	}
+}
+
+func TestQueryTermSummariesMergeAdjacentSameTermBlocks(t *testing.T) {
+	// 同课程不同考试性质在 items 里相邻但学期相同，必须合成一个学期块；
+	// 空学期标识的条目归到同一个空串块，不丢不重。
+	snap := &Snapshot{
+		Version:  SnapshotVersion,
+		SyncedAt: fixedClock().Now(),
+		Items: []model.GradeItem{
+			{Term: "2025-2026-1", CourseCode: "C01", CourseName: "甲", ExamNature: "重修", Credit: 3.0, Passed: true},
+			{Term: "2025-2026-1", CourseCode: "C01", CourseName: "甲", ExamNature: "正常考试", Credit: 3.0, Passed: true},
+			{Term: "", CourseCode: "C02", CourseName: "乙", Credit: 1.25, Passed: true},
+		},
+	}
+	report := Query(snap, "", false, false)
+	want := []model.GradeTermSummary{
+		{Term: "2025-2026-1", CourseCount: 2, Credits: 6.0},
+		{Term: "", CourseCount: 1, Credits: 1.25},
+	}
+	if !reflect.DeepEqual(report.TermSummaries, want) {
+		t.Errorf("termSummaries = %+v, want %+v", report.TermSummaries, want)
+	}
+	if report.TermCredits != 7.25 {
+		t.Errorf("termCredits = %v, want 7.25", report.TermCredits)
+	}
+
+	// 无快照时也返回空切片而非 nil，避免客户端分辨「缺失」与「为空」。
+	empty := Query(nil, "", false, false)
+	if empty.TermSummaries == nil || len(empty.TermSummaries) != 0 {
+		t.Errorf("无快照应返回空切片: %#v", empty.TermSummaries)
 	}
 }
 

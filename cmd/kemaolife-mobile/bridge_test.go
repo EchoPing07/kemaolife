@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"runtime/debug"
 	"strings"
 	"sync/atomic"
@@ -1086,6 +1087,15 @@ func TestGradesSyncSuccessAndListCacheOnly(t *testing.T) {
 		t.Error("缺少未评教测试课程")
 	}
 
+	// 学期小计：降序、覆盖全部学期（含未评教课的门数与学分）。
+	wantSummaries := []any{
+		map[string]any{"term": "2025-2026-2", "courseCount": float64(2), "credits": 4.0},
+		map[string]any{"term": "2025-2026-1", "courseCount": float64(1), "credits": 3.5},
+	}
+	if !reflect.DeepEqual(report["termSummaries"], wantSummaries) {
+		t.Errorf("termSummaries = %v, want %v", report["termSummaries"], wantSummaries)
+	}
+
 	// 按学期 + 仅不及格筛选（0 请求）。
 	failedEnv := decode(t, Call(`{"op":"grades.list","term":"2025-2026-1","onlyFailed":true}`))
 	if httpHits.Load() != hitsBeforeList {
@@ -1097,6 +1107,44 @@ func TestGradesSyncSuccessAndListCacheOnly(t *testing.T) {
 	}
 	if int(failedData["termCourseCount"].(float64)) != 1 || failedData["termCredits"] != 3.5 {
 		t.Errorf("筛选小计不对: %v", failedData)
+	}
+	if summaries := failedData["termSummaries"].([]any); len(summaries) != 1 ||
+		summaries[0].(map[string]any)["term"] != "2025-2026-1" ||
+		summaries[0].(map[string]any)["credits"] != 3.5 {
+		t.Errorf("筛选后学期小计不对: %v", failedData["termSummaries"])
+	}
+
+	// 仅及格筛选（0 请求）：跳过未评教，只留通过课程。
+	passedEnv := decode(t, Call(`{"op":"grades.list","onlyPassed":true}`))
+	if httpHits.Load() != hitsBeforeList {
+		t.Fatal("带筛选的 grades.list 不得发网络请求")
+	}
+	passedData := passedEnv["data"].(map[string]any)
+	if passedData["onlyPassed"] != true || passedData["onlyFailed"] != false {
+		t.Errorf("筛选参数未回显: %v", passedData)
+	}
+	if int(passedData["termCourseCount"].(float64)) != 1 {
+		t.Fatalf("仅及格筛选小计不对: %v", passedData)
+	}
+	passedItems := passedData["items"].([]any)
+	if passedItems[0].(map[string]any)["courseName"] != "程序设计" {
+		t.Errorf("仅及格应只含通过课程: %v", passedItems)
+	}
+	// 未评教的体育被跳过，2025-2026-2 小计只剩程序设计 3.0 学分。
+	passedSummaries := passedData["termSummaries"].([]any)
+	if len(passedSummaries) != 1 ||
+		passedSummaries[0].(map[string]any)["courseCount"] != float64(1) ||
+		passedSummaries[0].(map[string]any)["credits"] != 3.0 {
+		t.Errorf("仅及格的学期小计应排除未评教: %v", passedSummaries)
+	}
+
+	// 两个互斥筛选同时开启 -> 2001，且不发请求。
+	bothEnv := decode(t, Call(`{"op":"grades.list","onlyFailed":true,"onlyPassed":true}`))
+	if httpHits.Load() != hitsBeforeList {
+		t.Fatal("互斥筛选不得发网络请求")
+	}
+	if bothEnv["ok"] != false || int(bothEnv["error"].(map[string]any)["code"].(float64)) != 2001 {
+		t.Errorf("互斥筛选应返回 2001: %v", bothEnv)
 	}
 }
 

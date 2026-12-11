@@ -16,8 +16,10 @@ type GradeSyncResult = model.GradeSyncResult
 
 // GradesFilter 描述本地成绩筛选条件。
 type GradesFilter struct {
-	Term       string
+	Term string
+	// OnlyFailed / OnlyPassed 互斥：同时为 true 时返回 2001（两个条件交集为空）。
 	OnlyFailed bool
+	OnlyPassed bool
 }
 
 // GradesResult 是一次课程成绩查询的完整结果：报告 + 快照状态。
@@ -66,6 +68,10 @@ func GetGrades(ctx context.Context, d Deps, cfg model.Config, filter GradesFilte
 	if err := validCacheOption(mode); err != nil {
 		return GradesResult{}, err
 	}
+	if filter.OnlyFailed && filter.OnlyPassed {
+		return GradesResult{}, model.NewError(model.CodeInvalidArgument,
+			"仅看不及格与仅看及格不能同时开启")
+	}
 	if err := ensureDeps(d, mode == RefreshFirst, true); err != nil {
 		return GradesResult{}, err
 	}
@@ -87,7 +93,7 @@ func GetGrades(ctx context.Context, d Deps, cfg model.Config, filter GradesFilte
 	}
 
 	return GradesResult{
-		Report:   grades.Query(snap, filter.Term, filter.OnlyFailed),
+		Report:   grades.Query(snap, filter.Term, filter.OnlyFailed, filter.OnlyPassed),
 		Stale:    refreshErr != nil,
 		SyncedAt: snap.SyncedAt,
 	}, nil

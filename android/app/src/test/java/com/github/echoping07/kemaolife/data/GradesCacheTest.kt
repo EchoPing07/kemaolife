@@ -30,6 +30,10 @@ class GradesCacheTest {
         onlyFailed = false,
         termCourseCount = 2,
         termCredits = 5.0,
+        termSummaries = listOf(
+            GradeTermSummary(term = "2025-2026-2", courseCount = 1, credits = 3.0),
+            GradeTermSummary(term = "2025-2026-1", courseCount = 1, credits = 2.0),
+        ),
         items = listOf(
             GradeItem(
                 term = "2025-2026-2",
@@ -79,6 +83,8 @@ class GradesCacheTest {
         assertEquals(2, decoded.summary.courseCount)
         assertEquals(listOf("2025-2026-2", "2025-2026-1"), decoded.terms)
         assertEquals(2, decoded.items.size)
+        assertEquals(listOf("2025-2026-2", "2025-2026-1"), decoded.termSummaries.map { it.term })
+        assertEquals(3.0, decoded.termSummaries[0].credits, 1e-9)
 
         val first = decoded.items[0]
         assertEquals("程序设计", first.courseName)
@@ -116,5 +122,7 @@ class GradesCacheTest {
             .put("items", JSONArray())
         val empty = requireNotNull(GradesCache.decode(legacy.toString()))
         assertTrue(empty.items.isEmpty())
+        // 老镜像没有 termSummaries：按缺省处理，不在 Kotlin 侧补算。
+        assertTrue(empty.termSummaries.isEmpty())
     }
 }

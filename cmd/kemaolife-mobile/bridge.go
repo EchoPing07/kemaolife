@@ -367,9 +367,10 @@ type callRequest struct {
 	Enabled bool `json:"enabled"`
 	// OptimizeLocation 给 `timetable.export` 用，缺省 false（导出原始课室名）。
 	OptimizeLocation bool `json:"optimizeLocation"`
-	// Term / OnlyFailed 给 `grades.list` 用，其余 op 忽略。
+	// Term / OnlyFailed / OnlyPassed 给 `grades.list` 用，其余 op 忽略。
 	Term       string `json:"term"`
 	OnlyFailed bool   `json:"onlyFailed"`
+	OnlyPassed bool   `json:"onlyPassed"`
 	// 以下五个字段仅给 `electricity.alert` 用（纯本地判定，0 请求；docs/contract.md §6）。
 	AlertStatus      *model.ElectricityStatus `json:"status"`
 	AlertMode        string                   `json:"mode"`
@@ -421,7 +422,7 @@ func Call(reqJSON string) string {
 	case "grades.sync":
 		return s.gradesSync()
 	case "grades.list":
-		return s.gradesList(req.Term, req.OnlyFailed)
+		return s.gradesList(req.Term, req.OnlyFailed, req.OnlyPassed)
 	case "electricity.report":
 		return s.electricityReport(req.Month)
 	case "electricity.probe":
@@ -583,10 +584,11 @@ func (s *session) gradesSync() string {
 
 // gradesList 对应 `grades.list`：纯读本地成绩快照（CacheOnly，0 请求，stale 恒 false；docs/contract.md §6）。
 // 无快照映射 3001，损坏 / 版本不匹配保留 3003，均由 app.GetGrades 保证。
-func (s *session) gradesList(term string, onlyFailed bool) string {
+func (s *session) gradesList(term string, onlyFailed, onlyPassed bool) string {
 	res, err := app.GetGrades(s.ctx, s.deps, s.cfg, app.GradesFilter{
 		Term:       strings.TrimSpace(term),
 		OnlyFailed: onlyFailed,
+		OnlyPassed: onlyPassed,
 	}, app.CacheOnly)
 	if err != nil {
 		return failure(err)

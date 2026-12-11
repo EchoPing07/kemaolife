@@ -109,16 +109,28 @@ type GradeItem struct {
 	Passed       bool     `json:"passed"`
 }
 
+// GradeTermSummary 是单个学期在当前筛选结果里的门数与学分小计。
+//
+// 列表分组头的小计唯一来源（docs/contract.md §7.5）：客户端不得自行累加 items[].credit，
+// 否则「筛掉未评教条目后的学期小计」会与 Go 侧筛选口径分叉。
+type GradeTermSummary struct {
+	Term        string  `json:"term"`
+	CourseCount int     `json:"courseCount"`
+	Credits     float64 `json:"credits"`
+}
+
 // GradeReport 是课程成绩查询的完整返回 DTO（含官方汇总与本地筛选明细）。
 type GradeReport struct {
-	SyncedAt        string       `json:"syncedAt"`
-	Summary         GradeSummary `json:"summary"`
-	Terms           []string     `json:"terms"`
-	Term            string       `json:"term"`
-	OnlyFailed      bool         `json:"onlyFailed"`
-	TermCourseCount int          `json:"termCourseCount"`
-	TermCredits     float64      `json:"termCredits"`
-	Items           []GradeItem  `json:"items"`
+	SyncedAt        string             `json:"syncedAt"`
+	Summary         GradeSummary       `json:"summary"`
+	Terms           []string           `json:"terms"`
+	Term            string             `json:"term"`
+	OnlyFailed      bool               `json:"onlyFailed"`
+	OnlyPassed      bool               `json:"onlyPassed"`
+	TermCourseCount int                `json:"termCourseCount"`
+	TermCredits     float64            `json:"termCredits"`
+	TermSummaries   []GradeTermSummary `json:"termSummaries"`
+	Items           []GradeItem        `json:"items"`
 }
 
 // GradeSyncResult 是一次成绩同步的产出摘要；不含 Cookie 与内部 ID。

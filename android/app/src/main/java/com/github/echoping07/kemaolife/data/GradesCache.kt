@@ -29,6 +29,16 @@ object GradesCache {
         val terms = JSONArray().also { arr ->
             report.terms.forEach { arr.put(it) }
         }
+        val termSummaries = JSONArray().also { arr ->
+            report.termSummaries.forEach { s ->
+                arr.put(
+                    JSONObject()
+                        .put("term", s.term)
+                        .put("courseCount", s.courseCount)
+                        .put("credits", s.credits),
+                )
+            }
+        }
         val items = JSONArray().also { arr ->
             report.items.forEach { arr.put(it.toJson()) }
         }
@@ -39,6 +49,7 @@ object GradesCache {
             .put("terms", terms)
             .put("termCourseCount", report.termCourseCount)
             .put("termCredits", report.termCredits)
+            .put("termSummaries", termSummaries)
             .put("items", items)
             .toString()
     }
@@ -61,6 +72,7 @@ object GradesCache {
                 summary = GradeSummary.from(summaryObj),
                 term = "",
                 onlyFailed = false,
+                onlyPassed = false,
                 items = parsedItems,
             )
         } catch (_: Exception) {

@@ -114,7 +114,7 @@ agent 固定带 `--json`、只解析 `stdout`；`stderr` 只有诊断与交互�
 **课程成绩**
 
 - 当前仅接入教务「课程成绩查询」，不含平时成绩明细与等级考试成绩。
-- `summary` 是教务官方全学期汇总（含 `statsAt` 统计时间），不随 `--term` / `--failed` 筛选改变；筛选结果的门数与学分见 `termCourseCount` / `termCredits`。
+- `summary` 是教务官方全学期汇总（含 `statsAt` 统计时间），不随 `--term` / `--failed` 筛选改变；筛选结果的门数与学分见 `termCourseCount` / `termCredits`，`termSummaries` 是同一口径按学期拆开的小计（降序，只含筛选后仍有课程的学期）。
 - **`stale: true` 表示本次刷新失败、返回的是旧快照**：人类可读输出会提示「刷新失败，以下为旧快照」，回答用户时须注明同步时间（`syncedAt`）。
 - **`evalRequired: true` 表示课程尚未评教**：此时 `score` 为 `null`、`scoreText` 为 `"请评教"`、`gpa` 为 `0`、`passed` 为 `false`，无 `--json` 表格在绩点列显示 `-`，不暴露原始分数或绩点；`--failed` 筛选会跳过未评教条目。
 - `passed` 同时覆盖百分制（`>= 60`）与等级制（「优秀 / 良好 / 中等 / 及格 / 合格」为 `true`，「不及格 / 不合格」与「未认定」为 `false`）。

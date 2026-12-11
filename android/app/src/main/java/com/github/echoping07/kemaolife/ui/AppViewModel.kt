@@ -400,8 +400,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             pendingGradesOpen = true
             return
         }
-        val s = _state.value
-        loadCachedGrades(term = s.gradesTerm, onlyFailed = s.gradesOnlyFailed, silentOnAbsent = true)
+        loadCachedGrades(silentOnAbsent = true)
         maybeAutoSyncGrades()
     }
 
@@ -440,26 +439,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun selectGradesTerm(term: String) {
         if (_state.value.gradesTerm == term) return
         _state.update { it.copy(gradesTerm = term) }
-        loadCachedGrades(term = term, onlyFailed = _state.value.gradesOnlyFailed, silentOnAbsent = false)
+        loadCachedGrades()
     }
 
-    /** 切换「仅看不及格」（纯本地 `CacheOnly`，0 请求）。 */
-    fun setGradesOnlyFailed(onlyFailed: Boolean) {
-        if (_state.value.gradesOnlyFailed == onlyFailed) return
-        _state.update { it.copy(gradesOnlyFailed = onlyFailed) }
-        loadCachedGrades(term = _state.value.gradesTerm, onlyFailed = onlyFailed, silentOnAbsent = false)
+    /** 切及格状态筛选（全部 / 及格 / 不及格；纯本地 `CacheOnly`，0 请求）。 */
+    fun setGradesPassFilter(filter: GradePassFilter) {
+        if (_state.value.gradesPassFilter == filter) return
+        _state.update { it.copy(gradesPassFilter = filter) }
+        loadCachedGrades()
     }
 
     private fun loadCachedGrades(
         term: String = _state.value.gradesTerm,
-        onlyFailed: Boolean = _state.value.gradesOnlyFailed,
+        passFilter: GradePassFilter = _state.value.gradesPassFilter,
         silentOnAbsent: Boolean = false,
     ) {
         if (!repo.isReady()) return
         launchReplacing(::gradesLoadJob) {
             fetchGrades(
                 term = term,
-                onlyFailed = onlyFailed,
+                passFilter = passFilter,
                 fromSync = false,
                 silentOnAbsent = silentOnAbsent,
             )
@@ -468,24 +467,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun fetchGrades(
         term: String,
-        onlyFailed: Boolean,
+        passFilter: GradePassFilter,
         fromSync: Boolean,
         silentOnAbsent: Boolean,
     ): Boolean {
         val seq = ++gradesSeq
         if (!repo.isReady()) return false
         _state.update { it.copy(gradesLoading = true) }
-        val result = withContext(Dispatchers.IO) { repo.grades(term, onlyFailed) }
+        val result = withContext(Dispatchers.IO) {
+            repo.grades(term, passFilter.onlyFailed, passFilter.onlyPassed)
+        }
         return result.fold(
             onSuccess = { view ->
                 if (seq != gradesSeq) return false
-                if (term.isBlank() && !onlyFailed) {
+                if (term.isBlank() && passFilter == GradePassFilter.ALL) {
                     persistPrefs {
                         preferences.gradesCacheJson = GradesCache.encode(view.report, view.syncedAt)
                     }
                 } else if (fromSync) {
                     // 当前正在查看筛选子集时，顺便把无筛选全量报告刷新进本地镜像（CacheOnly，0 请求）。
-                    val full = withContext(Dispatchers.IO) { repo.grades("", false) }.getOrNull()
+                    val full = withContext(Dispatchers.IO) { repo.grades("") }.getOrNull()
                     if (full != null) {
                         persistPrefs {
                             preferences.gradesCacheJson = GradesCache.encode(full.report, full.syncedAt)
@@ -538,7 +539,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val s = _state.value
                     val refreshed = fetchGrades(
                         term = s.gradesTerm,
-                        onlyFailed = s.gradesOnlyFailed,
+                        passFilter = s.gradesPassFilter,
                         fromSync = true,
                         silentOnAbsent = false,
                     )
@@ -1661,7 +1662,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             gradesLoading = false,
                             gradesError = null,
                             gradesTerm = "",
-                            gradesOnlyFailed = false,
+                            gradesPassFilter = GradePassFilter.ALL,
                         )
                     }
                     withPrefsIO {
@@ -1979,7 +1980,7 @@ data class AppState(
     val gradesLoading: Boolean = false,
     val gradesError: String? = null,
     val gradesTerm: String = "",
-    val gradesOnlyFailed: Boolean = false,
+    val gradesPassFilter: GradePassFilter = GradePassFilter.ALL,
 
     val electricity: ElectricityReport? = null,
     val electricityLoading: Boolean = false,

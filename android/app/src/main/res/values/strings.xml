@@ -269,16 +269,20 @@
     <string name="academic_grades_subtitle">查看各学期成绩、绩点与学分汇总</string>
     <string name="academic_grades_summary_inline">GPA %1$s · 总学分 %2$s · %3$d 门</string>
     <string name="academic_grades_missing_account">需先在「设置 → 教务」配置学号与密码</string>
-    <string name="grades_hero_title">官方全学期汇总</string>
-    <string name="grades_gpa_label">平均学分绩点 (GPA)</string>
+    <string name="grades_hero_title">汇总</string>
+    <string name="grades_gpa_short">GPA</string>
+    <string name="grades_gpa_a11y">平均学分绩点 %1$s</string>
     <string name="grades_avg_score_label">平均成绩</string>
-    <string name="grades_total_credits_label">所修总学分</string>
+    <string name="grades_total_credits_label">所修学分</string>
     <string name="grades_course_count_label">所修门数</string>
-    <string name="grades_weighted_avg_label">平均学分绩</string>
     <string name="grades_stats_at">统计于 %1$s</string>
     <string name="grades_filter_all">全部</string>
-    <string name="grades_filter_failed">仅看不及格</string>
-    <string name="grades_subtotal">%1$d 门 · 共 %2$s 学分</string>
+    <string name="grades_filter_passed">及格</string>
+    <string name="grades_filter_failed">不及格</string>
+    <string name="grades_term_picker">选择学期</string>
+    <string name="grades_term_label">%1$s-%2$s 学年第 %3$s 学期</string>
+    <string name="grades_term_courses">%1$d 门</string>
+    <string name="grades_term_credits">共 %1$s 学分</string>
     <string name="grades_eval_required">请评教</string>
     <string name="grades_eval_required_hint">完成教务评教后方可查看具体成绩与绩点</string>
     <string name="grades_empty_cache">本机还没有成绩缓存，点击刷新从教务获取</string>
@@ -291,7 +295,6 @@
     <string name="grades_detail_gpa">课程绩点</string>
     <string name="grades_detail_credit">学分</string>
     <string name="grades_detail_course_code">课程编号</string>
-    <string name="grades_detail_term">开课学期</string>
     <string name="grades_detail_department">开课单位</string>
     <string name="grades_detail_hours">总学时</string>
     <string name="grades_detail_exam_method">考核方式</string>
@@ -300,6 +303,8 @@
     <string name="grades_detail_course_nature">课程性质</string>
     <string name="grades_detail_flag">成绩标识</string>
     <string name="grades_detail_retake_term">补重学期</string>
+    <string name="grades_sheet_section_score">成绩</string>
+    <string name="grades_sheet_section_course">课程信息</string>
     <string name="grades_passed">及格</string>
     <string name="grades_failed">不及格 / 未通过</string>
 

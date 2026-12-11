@@ -206,7 +206,7 @@ func Call(reqJSON string) string { /* ... */ }
 | `timetable.probe` | — | — | 设置页「教务」详情页「测试」 |
 | `timetable.export` | `optimizeLocation`（可选 bool，缺省 `false`） | — | 课表页「导出课表」（WakeUp CSV，见 §7.2） |
 | `grades.sync` | — | `kemaolife grades sync` | 联网刷新成绩快照（与课表共享教务会话） |
-| `grades.list` | `term`（可选）、`onlyFailed`（可选 bool，缺省 `false`） | `kemaolife grades` | `CacheOnly`（0 请求，纯读本地成绩快照） |
+| `grades.list` | `term`（可选）、`onlyFailed`（可选 bool，缺省 `false`）、`onlyPassed`（可选 bool，缺省 `false`；仅 Android 门面使用，CLI 未暴露） | `kemaolife grades` | `CacheOnly`（0 请求，纯读本地成绩快照） |
 | `electricity.report` | `month`（`YYYY-MM`，可选） | `kemaolife electricity` | |
 | `electricity.probe` | `month`（可选） | — | 设置页「电费」详情页「测试」 |
 | `electricity.alert` | `status`、`mode`（可选）、`balanceThreshold`、`daysThreshold`、`state`（可选） | — | 电费低阈值提醒判定（纯计算，0 请求，复用 `core/alert.Evaluate`） |
@@ -427,8 +427,16 @@ Windows 端不暴露 CLI / JSON 信封，七页主窗口、托盘菜单、悬浮
   "terms": ["<YYYY-YYYY-N>"],
   "term": "<当前筛选学期，空串表示全部>",
   "onlyFailed": false,
+  "onlyPassed": false,
   "termCourseCount": 0,
   "termCredits": 0,
+  "termSummaries": [
+    {
+      "term": "<YYYY-YYYY-N>",
+      "courseCount": 0,
+      "credits": 0
+    }
+  ],
   "items": [
     {
       "term": "<YYYY-YYYY-N>",
@@ -459,14 +467,17 @@ Windows 端不暴露 CLI / JSON 信封，七页主窗口、托盘菜单、悬浮
 | `GradeReport` | `summary` | `GradeSummary`：教务官方全学期统计汇总（不随本地筛选变化） |
 | `GradeReport` | `terms` | 快照内全部可用学期去重列表，按学期**降序**排列 |
 | `GradeReport` | `term` | 当前筛选的开课学期；空串表示全部学期 |
-| `GradeReport` | `onlyFailed` | 是否仅筛选不及格 / 未通过课程 |
+| `GradeReport` | `onlyFailed` | 是否仅筛选不及格 / 未通过课程（跳过未评教条目） |
+| `GradeReport` | `onlyPassed` | 是否仅筛选及格 / 已通过课程（跳过未评教条目；与 `onlyFailed` 同时为 `true` 时返回 `2001`） |
 | `GradeReport` | `termCourseCount` | 当前筛选结果条数 |
 | `GradeReport` | `termCredits` | 当前筛选结果的学分合计 |
+| `GradeReport` | `termSummaries` | `[]GradeTermSummary`，按学期**降序**给出当前筛选结果里每个学期的门数与学分小计；仅覆盖筛选后仍有课程的学期（`term` / `onlyFailed` / `onlyPassed` 都会影响它），是列表分组头小计的唯一来源，客户端不得自行累加 `items[].credit` |
 | `GradeReport` | `items` | `[]GradeItem`，按 `term` 降序 → `courseCode` 升序 → `courseName` 升序 → `examNature` 升序显式稳定排序 |
 | `GradeSummary` | `courseCount` / `totalCredits` / `gpa` / `weightedAvg` / `avgScore` / `statsAt` / `gpaNote` | 分别对应上游 `sxms` / `sxzxf` / `pjxfjd` / `pjxfj` / `pjcj` / `tjsj` / `pjxfjdts` |
 | `GradeItem` | `score` / `scoreText` / `gpa` | `score` 为数值成绩（`*float64`，无数值、未认定或未评教时为 `null`）；`scoreText` 为展示文本 |
 | `GradeItem` | `evalRequired` | 上游 `kz != 0` 时为 `true`，同时强制屏蔽 `score: null`、`scoreText: "请评教"`、`gpa: 0`、`passed: false` |
-| `GradeItem` | `passed` | 及格判定：百分制 `>= 60` 为 `true`；等级制「优秀 / 良好 / 中等 / 及格 / 合格」为 `true`、「不及格 / 不合格」为 `false`；「未认定」与未评教均为 `false`（`onlyFailed` 筛选跳过 `evalRequired: true` 的条目） |
+| `GradeItem` | `passed` | 及格判定：百分制 `>= 60` 为 `true`；等级制「优秀 / 良好 / 中等 / 及格 / 合格」为 `true`、「不及格 / 不合格」为 `false`；「未认定」与未评教均为 `false`（`onlyFailed` / `onlyPassed` 筛选都跳过 `evalRequired: true` 的条目） |
+| `GradeTermSummary` | `term` / `courseCount` / `credits` | 单学期小计：学期标识、该学期门数、该学期学分合计（两位小数） |
 | `GradeSyncResult` | `syncedAt` / `itemCount` / `courseCount` / `totalCredits` / `gpa` | `grades sync` / `grades.sync` 返回摘要 |
 | `GradeSnapshot` | `version` / `syncedAt` / `summary` / `items` | 存 `grades/snapshot` 键（`Version=1`），**不含 Cookie、不含 `xs0101id` / `cj0708id` / `jx0404id` 等内部 ID** |
 

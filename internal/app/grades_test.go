@@ -214,7 +214,7 @@ func TestGetGradesCacheOnlySemantics(t *testing.T) {
 		t.Errorf("版本不匹配 code = %d, want %d", model.CodeOf(err), model.CodeSnapshotMissing)
 	}
 
-	// 4. 正常快照：不要求 HTTP 端口，支持按学期与仅看不及格筛选，Stale 恒 false
+	// 4. 正常快照：不要求 HTTP 端口，支持按学期与及格状态筛选，Stale 恒 false
 	seedGradesSnapshot(t, store)
 	deps.HTTP = nil
 	res, err := app.GetGrades(context.Background(), deps, testConfig(), app.GradesFilter{OnlyFailed: true}, app.CacheOnly)
@@ -226,6 +226,25 @@ func TestGetGradesCacheOnlySemantics(t *testing.T) {
 	}
 	if res.Report.TermCourseCount != 1 || res.Report.Items[0].CourseName != "旧成绩乙" {
 		t.Errorf("筛选结果不符: %+v", res.Report)
+	}
+
+	// 仅看及格：只留通过课程
+	passed, err := app.GetGrades(context.Background(), deps, testConfig(), app.GradesFilter{OnlyPassed: true}, app.CacheOnly)
+	if err != nil {
+		t.Fatalf("仅看及格查询失败: %v", err)
+	}
+	if passed.Report.TermCourseCount != 1 || passed.Report.Items[0].CourseName != "旧成绩甲" {
+		t.Errorf("仅看及格筛选结果不符: %+v", passed.Report)
+	}
+	if !passed.Report.OnlyPassed || passed.Report.OnlyFailed {
+		t.Errorf("筛选标记未回显: %+v", passed.Report)
+	}
+
+	// 两个互斥筛选同时开启 -> 2001
+	_, err = app.GetGrades(context.Background(), deps, testConfig(),
+		app.GradesFilter{OnlyFailed: true, OnlyPassed: true}, app.CacheOnly)
+	if model.CodeOf(err) != model.CodeInvalidArgument {
+		t.Errorf("互斥筛选 code = %d, want %d", model.CodeOf(err), model.CodeInvalidArgument)
 	}
 
 	// 5. 非法 CacheOption -> 2001

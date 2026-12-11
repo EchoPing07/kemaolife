@@ -39,10 +39,10 @@ description: 查询广东科贸职业学院课表（今日/某日/周课表）�
 ### 课程成绩（`grades`）
 - **接入范围**：仅接入教务「课程成绩查询」（含官方全学期汇总与课程明细）；**不含**平时成绩明细与等级考试成绩。
 - **数据结构**：
-  - 查询（`grades`）：`GradeReport { syncedAt, summary: { courseCount, totalCredits, gpa, weightedAvg, avgScore, statsAt, gpaNote }, terms, term, onlyFailed, termCourseCount, termCredits, items: [{ term, courseCode, courseName, department, score, scoreText, gpa, credit, hours, examMethod, examNature, courseAttr, courseNature, flag, retakeTerm, evalRequired, passed }] }`
+  - 查询（`grades`）：`GradeReport { syncedAt, summary: { courseCount, totalCredits, gpa, weightedAvg, avgScore, statsAt, gpaNote }, terms, term, onlyFailed, onlyPassed, termCourseCount, termCredits, termSummaries: [{ term, courseCount, credits }], items: [{ term, courseCode, courseName, department, score, scoreText, gpa, credit, hours, examMethod, examNature, courseAttr, courseNature, flag, retakeTerm, evalRequired, passed }] }`
   - 同步（`grades sync`）：`GradeSyncResult { syncedAt, itemCount, courseCount, totalCredits, gpa }`
 - **刷新与回落**：`grades` 默认先联网刷新（与课表共享教务会话）；断网或刷新失败且有旧快照时回落旧快照并标 `stale: true`（退出码 `0`），**回复必须明确注明「数据来源于 `<syncedAt>` 缓存」**。`grades sync` 仅刷新不回落，失败直接报错。
-- **总汇总 vs 筛选小计**：`summary` 始终是教务官方**全学期**统计汇总（带 `statsAt` 统计时间，不随 `--term`/`--failed` 改变）；`termCourseCount` 与 `termCredits` 才是当前筛选结果（如单学期或 `--failed`）的门数与学分小计，禁止混为一谈。
+- **总汇总 vs 筛选小计**：`summary` 始终是教务官方**全学期**统计汇总（带 `statsAt` 统计时间，不随 `--term`/`--failed` 改变）；`termCourseCount` 与 `termCredits` 才是当前筛选结果（如单学期或 `--failed`）的门数与学分小计，`termSummaries` 再把它按学期拆开，禁止混为一谈。
 - **未评教屏蔽（`evalRequired`）**：`evalRequired: true` 表示未完成教学评价，此时 `score` 为 `null`、`scoreText` 为 `"请评教"`、`gpa` 为 `0`、`passed` 为 `false`；必须提示用户先去教务系统评教，严禁猜测或补充分数/绩点。
 - **及格判定（`passed`）**：百分制 `>= 60` 与等级制「优秀/良好/中等/及格/合格」为 `true`；「不及格/不合格」「未认定」及未评教为 `false`。`--failed` 筛选会跳过 `evalRequired: true` 的条目。
 

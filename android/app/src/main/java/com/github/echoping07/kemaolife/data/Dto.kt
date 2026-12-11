@@ -458,6 +458,26 @@ data class GradeItem(
 }
 
 /**
+ * 单学期小计（`GradeTermSummary`，docs/contract.md §7.5）。
+ *
+ * 分组头小计的唯一来源：不在 Kotlin 侧累加 `items[].credit`（AGENTS A3），
+ * 否则「筛掉未评教条目后的学期小计」会与 Go 侧筛选口径分叉。
+ */
+data class GradeTermSummary(
+    val term: String = "",
+    val courseCount: Int = 0,
+    val credits: Double = 0.0,
+) {
+    companion object {
+        fun from(obj: JSONObject): GradeTermSummary = GradeTermSummary(
+            term = obj.optString("term"),
+            courseCount = obj.optInt("courseCount", 0),
+            credits = obj.optDouble("credits", 0.0),
+        )
+    }
+}
+
+/**
  * `grades.list` 的 `data`（`GradeReport`，docs/contract.md §7.5）。
  */
 data class GradeReport(
@@ -466,8 +486,10 @@ data class GradeReport(
     val terms: List<String> = emptyList(),
     val term: String = "",
     val onlyFailed: Boolean = false,
+    val onlyPassed: Boolean = false,
     val termCourseCount: Int = 0,
     val termCredits: Double = 0.0,
+    val termSummaries: List<GradeTermSummary> = emptyList(),
     val items: List<GradeItem> = emptyList(),
 ) {
     companion object {
@@ -477,8 +499,10 @@ data class GradeReport(
             terms = obj.optJSONArray("terms").toStringList(),
             term = obj.optString("term"),
             onlyFailed = obj.optBoolean("onlyFailed", false),
+            onlyPassed = obj.optBoolean("onlyPassed", false),
             termCourseCount = obj.optInt("termCourseCount", 0),
             termCredits = obj.optDouble("termCredits", 0.0),
+            termSummaries = obj.optJSONArray("termSummaries").mapObjects { GradeTermSummary.from(it) },
             items = obj.optJSONArray("items").mapObjects { GradeItem.from(it) },
         )
     }
