@@ -52,28 +52,29 @@ class UpdateCheckTest {
 
     @Test
     fun validatesTrustedApkNamesAndDownloadUrls() {
-        val validFile = "kemaolife_0.8.0_android_arm64-v8a.apk"
-        val validUrl = "https://github.com/EchoPing07/kemaolife/releases/download/v0.8.0/$validFile"
+        val validFile = "kemaolife-mobile_0.8.1_android_arm64-v8a.apk"
+        val validUrl = "https://github.com/EchoPing07/kemaolife/releases/download/v0.8.1/$validFile"
         assertTrue(UpdateCheck.isSafeApkFileName(validFile))
         assertTrue(UpdateCheck.isTrustedDownloadUrl(validUrl, validFile))
 
         assertFalse(UpdateCheck.isSafeApkFileName("../evil.apk"))
-        assertFalse(UpdateCheck.isSafeApkFileName("kemaolife_0.8.0_linux_amd64.tar.gz"))
+        assertFalse(UpdateCheck.isSafeApkFileName("kemaolife-cli_0.8.1_linux_amd64.tar.gz"))
+        assertFalse(UpdateCheck.isSafeApkFileName("kemaolife_0.8.0_android_arm64-v8a.apk"))
         assertFalse(
             UpdateCheck.isTrustedDownloadUrl(
-                "https://evil.example.com/EchoPing07/kemaolife/releases/download/v0.8.0/$validFile",
+                "https://evil.example.com/EchoPing07/kemaolife/releases/download/v0.8.1/$validFile",
                 validFile,
             ),
         )
         assertFalse(
             UpdateCheck.isTrustedDownloadUrl(
-                "https://github.com/EchoPing07/kemaolife/releases/download/v0.8.0/other.apk",
+                "https://github.com/EchoPing07/kemaolife/releases/download/v0.8.1/other.apk",
                 validFile,
             ),
         )
         assertFalse(
             UpdateCheck.isTrustedDownloadUrl(
-                "https://github.com/EchoPing07/kemaolife/releases/download/v0.8.0/$validFile?redirect=1",
+                "https://github.com/EchoPing07/kemaolife/releases/download/v0.8.1/$validFile?redirect=1",
                 validFile,
             ),
         )
@@ -83,28 +84,28 @@ class UpdateCheckTest {
     fun parsesReleaseAssetsAndMatchesSupportedAbisInOrder() {
         val json = """
             {
-              "tag_name": "v0.8.0",
+              "tag_name": "v0.8.1",
               "body": "## 更新内容\n\n### Mobile\n\n- 支持系统下载安装 ([#42](https://github.com/EchoPing07/kemaolife/pull/42))\n\n### Desktop\n\n- 桌面端改动\n\n### Other\n\n- 优化核心重试逻辑\n\n## 下载\n\n| 系统 | 架构 | 下载 |\n",
               "assets": [
                 {
-                  "name": "kemaolife_0.8.0_linux_amd64.tar.gz",
+                  "name": "kemaolife-cli_0.8.1_linux_amd64.tar.gz",
                   "size": 5000000,
-                  "browser_download_url": "https://github.com/EchoPing07/kemaolife/releases/download/v0.8.0/kemaolife_0.8.0_linux_amd64.tar.gz"
+                  "browser_download_url": "https://github.com/EchoPing07/kemaolife/releases/download/v0.8.1/kemaolife-cli_0.8.1_linux_amd64.tar.gz"
                 },
                 {
-                  "name": "kemaolife_0.8.0_android_armeabi-v7a.apk",
+                  "name": "kemaolife-mobile_0.8.1_android_armeabi-v7a.apk",
                   "size": 12000000,
-                  "browser_download_url": "https://github.com/EchoPing07/kemaolife/releases/download/v0.8.0/kemaolife_0.8.0_android_armeabi-v7a.apk"
+                  "browser_download_url": "https://github.com/EchoPing07/kemaolife/releases/download/v0.8.1/kemaolife-mobile_0.8.1_android_armeabi-v7a.apk"
                 },
                 {
-                  "name": "kemaolife_0.8.0_android_arm64-v8a.apk",
+                  "name": "kemaolife-mobile_0.8.1_android_arm64-v8a.apk",
                   "size": 14500000,
-                  "browser_download_url": "https://github.com/EchoPing07/kemaolife/releases/download/v0.8.0/kemaolife_0.8.0_android_arm64-v8a.apk"
+                  "browser_download_url": "https://github.com/EchoPing07/kemaolife/releases/download/v0.8.1/kemaolife-mobile_0.8.1_android_arm64-v8a.apk"
                 },
                 {
-                  "name": "kemaolife_0.8.0_android_x86_64.apk",
+                  "name": "kemaolife-mobile_0.8.1_android_x86_64.apk",
                   "size": 15000000,
-                  "browser_download_url": "https://attacker.invalid/kemaolife_0.8.0_android_x86_64.apk"
+                  "browser_download_url": "https://attacker.invalid/kemaolife-mobile_0.8.1_android_x86_64.apk"
                 }
               ]
             }
@@ -113,8 +114,8 @@ class UpdateCheckTest {
         val info = UpdateCheck.parseLatestRelease(json)
         assertNotNull(info)
         info!!
-        assertEquals(UpdateCheck.Version(0, 8, 0), info.version)
-        assertEquals("v0.8.0", info.tagName)
+        assertEquals(UpdateCheck.Version(0, 8, 1), info.version)
+        assertEquals("v0.8.1", info.tagName)
         // 非 Android 包与非官方域名资产必须被过滤掉。
         assertEquals(2, info.assets.size)
 
@@ -262,10 +263,10 @@ class UpdateCheckTest {
 
     @Test
     fun roundTripsCachedUpdateAndDropsUntrustedUrl() {
-        val validFile = "kemaolife_0.8.0_android_arm64-v8a.apk"
-        val validUrl = "https://github.com/EchoPing07/kemaolife/releases/download/v0.8.0/$validFile"
+        val validFile = "kemaolife-mobile_0.8.1_android_arm64-v8a.apk"
+        val validUrl = "https://github.com/EchoPing07/kemaolife/releases/download/v0.8.1/$validFile"
         val cache = UpdateCheck.CachedUpdate(
-            version = "0.8.0",
+            version = "0.8.1",
             notes = "• 修复问题",
             abi = "arm64-v8a",
             fileName = validFile,
@@ -276,7 +277,7 @@ class UpdateCheckTest {
         assertEquals(cache, decoded)
 
         val tampered = UpdateCheck.CachedUpdate(
-            version = "0.8.0",
+            version = "0.8.1",
             notes = "• 修复问题",
             abi = "arm64-v8a",
             fileName = validFile,
@@ -285,7 +286,7 @@ class UpdateCheckTest {
         )
         val decodedTampered = UpdateCheck.CachedUpdate.fromJson(tampered.toJson())
         assertNotNull(decodedTampered)
-        assertEquals("0.8.0", decodedTampered?.version)
+        assertEquals("0.8.1", decodedTampered?.version)
         assertNull(decodedTampered?.downloadUrl)
         assertNull(decodedTampered?.fileName)
     }

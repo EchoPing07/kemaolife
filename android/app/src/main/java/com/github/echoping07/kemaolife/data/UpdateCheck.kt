@@ -36,7 +36,7 @@ object UpdateCheck {
 
     // 与 release.yml / render_release_notes.py 的 Android 产物命名严格对齐。
     private val ANDROID_APK_NAME_PATTERN =
-        Regex("""^kemaolife_(\d+\.\d+\.\d+)_android_(arm64-v8a|armeabi-v7a|x86_64|x86)\.apk$""")
+        Regex("""^kemaolife-mobile_(\d+\.\d+\.\d+)_android_(arm64-v8a|armeabi-v7a|x86_64|x86)\.apk$""")
 
     private val TRUSTED_DOWNLOAD_URL_PREFIX =
         Regex("""^https://github\.com/EchoPing07/kemaolife/releases/download/v?\d+\.\d+\.\d+/""")

@@ -45,11 +45,11 @@ curl -fsSL https://raw.githubusercontent.com/EchoPing07/kemaolife/main/install.s
 
 ```bash
 # Linux
-tar -xzf kemaolife_<版本>_linux_amd64.tar.gz
+tar -xzf kemaolife-cli_<版本>_linux_amd64.tar.gz
 install -m 0755 kemaolife ~/.local/bin/kemaolife
 
 # macOS：Apple Silicon 用 arm64，Intel Mac 用 amd64
-tar -xzf kemaolife_<版本>_darwin_arm64.tar.gz
+tar -xzf kemaolife-cli_<版本>_darwin_arm64.tar.gz
 xattr -d com.apple.quarantine kemaolife        # 解压后、首次运行前，见 §6
 install -m 0755 kemaolife ~/.local/bin/kemaolife
 ```

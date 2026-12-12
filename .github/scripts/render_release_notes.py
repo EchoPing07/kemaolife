@@ -66,11 +66,11 @@ def main():
 
     v = VERSION
     cli = table([
-        row("Linux", "x86_64", f"kemaolife_{v}_linux_amd64.tar.gz"),
-        row("Linux", "arm64", f"kemaolife_{v}_linux_arm64.tar.gz"),
-        row("Linux", "armv7（32 位）", f"kemaolife_{v}_linux_armv7.tar.gz"),
-        row("macOS", "Apple Silicon（M1 及以后）", f"kemaolife_{v}_darwin_arm64.tar.gz"),
-        row("macOS", "Intel", f"kemaolife_{v}_darwin_amd64.tar.gz"),
+        row("Linux", "x86_64", f"kemaolife-cli_{v}_linux_amd64.tar.gz"),
+        row("Linux", "arm64", f"kemaolife-cli_{v}_linux_arm64.tar.gz"),
+        row("Linux", "armv7（32 位）", f"kemaolife-cli_{v}_linux_armv7.tar.gz"),
+        row("macOS", "Apple Silicon（M1 及以后）", f"kemaolife-cli_{v}_darwin_arm64.tar.gz"),
+        row("macOS", "Intel", f"kemaolife-cli_{v}_darwin_amd64.tar.gz"),
         row("跨平台", "agent skill（依赖同机 `kemaolife` 二进制）", f"kemaolife-skill_{v}.zip"),
     ])
     desktop = table([
@@ -78,10 +78,10 @@ def main():
         row("Windows", "arm64（未实机验证）", f"kemaolife-desktop_{v}_windows_arm64.zip"),
     ])
     mobile = table([
-        row("Android", "arm64-v8a（多数手机）", f"kemaolife_{v}_android_arm64-v8a.apk"),
-        row("Android", "armeabi-v7a（旧 32 位机）", f"kemaolife_{v}_android_armeabi-v7a.apk"),
-        row("Android", "x86（模拟器）", f"kemaolife_{v}_android_x86.apk"),
-        row("Android", "x86_64（模拟器）", f"kemaolife_{v}_android_x86_64.apk"),
+        row("Android", "arm64-v8a（多数手机）", f"kemaolife-mobile_{v}_android_arm64-v8a.apk"),
+        row("Android", "armeabi-v7a（旧 32 位机）", f"kemaolife-mobile_{v}_android_armeabi-v7a.apk"),
+        row("Android", "x86（模拟器）", f"kemaolife-mobile_{v}_android_x86.apk"),
+        row("Android", "x86_64（模拟器）", f"kemaolife-mobile_{v}_android_x86_64.apk"),
     ])
 
     parts = [

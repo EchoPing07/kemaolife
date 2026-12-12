@@ -153,7 +153,7 @@ jobs:
           安装（在下载目录执行，把压缩包名换成自己下载的架构）：
             Linux：sha256sum -c SHA256SUMS --ignore-missing
             macOS：shasum -a 256 <压缩包名>，把结果与 SHA256SUMS 中对应行比对
-            tar -xzf kemaolife_<版本>_linux_<架构>.tar.gz
+            tar -xzf kemaolife-cli_<版本>_linux_<架构>.tar.gz
             mkdir -p ~/.local/bin
             install -m 0755 kemaolife ~/.local/bin/kemaolife
             kemaolife --version
@@ -163,12 +163,12 @@ jobs:
           kemaolife --json timetable sync 生成一次快照；日常查询每次自动刷新，失败时
           回落旧快照并标 stale:true。电费数据约 1 天延迟，输出中的「数据截至」不是实时值。
 
-          关于 macOS：下载 kemaolife_<版本>_darwin_arm64.tar.gz（Apple Silicon / M1 及以后）
-          或 kemaolife_<版本>_darwin_amd64.tar.gz（Intel Mac），解压后与 Linux 同样安装到
+          关于 macOS：下载 kemaolife-cli_<版本>_darwin_arm64.tar.gz（Apple Silicon / M1 及以后）
+          或 kemaolife-cli_<版本>_darwin_amd64.tar.gz（Intel Mac），解压后与 Linux 同样安装到
           ~/.local/bin。包内文件与 Linux 包一致：kemaolife / LICENSE / INSTALL.txt。
           macOS 没有 sha256sum，用 shasum 计算后与 SHA256SUMS 中对应行比对，再执行：
-            shasum -a 256 kemaolife_<版本>_darwin_<架构>.tar.gz
-            tar -xzf kemaolife_<版本>_darwin_<架构>.tar.gz
+            shasum -a 256 kemaolife-cli_<版本>_darwin_<架构>.tar.gz
+            tar -xzf kemaolife-cli_<版本>_darwin_<架构>.tar.gz
             xattr -d com.apple.quarantine kemaolife
             mkdir -p ~/.local/bin
             install -m 0755 kemaolife ~/.local/bin/kemaolife
@@ -212,7 +212,7 @@ jobs:
               -ldflags "-s -w -X main.commit=${COMMIT}" \
               -o "$stage/kemaolife" ./cmd/kemaolife
             chmod 0755 "$stage/kemaolife"
-            tar -czf "dist/kemaolife_${VERSION}_linux_${arch}.tar.gz" \
+            tar -czf "dist/kemaolife-cli_${VERSION}_linux_${arch}.tar.gz" \
               -C "$stage" kemaolife LICENSE INSTALL.txt
           }
 
@@ -236,7 +236,7 @@ jobs:
               -ldflags "-s -w -X main.commit=${COMMIT}" \
               -o "$stage/kemaolife" ./cmd/kemaolife
             chmod 0755 "$stage/kemaolife"
-            tar -czf "dist/kemaolife_${VERSION}_darwin_${arch}.tar.gz" \
+            tar -czf "dist/kemaolife-cli_${VERSION}_darwin_${arch}.tar.gz" \
               -C "$stage" kemaolife LICENSE INSTALL.txt
           }
 
@@ -318,12 +318,12 @@ jobs:
               find "$APK_DIR" -maxdepth 1 -type f || true
               exit 1
             fi
-            cp "$src" "dist/kemaolife_${VERSION}_android_${abi}.apk"
+            cp "$src" "dist/kemaolife-mobile_${VERSION}_android_${abi}.apk"
           done
 
           APKSIGNER="${KEMAOLIFE_BUILD_TOOLS}/apksigner"
           CERT_SHA256=""
-          for apk in dist/kemaolife_${VERSION}_android_*.apk; do
+          for apk in dist/kemaolife-mobile_${VERSION}_android_*.apk; do
             "$APKSIGNER" verify --min-sdk-version 24 "$apk" > /dev/null
             # 某些 build-tools 版本把 --print-certs 结果写到 stderr，统一并流后再取值；
             # tr -d '\r' 避免 Windows 构建工具输出 CRLF 时留下尾随回车。
@@ -358,8 +358,8 @@ jobs:
           也不会写入任何配置。所有查询固定带 --json，只读 stdout。
 
           skill 存放位置（D2）仍是待确认项，由使用者自行决定，本包不指定安装路径。
-          二进制与校验和见同版 Release 的 kemaolife_<版本>_linux_<架构>.tar.gz
-          （Linux）、kemaolife_<版本>_darwin_<架构>.tar.gz（macOS，darwin amd64 / arm64）
+          二进制与校验和见同版 Release 的 kemaolife-cli_<版本>_linux_<架构>.tar.gz
+          （Linux）、kemaolife-cli_<版本>_darwin_<架构>.tar.gz（macOS，darwin amd64 / arm64）
           与 SHA256SUMS；skill 本身不含二进制。macOS 包未经 Apple Developer ID 签名与公证，
           且 macOS CLI 未经过实机测试，按试验性支持使用。
           EOF
@@ -376,17 +376,17 @@ jobs:
           PY
 
           (cd dist && sha256sum \
-            "kemaolife_${VERSION}_linux_amd64.tar.gz" \
-            "kemaolife_${VERSION}_linux_arm64.tar.gz" \
-            "kemaolife_${VERSION}_linux_armv7.tar.gz" \
-            "kemaolife_${VERSION}_darwin_amd64.tar.gz" \
-            "kemaolife_${VERSION}_darwin_arm64.tar.gz" \
+            "kemaolife-cli_${VERSION}_linux_amd64.tar.gz" \
+            "kemaolife-cli_${VERSION}_linux_arm64.tar.gz" \
+            "kemaolife-cli_${VERSION}_linux_armv7.tar.gz" \
+            "kemaolife-cli_${VERSION}_darwin_amd64.tar.gz" \
+            "kemaolife-cli_${VERSION}_darwin_arm64.tar.gz" \
             "kemaolife-desktop_${VERSION}_windows_amd64.zip" \
             "kemaolife-desktop_${VERSION}_windows_arm64.zip" \
-            "kemaolife_${VERSION}_android_armeabi-v7a.apk" \
-            "kemaolife_${VERSION}_android_arm64-v8a.apk" \
-            "kemaolife_${VERSION}_android_x86.apk" \
-            "kemaolife_${VERSION}_android_x86_64.apk" \
+            "kemaolife-mobile_${VERSION}_android_armeabi-v7a.apk" \
+            "kemaolife-mobile_${VERSION}_android_arm64-v8a.apk" \
+            "kemaolife-mobile_${VERSION}_android_x86.apk" \
+            "kemaolife-mobile_${VERSION}_android_x86_64.apk" \
             "kemaolife-skill_${VERSION}.zip" > SHA256SUMS)
           cat dist/SHA256SUMS
 
@@ -408,7 +408,7 @@ jobs:
           : "${ANDROID_CERT_SHA256:?未记录 Android 签名证书指纹}"
           APKSIGNER="${KEMAOLIFE_BUILD_TOOLS}/apksigner"
           for abi in armeabi-v7a arm64-v8a x86 x86_64; do
-            apk="dist/kemaolife_${VERSION}_android_${abi}.apk"
+            apk="dist/kemaolife-mobile_${VERSION}_android_${abi}.apk"
             test -s "$apk"
             "$APKSIGNER" verify --min-sdk-version 24 "$apk" > /dev/null
             fp="$("$APKSIGNER" verify --print-certs "$apk" 2>&1 | tr -d '\r' \
@@ -439,7 +439,7 @@ jobs:
               print(f"{arch}: ELF class={head[4]} machine={machine} OK")
 
           for arch in expected:
-              archive = f"dist/kemaolife_{version}_linux_{arch}.tar.gz"
+              archive = f"dist/kemaolife-cli_{version}_linux_{arch}.tar.gz"
               with __import__("tarfile").open(archive) as t:
                   names = sorted(m.name for m in t.getmembers())
               assert names == ["INSTALL.txt", "LICENSE", "kemaolife"], (
@@ -475,7 +475,7 @@ jobs:
                     f"ad-hoc-signature={has_signature} OK")
 
               with __import__("tarfile").open(
-                      f"dist/kemaolife_{version}_darwin_{arch}.tar.gz") as t:
+                      f"dist/kemaolife-cli_{version}_darwin_{arch}.tar.gz") as t:
                   names = sorted(m.name for m in t.getmembers())
               assert names == ["INSTALL.txt", "LICENSE", "kemaolife"], (
                   arch, names)
@@ -531,7 +531,7 @@ jobs:
 
           # 每个 ABI 包必须只含自己的 lib/<abi>/*.so，确认 splits 真的生效。
           for abi in ("armeabi-v7a", "arm64-v8a", "x86", "x86_64"):
-              path = f"dist/kemaolife_{version}_android_{abi}.apk"
+              path = f"dist/kemaolife-mobile_{version}_android_{abi}.apk"
               with __import__("zipfile").ZipFile(path) as z:
                   names = z.namelist()
               assert "AndroidManifest.xml" in names, (path, "no manifest")
@@ -586,17 +586,17 @@ jobs:
         run: |
           set -euo pipefail
           ASSETS=(
-            "dist/kemaolife_${VERSION}_linux_amd64.tar.gz"
-            "dist/kemaolife_${VERSION}_linux_arm64.tar.gz"
-            "dist/kemaolife_${VERSION}_linux_armv7.tar.gz"
-            "dist/kemaolife_${VERSION}_darwin_amd64.tar.gz"
-            "dist/kemaolife_${VERSION}_darwin_arm64.tar.gz"
+            "dist/kemaolife-cli_${VERSION}_linux_amd64.tar.gz"
+            "dist/kemaolife-cli_${VERSION}_linux_arm64.tar.gz"
+            "dist/kemaolife-cli_${VERSION}_linux_armv7.tar.gz"
+            "dist/kemaolife-cli_${VERSION}_darwin_amd64.tar.gz"
+            "dist/kemaolife-cli_${VERSION}_darwin_arm64.tar.gz"
             "dist/kemaolife-desktop_${VERSION}_windows_amd64.zip"
             "dist/kemaolife-desktop_${VERSION}_windows_arm64.zip"
-            "dist/kemaolife_${VERSION}_android_armeabi-v7a.apk"
-            "dist/kemaolife_${VERSION}_android_arm64-v8a.apk"
-            "dist/kemaolife_${VERSION}_android_x86.apk"
-            "dist/kemaolife_${VERSION}_android_x86_64.apk"
+            "dist/kemaolife-mobile_${VERSION}_android_armeabi-v7a.apk"
+            "dist/kemaolife-mobile_${VERSION}_android_arm64-v8a.apk"
+            "dist/kemaolife-mobile_${VERSION}_android_x86.apk"
+            "dist/kemaolife-mobile_${VERSION}_android_x86_64.apk"
             "dist/kemaolife-skill_${VERSION}.zip"
             "dist/SHA256SUMS"
           )

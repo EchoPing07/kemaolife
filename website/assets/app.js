@@ -1,3 +1,4 @@
+// v0.8.0 Release 仍沿用旧资产名（kemaolife_0.8.0_...）；升级到更高版本时同步改用 kemaolife-mobile_ / kemaolife-cli_（含 index.html）。
 const RELEASE_BASE = 'https://github.com/EchoPing07/kemaolife/releases/download/v0.8.0/';
 
 const OS_CONFIG = {

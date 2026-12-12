@@ -60,9 +60,10 @@ class MockReleaseServer:
         pinned_linux = make_archive(b"#!/bin/sh\necho 'kemaolife 0.7.2 (mock)'\n")
 
         self._register_release(LATEST_TAG, {
-            f"kemaolife_{LATEST_VER}_linux_amd64.tar.gz": latest_linux,
-            f"kemaolife_{LATEST_VER}_darwin_arm64.tar.gz": latest_darwin,
+            f"kemaolife-cli_{LATEST_VER}_linux_amd64.tar.gz": latest_linux,
+            f"kemaolife-cli_{LATEST_VER}_darwin_arm64.tar.gz": latest_darwin,
         })
+        # 旧版本（<= v0.8.0）使用不带 -cli 前缀的历史包名，测试回落兼容性。
         self._register_release(PINNED_TAG, {
             f"kemaolife_{PINNED_VER}_linux_amd64.tar.gz": pinned_linux,
         })
@@ -401,7 +402,7 @@ class TestInstallScript(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             dest = os.path.join(tmp, "bin")
             self.server.bad_checksum_asset = (
-                f"/releases/download/{LATEST_TAG}/kemaolife_{LATEST_VER}_linux_amd64.tar.gz"
+                f"/releases/download/{LATEST_TAG}/kemaolife-cli_{LATEST_VER}_linux_amd64.tar.gz"
             )
             res = self.run_install(
                 ["--yes", "--dir", dest],

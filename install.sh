@@ -388,12 +388,10 @@ sha256_file() {
   fi
 }
 
-verify_checksum() {
-  _archive="$1"
-  _asset_name="$2"
-  _sums_file="$3"
-
-  _expected="$(awk -v target="${_asset_name}" '
+find_checksum_entry() {
+  _fce_target="$1"
+  _fce_sums="$2"
+  awk -v target="${_fce_target}" '
     {
       name = $2
       sub(/^\*/, "", name)
@@ -402,7 +400,15 @@ verify_checksum() {
         exit 0
       }
     }
-  ' "${_sums_file}")"
+  ' "${_fce_sums}"
+}
+
+verify_checksum() {
+  _archive="$1"
+  _asset_name="$2"
+  _sums_file="$3"
+
+  _expected="$(find_checksum_entry "${_asset_name}" "${_sums_file}")"
 
   if [ -z "${_expected}" ]; then
     die "SHA256SUMS 中未找到 ${_asset_name} 的校验记录，已中止安装。"
@@ -527,17 +533,30 @@ do_install() {
     log "准备将 ${_target_bin} 从 v${_cur_ver} 更新为 ${_tag}..."
   fi
 
-  _asset_name="${BIN_NAME}_${_version}_${_os}_${_arch}.tar.gz"
-  _archive_url="$(apply_mirror "${_base_url}/releases/download/${_tag}/${_asset_name}" "${_mirror}")"
+  _cli_asset_name="${BIN_NAME}-cli_${_version}_${_os}_${_arch}.tar.gz"
+  _legacy_asset_name="${BIN_NAME}_${_version}_${_os}_${_arch}.tar.gz"
   _sums_url="$(apply_mirror "${_base_url}/releases/download/${_tag}/SHA256SUMS" "${_mirror}")"
 
   TMP_DIR="$(mktemp -d 2>/dev/null || mktemp -d -t kemaolife-install)"
+
+  log "正在获取校验清单 SHA256SUMS（${_tag}）..."
+  download_file "${_downloader}" "${_sums_url}" "${TMP_DIR}/SHA256SUMS"
+
+  if [ -n "$(find_checksum_entry "${_cli_asset_name}" "${TMP_DIR}/SHA256SUMS")" ]; then
+    _asset_name="${_cli_asset_name}"
+  elif [ -n "$(find_checksum_entry "${_legacy_asset_name}" "${TMP_DIR}/SHA256SUMS")" ]; then
+    # v0.8.0 及更早版本的 CLI 包名未带 -cli 前缀，按 SHA256SUMS 自动兼容。
+    _asset_name="${_legacy_asset_name}"
+  else
+    die "SHA256SUMS 中未找到 ${_cli_asset_name} 的校验记录，已中止安装。"
+  fi
+
+  _archive_url="$(apply_mirror "${_base_url}/releases/download/${_tag}/${_asset_name}" "${_mirror}")"
 
   log "正在下载 ${_asset_name}（${_tag}，${_os}/${_arch}）..."
   download_file "${_downloader}" "${_archive_url}" "${TMP_DIR}/${_asset_name}"
 
   log "正在校验 SHA256..."
-  download_file "${_downloader}" "${_sums_url}" "${TMP_DIR}/SHA256SUMS"
   verify_checksum "${TMP_DIR}/${_asset_name}" "${_asset_name}" "${TMP_DIR}/SHA256SUMS"
 
   mkdir -p "${TMP_DIR}/extract"
