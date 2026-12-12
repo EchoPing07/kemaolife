@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.echoping07.kemaolife.R
@@ -62,6 +64,7 @@ import com.github.echoping07.kemaolife.data.DaySchedule
 import com.github.echoping07.kemaolife.data.DayUsage
 import com.github.echoping07.kemaolife.data.ElectricityReport
 import com.github.echoping07.kemaolife.ui.theme.appShape
+import com.github.echoping07.kemaolife.widget.WidgetUpdater
 import java.util.Locale
 
 /**
@@ -137,18 +140,33 @@ private fun SetupCard(
 
 @Composable
 private fun TodayOverview(state: AppState, viewModel: AppViewModel) {
+    val context = LocalContext.current
     val day: DaySchedule? = state.todayDay
     val title = stringResource(R.string.section_today)
+    var showPinWidgetSheet by remember { mutableStateOf(false) }
+
     SectionCard(
         title = title,
         action = {
-            // 与电费 / 校园网保持一致：手动同步课表，不受最小查询间隔约束（docs/android.md）。
-            RefreshAction(
-                loading = state.weekLoading || state.timetableSyncing,
-                result = viewModel.timetableFeedback.result,
-                onClick = { viewModel.refreshWeek() },
-                modifier = Modifier.size(40.dp),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = { showPinWidgetSheet = true },
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = TabIcons.LayoutGridAdd,
+                        contentDescription = stringResource(R.string.widget_add_to_home),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                // 与电费 / 校园网保持一致：手动同步课表，不受最小查询间隔约束（docs/android.md）。
+                RefreshAction(
+                    loading = state.weekLoading || state.timetableSyncing,
+                    result = viewModel.timetableFeedback.result,
+                    onClick = { viewModel.refreshWeek() },
+                    modifier = Modifier.size(40.dp),
+                )
+            }
         },
     ) {
         when {
@@ -158,7 +176,7 @@ private fun TodayOverview(state: AppState, viewModel: AppViewModel) {
 
             !day.inSemester -> PlaceholderRow(stringResource(R.string.timetable_not_in_semester))
 
-            day.entries.isEmpty() -> PlaceholderRow(stringResource(R.string.timetable_no_class))
+            day.entries.isEmpty() -> CenteredPlaceholderRow(stringResource(R.string.timetable_no_class))
 
             else -> day.entries.forEach { entry ->
                 EntryRow(
@@ -170,6 +188,106 @@ private fun TodayOverview(state: AppState, viewModel: AppViewModel) {
             }
         }
     }
+
+    if (showPinWidgetSheet) {
+        TimetableWidgetPinSheet(
+            onDismiss = { showPinWidgetSheet = false },
+            onConfirm = {
+                showPinWidgetSheet = false
+                WidgetUpdater.pinTodayTimetableWidget(context)
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimetableWidgetPinSheet(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    ExpressiveModalBottomSheet(onDismissRequest = onDismiss) {
+        ExpressiveSheetHeader(
+            title = stringResource(R.string.widget_add_to_home),
+            subtitle = stringResource(R.string.widget_pin_sheet_subtitle),
+        )
+        Spacer(Modifier.height(16.dp))
+
+        ExpressiveSheetGroupSurface(
+            position = GroupPosition.ONLY,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(appShape(15.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = TabIcons.Timetable,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(23.dp),
+                    )
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.widget_timetable_label),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.widget_timetable_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OutlinedButton(
+                onClick = onDismiss,
+                shape = CircleShape,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(ExpressiveSheetButtonHeight),
+            ) {
+                Text(
+                    text = stringResource(android.R.string.cancel),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Button(
+                onClick = onConfirm,
+                shape = CircleShape,
+                modifier = Modifier
+                    .weight(1.4f)
+                    .height(ExpressiveSheetButtonHeight),
+            ) {
+                Text(
+                    text = stringResource(R.string.widget_pin_confirm),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+    }
 }
 
 @Composable
@@ -179,6 +297,19 @@ private fun PlaceholderRow(text: String) {
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(vertical = 6.dp),
+    )
+}
+
+@Composable
+private fun CenteredPlaceholderRow(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
     )
 }
 

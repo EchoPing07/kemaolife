@@ -72,6 +72,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center"
+            android:lineSpacingExtra="4dp"
             android:textColor="@color/widget_text_muted"
             android:textSize="14sp"
             android:visibility="gone" />
