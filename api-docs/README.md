@@ -9,5 +9,7 @@
 | [003-campus-auth](003-campus-auth/README.md) | 校园网 Portal：探测 302 判态、登录 / 下线表单、自签证书与生效复探 | 已实测验证（Portal 方式） |
 | [004-pickup-deeplink](004-pickup-deeplink/README.md) | 取件码深链：淘宝 / 拼多多 `ACTION_VIEW` 跳转与多级回退（非查询协议，纯呈现层） | 整理自公开实现，未逐条实机验证 |
 | [005-grades](005-grades/README.md) | 教务成绩：课程成绩查询（`/jsxsd/kscj/cjcx_list`）、分页与 GPA 汇总、未评教屏蔽（当前仅接入课程成绩查询） | 已实测验证 |
+| [006-empty-classroom](006-empty-classroom/README.md) | 教务空教室：查询页元数据、校区/教学楼级联筛选与占用矩阵（`/jsxsd/kbxx/jsjy_*`） | 已实测验证 |
+| [007-ten-skills](007-ten-skills/README.md) | 十项全能：门户 CAS 登录与 `slogin` SSO、五育达标/五级排名/缺分预警/必修明细（`/SXQN1/api/`） | 已实测验证 |
 
 协议与实测不一致时，开 Issue 说明具体条目，不要自行纠偏。对外契约（DTO、错误码、门面 `op`）见 [docs/contract.md](../docs/contract.md)。

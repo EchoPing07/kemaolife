@@ -50,7 +50,13 @@ kemaolife timetable date <YYYY-MM-DD>           # 指定日期
 kemaolife grades [--term <YYYY-YYYY-N>] [--failed] # 课程成绩查询（RefreshFirst，默认全学期）
 kemaolife grades sync                              # 刷新教务成绩快照（与课表共享教务会话）
 
-kemaolife electricity [--month YYYY-MM]         # 一次返回剩余电费 + 每日用量（2 主请求 + 1 采集时刻请求）
+kemaolife classroom [--campus <名/ID>] [--building <名/ID>] [--week <N>] [--weekday <1-7>] [--date <YYYY-MM-DD>] [--slots <0102,0304>] [--keyword <关键字>] # 空教室实时按需查询
+kemaolife classroom meta [--campus <名/ID>]        # 查当前学期/默认节次模式/校区（带 --campus 附带教学楼列表）
+
+kemaolife tenskills [--module <德育|智育|体育|美育|劳育>] [--kind <all|regular|required>] # 十项全能查询（RefreshFirst）
+kemaolife tenskills sync                           # 刷新十项全能快照
+
+kemaolife electricity [--month YYYY-MM]            # 一次返回剩余电费 + 每日用量（2 主请求 + 1 采集时刻请求）
 ```
 
 版本号取自 `internal/version.Version`（仓库唯一来源，三端共用），不由构建参数覆盖；`commit` 由编译期 `-ldflags "-X main.commit=<提交号>"` 注入。`--version` 不联网、不读配置；带 `--json` 时走 §5 信封，`data` 为 `{"version":"<版本号>","commit":"<提交号>"}`，否则输出一行纯文本。`--help` / `help` 输出纯文本帮助，不进信封。
@@ -59,7 +65,7 @@ kemaolife electricity [--month YYYY-MM]         # 一次返回剩余电费 + 每
 
 | 域 | 字段 | 来源 |
 |---|---|---|
-| 教务 | 学号、教务密码 | `config init` 交互录入；默认关闭回显（无法关闭时 `stderr` 明确警告并继续读取，输入可能被看到）、不进命令行参数、不写日志 |
+| 教务 | 学号、教务密码 | `config init` 交互录入（亦用于同源 CAS 认证的空教室与十项全能）；默认关闭回显（无法关闭时 `stderr` 明确警告并继续读取，输入可能被看到）、不进命令行参数、不写日志 |
 | 电费 | 学号（默认继承教务，可在 Android 设置页关闭「继承教务信息」后单独配置）、学校代码 `customercode` | 学校代码有内置默认值，支持自定义覆盖；电费接口无密码（`api-docs/002` §1 无鉴权）；实际学号由 `Config.ElectricityStudent()` 决定：独立学号非空（去空白后）则用独立学号，否则回落教务学号 |
 | 校园网 | 不存 | CLI 无校园网功能 |
 
@@ -96,7 +102,9 @@ Windows 配置与 CLI 分域独立，不共享文件：学号、教务密码、�
 - agent 侧固定带 `--json`，只读 `stdout`。
 - `kemaolife timetable` 无子命令等价于 `kemaolife timetable today`。
 - `kemaolife grades` 默认使用 `RefreshFirst`：先联网刷新成绩快照，失败则回落旧快照并标 `stale:true` + `syncedAt`；`--term <YYYY-YYYY-N>` 按开课学期筛选，`--failed` 仅显示不及格 / 未通过课程（含「未认定」）；`kemaolife grades sync` 只刷新不查询，失败直接报错（不回落）。当前仅接入课程成绩查询，不做平时成绩明细与等级考试成绩。
-- 课表与成绩查询类子命令每次都会先尝试联网刷新快照，语义见 §4。`sync` 只做刷新、不查询。
+- `kemaolife classroom` 实时按需查询（不回落离线占座缓存）：支持 `--week` + `--weekday`（按周）或 `--date`（按日期），二者互斥（同传回 `2001`）；未指定模式时默认查当天。`--campus` / `--building` 均支持传名称或 ID；`--slots` 为逗号分隔大节编码；`--keyword` 按教室名称或类型在本地做过滤。`kemaolife classroom meta` 查询当前学期、默认节次模式与校区列表，带 `--campus` 时附带该校区教学楼列表。一期仅做核心筛选查询（`jsjy_query` / `jsjy_processAjax` / `jsjy_query2`），不做全校授课安排、借用记录、调停课、单格详情。
+- `kemaolife tenskills` 默认使用 `RefreshFirst`：先联网刷新十项全能快照，失败则回落旧快照并标 `stale:true` + `syncedAt`；`--module <德育|智育|体育|美育|劳育>` 按五育筛选，`--kind <all|regular|required>` 按加扣分/必修类别筛选（默认 `all`）；`kemaolife tenskills sync` 只刷新不查询，失败直接报错（不回落）。一期仅做五育达标总览 + 五级排名 + 缺分与未修必修预警 + 五育加扣分/必修项目明细（`getUserMsg` / `GetStuSchoolReportDetail` / `GetStuWarningMsg` / `GetBxDetail`），不做 PNG 成图、活动与 Excel 导出。
+- 课表、成绩与十项全能查询类子命令每次都会先尝试联网刷新快照，语义见 §4。`sync` 只做刷新、不查询。
 - `kemaolife electricity` 一次调用内部发 2 个主请求（`getbindroom` + `getusedetail`），任一失败整体报错、不返回半份数据；两个主请求成功后还会发 1 个 `getstuindexpage` 取 `collecdate`（真实采集时刻），该请求失败或缺失时静默降级到 `opdtdate`（数据截止日），不影响整体成功。`--month` 省略时取当月。
 - 周次从 `1` 起；`week` 越界时返回 `inSemester:false` 而非报错。CLI 的 `timetable week [N]` 只接受正整数（负数周次是门面能力，见 §6 规则 7）。
 - 查询指向非学期内日期时，一律返回**成功信封**（`ok:true`、退出码 `0`），由 `data.inSemester:false` + `entries:[]` 标记；不产生 `error`、不触发 `1002`。`timetable week` 省略 N 且当前日期不在学期内时同样按成功返回（7 天全部 `inSemester:false`），不猜周次、不报错。
@@ -110,23 +118,24 @@ Windows 配置与 CLI 分域独立，不共享文件：学号、教务密码、�
 | `0` | 成功 | — |
 | `1` | 业务失败（接口返回业务错误码等；`inSemester:false` 不属此类） | 读 `error.message` 说明原因 |
 | `2` | 参数错误 | 修正命令后再试，不要重试 |
-| `3` | 凭据缺失 / 会话失效 | 引导 `kemaolife config init`、`kemaolife timetable sync` 或 `kemaolife grades sync` |
-| `4` | 网络或接口不可用 | 课表与成绩刷新失败会自动回落旧快照（信封 `stale:true`）；仅当连旧快照都没有时才以 `4` 退出。电费失败按 §8 错误码映射（可为 `1` / `3` / `4`），不使用缓存 |
+| `3` | 凭据缺失 / 会话失效 | 引导 `kemaolife config init`、`kemaolife timetable sync`、`kemaolife grades sync` 或 `kemaolife tenskills sync` |
+| `4` | 网络或接口不可用 | 课表、成绩与十项全能刷新失败会自动回落旧快照（信封 `stale:true`）；仅当连旧快照都没有时才以 `4` 退出。电费与空教室实时查询失败按 §8 错误码映射（可为 `1` / `3` / `4`），不使用占座/电费业务缓存 |
 
 退出码与 `error.code` 必须同域映射（§8），不得出现「退出码 0 但 `ok:false`」。
 
 ## 4. 刷新与降级（CLI）
 
-查询类子命令每次都先刷新快照（`timetable` / `today` / `week` / `date` / `grades`），刷新失败则回落旧快照。
+查询类快照子命令每次都先刷新快照（`timetable` / `today` / `week` / `date` / `grades` / `tenskills`），刷新失败则回落旧快照。
 
 | 场景 | 行为 |
 |---|---|
-| 课表 / 成绩查询 · 刷新成功 | 用最新快照返回，`stale:false`，`syncedAt` 为本次同步时间 |
-| 课表 / 成绩查询 · 刷新失败但有旧快照 | 沿用旧快照返回，**`stale:true` + `syncedAt`（旧快照的同步时间）**，退出码仍 `0`；不重复报 `3002` |
-| 课表 / 成绩查询 · 刷新失败且无旧快照 | 退出码 `4`（`4001`，网络不可用）/ `3`（`3001`/`3002`/`3003`，凭据 / 会话 / 快照问题） |
-| 课表 / 成绩查询 · 会话失效 | 刷新内部自动重登一次；仍失败则按上一行处理（有旧快照就 `stale:true` 返回） |
+| 课表 / 成绩 / 十项全能 · 刷新成功 | 用最新快照返回，`stale:false`，`syncedAt` 为本次同步时间 |
+| 课表 / 成绩 / 十项全能 · 刷新失败但有旧快照 | 沿用旧快照返回，**`stale:true` + `syncedAt`（旧快照的同步时间）**，退出码仍 `0`；不重复报 `3002` |
+| 课表 / 成绩 / 十项全能 · 刷新失败且无旧快照 | 退出码 `4`（`4001`，网络不可用）/ `3`（`3001`/`3002`/`3003`，凭据 / 会话 / 快照问题） |
+| 课表 / 成绩 / 十项全能 · 会话失效 | 刷新内部自动重登一次；仍失败则按上一行处理（有旧快照就 `stale:true` 返回） |
 | 课表查询 · 非学期内日期 | 成功信封 + `data.inSemester:false`，退出码 `0`（与刷新成败无关） |
-| `timetable sync` / `grades sync` | 只刷新不查询；失败直接报错（不回落），退出码按错误码映射 |
+| `timetable sync` / `grades sync` / `tenskills sync` | 只刷新不查询；失败直接报错（不回落），退出码按错误码映射 |
+| `classroom` | 实时按需查询，不回落离线占座缓存；失败按 §8 映射退出码（可复用 `classroom/meta` 元数据） |
 | 电费查询 | 2 个主请求 + 1 个采集时刻请求；主请求失败按 §8 映射退出码，采集时刻请求失败静默降级；不使用缓存冒充新数据 |
 
 要点：
@@ -140,7 +149,7 @@ Windows 配置与 CLI 分域独立，不共享文件：学号、教务密码、�
    - 因此「会话失效」必须统一报 `3002`，不得降级成 `4002`；`4002` 留给真正的结构变更（上游改版）。协议事实见 `api-docs/001-timetable` §1。
 6. **登录前必须先登出 CAS SSO 会话**：快照里的 `CAS_SessionId` 仍有效时，`GET /cas_server/login` 不给登录表单而是直接 `302` 发 ticket（不校验账号密码）。必须先 `GET /cas_server/logout`（不需凭据，失败不阻断），否则既误报 `4002`，又会在换账号时用旧账号的 SSO 会话换票。协议事实见 `api-docs/001-timetable` §1 / §2.1。
 
-Android 的动作划分与 CLI 不同，Windows 桌面也采用缓存与刷新分离：**查询只读缓存**（`CacheOnly`，0 请求，`stale` 恒 `false`），**联网刷新是独立动作**（Android 经 `timetable.sync` / `grades.sync`，Windows 直接调用 `SyncTimetable` / `SyncGrades`）。Android 的离线标记是 UI 本地状态，只由 `timetable.sync` / `grades.sync` 的成败维护，不是信封 `stale` 字段；Windows 启动先读快照再后台同步，切周与成绩筛选不联网，同步错误在页面单独显示。本节 `stale:true` 语义专指 CLI 的 `RefreshFirst` 链路。Android 触发策略见 [android.md](android.md)，Windows 触发策略见 [windows.md](windows.md)。
+Android 的动作划分与 CLI 不同，Windows 桌面也采用缓存与刷新分离：**查询只读缓存**（`CacheOnly`，0 请求，`stale` 恒 `false`），**联网刷新是独立动作**（Android 经 `timetable.sync` / `grades.sync` / `tenskills.sync`，Windows 直接调用 `SyncTimetable` / `SyncGrades`）。Android 的离线标记是 UI 本地状态，只由 `*.sync` 的成败维护，不是信封 `stale` 字段；Windows 启动先读快照再后台同步，切周与成绩筛选不联网，同步错误在页面单独显示。本节 `stale:true` 语义专指 CLI 的 `RefreshFirst` 链路。Android 触发策略见 [android.md](android.md)，Windows 触发策略见 [windows.md](windows.md)。
 
 ## 5. JSON 信封
 
@@ -174,8 +183,8 @@ CLI `--json` 与 Android 门面共用同一信封，字段名一致。
 | `data` | object | 业务数据，`ok:false` 时缺省 |
 | `error` | object | `{code, message}`，`ok:false` 时存在 |
 | `ts` | string | 响应生成时间（RFC3339，本地时区） |
-| `stale` | bool | 课表与成绩查询恒给出。`RefreshFirst`（CLI）刷新失败沿用旧快照时为 `true`，否则 `false`；`CacheOnly`（Windows 首页 / 课表页 / 教务页与 Android 查询类 `op`）**恒 `false`**——纯读缓存没有「本次刷新失败」这回事，Windows 页面与 Android UI 的同步错误依据独立刷新结果单独维护。非课表/成绩命令可缺省 |
-| `syncedAt` | string | 快照同步时间；课表与成绩查询恒给出（`RefreshFirst` 刷新成功时是本次时间、`stale:true` 或 `CacheOnly` 时是本地快照的同步时间）；CLI 与 Android 的 `timetable sync` / `grades sync` 也给出 |
+| `stale` | bool | 课表、成绩与十项全能查询恒给出。`RefreshFirst`（CLI）刷新失败沿用旧快照时为 `true`，否则 `false`；`CacheOnly`（Windows 首页 / 课表页 / 教务页与 Android 查询类 `op`）**恒 `false`**——纯读缓存没有「本次刷新失败」这回事，Windows 页面与 Android UI 的同步错误依据独立刷新结果单独维护。非快照查询命令可缺省 |
+| `syncedAt` | string | 快照同步时间；课表、成绩与十项全能查询恒给出（`RefreshFirst` 刷新成功时是本次时间、`stale:true` 或 `CacheOnly` 时是本地快照的同步时间）；CLI 与 Android 的 `timetable sync` / `grades sync` / `tenskills sync` 也给出 |
 
 `error.code` 使用 §8 的 `1001`–`5001` 域；CLI 退出码 `0/1/2/3/4` 由该域映射得出，**JSON 信封内不出现退出码**。`ok:false` 时 `data` 缺省，`ok:true` 时 `error` 缺省。所有示例按 Go 强类型 DTO 编解码。
 
@@ -207,6 +216,11 @@ func Call(reqJSON string) string { /* ... */ }
 | `timetable.export` | `optimizeLocation`（可选 bool，缺省 `false`） | — | 课表页「导出课表」（WakeUp CSV，见 §7.2） |
 | `grades.sync` | — | `kemaolife grades sync` | 联网刷新成绩快照（与课表共享教务会话） |
 | `grades.list` | `term`（可选）、`onlyFailed`（可选 bool，缺省 `false`）、`onlyPassed`（可选 bool，缺省 `false`；仅 Android 门面使用，CLI 未暴露） | `kemaolife grades` | `CacheOnly`（0 请求，纯读本地成绩快照） |
+| `classroom.meta` | `forceRefresh`（可选 bool，缺省 `false`） | `kemaolife classroom meta` | 返回 `ClassroomMeta`（可选复用/刷新 `classroom/meta`） |
+| `classroom.buildings` | `campusId` | `kemaolife classroom meta --campus` | 返回 `ClassroomBuildingList` |
+| `classroom.query` | `term`（可选）、`campusId`（可选）、`buildingId`（可选）、`week`（可选）、`weekday`（可选）、`date`（可选）、`slots`（可选）、`keyword`（可选） | `kemaolife classroom` | 实时查询空教室，返回 `ClassroomReport` |
+| `tenskills.sync` | — | `kemaolife tenskills sync` | 联网刷新十项全能快照，返回 `TenSkillsSyncResult` |
+| `tenskills.report` | `module`（可选）、`kind`（可选，`all`/`regular`/`required`） | `kemaolife tenskills` | `CacheOnly`（0 请求，纯读本地十项全能快照），返回 `TenSkillsReport` |
 | `electricity.report` | `month`（`YYYY-MM`，可选） | `kemaolife electricity` | |
 | `electricity.probe` | `month`（可选） | — | 设置页「电费」详情页「测试」 |
 | `electricity.alert` | `status`、`mode`（可选）、`balanceThreshold`、`daysThreshold`、`state`（可选） | — | 电费低阈值提醒判定（纯计算，0 请求，复用 `core/alert.Evaluate`） |
@@ -238,12 +252,12 @@ func Call(reqJSON string) string { /* ... */ }
 
 ### 6.3 规则
 
-1. `op` 统一功能域命名（`timetable.*` / `grades.*` / `electricity.*` / `campusnet.*` / `log.*`），不使用别名。
-2. 不提供 `config.*`：Android 设置页由 Kotlin 直接写 Keystore 后重新 `Init(configJSON)`，凭据不经过门面回传。`resetSnapshot=true` 时在新会话发布、旧请求取消之后同时删除本地课表快照、成绩快照（`grades/snapshot`）与共享教务会话（`jw/session`），用于凭据身份变更时避免旧账号数据先显示或串用旧会话。
+1. `op` 统一功能域命名（`timetable.*` / `grades.*` / `classroom.*` / `tenskills.*` / `electricity.*` / `campusnet.*` / `log.*`），不使用别名。
+2. 不提供 `config.*`：Android 设置页由 Kotlin 直接写 Keystore 后重新 `Init(configJSON)`，凭据不经过门面回传。`resetSnapshot=true` 时在新会话发布、旧请求取消之后同时删除本地课表快照、成绩快照（`grades/snapshot`）、共享教务会话（`jw/session`）、空教室元数据（`classroom/meta`）、十项全能快照（`tenskills/snapshot`）与十项全能会话（`sxqn/session`），用于凭据身份变更时避免旧账号数据先显示或串用旧会话。
 3. 校园网 `op` **全部手动触发**；不提供自动登录 `op`（自动模式仅 Windows）。探测失败属正常 `offline` 状态（§7.4），不是错误。
 4. 响应一律使用 §5 信封；`error.code` 取 `1001`–`5001`，不输出 CLI 退出码。
 5. 未实现 / 未知 `op` 返回参数错误 `2001`，不得静默返回空数据。
-6. **课表与成绩查询类 `op` 只读本地快照**（`CacheOnly`，0 请求，`stale` 恒 `false`）：刷新分别是独立动作 `timetable.sync` 与 `grades.sync`。查询不要求 HTTP 端口，只依赖 `Clock` / `KVStore`；`timetable.export` 同理。`CacheOption` 只接受 `RefreshFirst` / `CacheOnly`，其他值返回 `2001`。无快照时：仅「快照文件不存在 / 无内容」映射 `3001`（文案为「先刷新一次」）以引导首次同步；快照损坏、版本不匹配、内容不完整或读取失败仍保留 `3003`（文案提示「请重新同步」），不压成配置问题。`timetable.week` 的 `week=0`（或省略）表示当周；正 / 负整数均表示显式周次，负数用于学期开始前的周，Java/Kotlin 侧切周不会跳回当周。
+6. **课表、成绩与十项全能查询类 `op` 只读本地快照**（`CacheOnly`，0 请求，`stale` 恒 `false`）：刷新分别是独立动作 `timetable.sync`、`grades.sync` 与 `tenskills.sync`。查询不要求 HTTP 端口，只依赖 `Clock` / `KVStore`；`timetable.export` 同理。`CacheOption` 只接受 `RefreshFirst` / `CacheOnly`，其他值返回 `2001`。无快照时：仅「快照文件不存在 / 无内容」映射 `3001`（文案为「先刷新一次」）以引导首次同步；快照损坏、版本不匹配、内容不完整或读取失败仍保留 `3003`（文案提示「请重新同步」），不压成配置问题。`timetable.week` 的 `week=0`（或省略）表示当周；正 / 负整数均表示显式周次，负数用于学期开始前的周，Java/Kotlin 侧切周不会跳回当周。空教室 `classroom.query` 为按需实时查询（不缓存占座结果）。
 7. `*.probe` 三个 `op` 是「测试」按钮专用：动作本身的成败放在 `data.ok`，外层信封恒 `ok:true`，始终带 `elapsedMs` 与脱敏后的 `message`；失败时另给 `code`（取 §8 错误码）。`message` 只按错误码映射为固定中文文案，不带上游原文、用户输入或内部错误文本。回报只含可展示摘要，不含 `roomName` / `roomVerify` / Cookie；`data.detail` 是白名单字段，未知字段不展示。`electricity.probe` 成功时另给可选 `data.report`（`ElectricityReport`，其中 `roomName` 恒为空、`roomVerify` 恒脱敏），`campusnet.probe` 成功时另给可选 `data.campusStatus`，供 UI 用同一次请求的结果刷新卡片，不再二次联网；老客户端忽略这两个可选字段即可。
 8. **会话代次**：每次成功 `Init` 递增会话代次并取消上一代次的请求上下文；在途旧 `Call` 可以继续跑完，但不得覆盖新一代次写出的快照（由会话绑定的 `context` 与代次守卫 KVStore 共同实现）。`time.Local` 只在进程内校准一次，重复 `Init` 不再写全局时区。
 9. **请求记录**（设置页「日志」）：`log.enable` 打开 / 关闭记录，打开时清空旧条目；`log.list` 返回最近 `limit` 条摘要（新的在前，环形窗口默认 100 条）；`log.detail` 返回单条完整记录，序号已被丢弃时回 `2001`；`log.clear` 清空并回报清掉的条数。记录内容为该次 HTTP 往返的方法 / URL / 标头 / 请求正文 / 响应状态与标头、正文 / 耗时，标头与正文按原始字节保留，不做字段级遮罩。隐私约束（默认关闭、只存进程内存、不入仓、64 KiB 截断、关闭即清空）见 [privacy.md §7](privacy.md)。`Init` 的 `requestLog` 只用于「恢复上次打开的开关」，关闭一律走 `log.enable`（否则保存凭据触发的重新 `Init` 会静默关掉记录）。
@@ -263,6 +277,11 @@ func Call(reqJSON string) string { /* ... */ }
 | `timetable.export` | `{ "csv", "filename", "syncedAt", "lessonCount" }`（仅 Android 门面，见 §7.2） |
 | `grades` / `grades.list` | `GradeReport`（§7.5） |
 | `grades sync` / `grades.sync` | `GradeSyncResult`（`{ "syncedAt", "itemCount", "courseCount", "totalCredits", "gpa" }`） |
+| `classroom meta` / `classroom.meta` | `ClassroomMeta`（§7.6；CLI 带 `--campus` 时同层附带可选字段 `campusId`、`buildings`） |
+| `classroom.buildings` | `ClassroomBuildingList`（§7.6） |
+| `classroom` / `classroom.query` | `ClassroomReport`（§7.6） |
+| `tenskills` / `tenskills.report` | `TenSkillsReport`（§7.7） |
+| `tenskills sync` / `tenskills.sync` | `TenSkillsSyncResult`（§7.7） |
 | `electricity` / `electricity.report` | `ElectricityReport`（§7.3） |
 | `config init` | `{ "studentId": "****", "eduPassword": "****", "configPath" }` |
 | `config set customercode` | `{ "customerCode": "****", "customerCodeSource" }` |
@@ -481,7 +500,169 @@ Windows 端不暴露 CLI / JSON 信封，七页主窗口、托盘菜单、悬浮
 | `GradeSyncResult` | `syncedAt` / `itemCount` / `courseCount` / `totalCredits` / `gpa` | `grades sync` / `grades.sync` 返回摘要 |
 | `GradeSnapshot` | `version` / `syncedAt` / `summary` / `items` | 存 `grades/snapshot` 键（`Version=1`），**不含 Cookie、不含 `xs0101id` / `cj0708id` / `jx0404id` 等内部 ID** |
 
-共享教务会话：教务 CAS 会话 Cookie 独立存于 `jw/session` 键（兼容读取旧 `timetable/snapshot` 里的 Cookie）；同步课表或成绩都会更新共享会话，避免重复 CAS 登录。
+共享教务会话：教务 CAS 会话 Cookie 独立存于 `jw/session` 键（兼容读取旧 `timetable/snapshot` 里的 Cookie）；同步课表、成绩或查询空教室都会更新共享会话，避免重复 CAS 登录。
+
+### 7.6 空教室
+
+一期仅接入核心筛选查询（`jsjy_query` / `jsjy_processAjax` / `jsjy_query2`），不做全校授课安排、借用记录、调停课与单格占用详情；`classroom.query` / `kemaolife classroom` 每次实时查，不缓存占座结果。
+
+`ClassroomMeta`（`classroom.meta` / `kemaolife classroom meta`，元数据缓存于 `classroom/meta`，`Version=1`，不含 Cookie）：
+
+```json
+{
+  "term": "<YYYY-YYYY-N>",
+  "periodModeId": "<默认节次模式ID>",
+  "campuses": [
+    {"id": "<校区ID>", "name": "<校区名称>"}
+  ],
+  "slots": [
+    {"id": "0102", "name": "第一大节"}
+  ],
+  "updatedAt": "<更新时间>"
+}
+```
+
+`ClassroomBuildingList`（`classroom.buildings`）：
+
+```json
+{
+  "campusId": "<校区ID>",
+  "buildings": [
+    {"id": "<教学楼ID>", "name": "<教学楼名称>"}
+  ]
+}
+```
+
+`ClassroomReport`（`classroom` / `classroom.query`）：
+
+```json
+{
+  "term": "<YYYY-YYYY-N>",
+  "campusId": "<校区ID，可选>",
+  "campusName": "<校区名称，可选>",
+  "buildingId": "<教学楼ID，可选>",
+  "buildingName": "<教学楼名称，可选>",
+  "mode": "week",
+  "week": 1,
+  "weekday": 1,
+  "date": "<YYYY-MM-DD，mode=date 时给出>",
+  "slots": [
+    {"code": "0102", "name": "第一大节", "startTime": "08:30", "endTime": "10:00"}
+  ],
+  "totalCount": 0,
+  "freeCount": 0,
+  "items": [
+    {
+      "id": "<jsbh>",
+      "name": "<教室名称>",
+      "seats": "(50/50)",
+      "roomType": "<教室类型，可选>"
+    }
+  ],
+  "checkedAt": "<查询时间>"
+}
+```
+
+| 结构 | 字段 | 说明 |
+|---|---|---|
+| `ClassroomOption` | `id` / `name` | 通用选项项（校区 / 教学楼 / 默认大节编码与名称） |
+| `ClassroomSlot` | `code` / `name` / `startTime` / `endTime` | 节次编码、展示名称；`startTime` / `endTime` 为可选字段（可由默认作息或 `jsjy_query2` 补全） |
+| `ClassroomMeta` | `term` / `periodModeId` / `campuses` / `slots` / `updatedAt` | 当前学期、默认节次模式 ID、校区列表（`[]ClassroomOption`）、大节列表（`[]ClassroomOption`）、元数据更新时间（RFC3339，本地时区） |
+| `ClassroomBuildingList` | `campusId` / `buildings` | 所属校区 ID 与 `[]ClassroomOption` 教学楼列表；CLI `classroom meta --campus` 时同层附带 `campusId`、`buildings`（可选） |
+| `ClassroomItem` | `id` / `name` / `seats` / `roomType` | 教室编码 `jsbh`、教室名称；`seats`（如 `"(50/50)"`）与 `roomType` 为可选字段 |
+| `ClassroomReport` | `term` / `campusId` / `campusName` / `buildingId` / `buildingName` / `mode` / `week` / `weekday` / `date` / `slots` / `totalCount` / `freeCount` / `items` / `checkedAt` | `mode` 取 `"week"`｜`"date"`；`week` / `weekday` 仅 `"week"` 态给出，`date` 仅 `"date"` 态给出；`slots` 为 `[]ClassroomSlot`；`totalCount` 为上游匹配范围的教室总数，`freeCount` 为关键字过滤前的空闲教室总数，`items` 为按 `keyword` 过滤后所选全部节次均空闲的教室列表（按 `name` 升序、`id` 升序显式稳定排序） |
+
+### 7.7 十项全能
+
+一期接入五育达标总览 + 五级排名 + 缺分与未修必修预警 + 五育加扣分/必修项目明细（`Login/getUserMsg`、`Intergral/GetStuSchoolReportDetail`、`Intergral/GetStuWarningMsg`、`Intergral/GetBxDetail`），不做 PNG 成图、活动列表/报名与 Excel 导出。十项全能严禁暴露 `stuCard` 参数（必须由当前登录会话的 `getUserMsg` 取得本人学号）；学生 GUID、学号、姓名、专业、班级名称、教师工号姓名严禁进入 DTO 与快照。
+
+`TenSkillsSyncResult`（`tenskills sync` / `tenskills.sync`）：
+
+```json
+{
+  "syncedAt": "<快照同步时间>",
+  "totalScore": 0,
+  "baseScore": 0,
+  "metCount": 0,
+  "regularCount": 0,
+  "requiredCount": 0
+}
+```
+
+`TenSkillsReport`（`tenskills` / `tenskills.report`）：
+
+```json
+{
+  "syncedAt": "<快照同步时间>",
+  "summary": {
+    "baseScore": 0,
+    "totalScore": 0,
+    "metCount": 0,
+    "moduleCount": 5,
+    "rank": {
+      "school": "<全校排名/人数，可选>",
+      "college": "<学院排名/人数，可选>",
+      "grade": "<年级排名/人数，可选>",
+      "major": "<专业排名/人数，可选>",
+      "class": "<班级排名/人数，可选>"
+    },
+    "modules": [
+      {
+        "key": "dy",
+        "name": "德育",
+        "bonus": 0,
+        "deduction": 0,
+        "total": 0,
+        "scoreLine": 32,
+        "met": false,
+        "deficit": 0,
+        "statusText": "<达标状态文本，可选>"
+      }
+    ]
+  },
+  "warning": {
+    "asOfDate": "<YYYY-MM-DD，可选>",
+    "classCompletedCount": 0,
+    "classCompletedPercent": "<百分比，可选>",
+    "stage": "<年级阶段，可选>",
+    "missingScores": ["<缺分模块与差值，可选>"],
+    "missingRequired": ["<未修必修项目，可选>"],
+    "summaryText": "<清洗 HTML 后的纯文本预警摘要，可选>"
+  },
+  "moduleFilter": "<当前筛选模块，可选>",
+  "kindFilter": "all",
+  "regularCount": 0,
+  "requiredCount": 0,
+  "items": [
+    {
+      "kind": "regular",
+      "module": "德育",
+      "subCategory": "<十项子项目，可选>",
+      "direction": "加分",
+      "name": "<明细条目>",
+      "activity": "<活动名称，可选>",
+      "level": "<级别，可选>",
+      "award": "<奖项，可选>",
+      "note": "<说明，可选>",
+      "score": 0,
+      "awardedAt": "<获得时间，可选>",
+      "source": "<数据来源，可选>"
+    }
+  ]
+}
+```
+
+| 结构 | 字段 | 说明 |
+|---|---|---|
+| `TenSkillsRank` | `school` / `college` / `grade` / `major` / `class` | 五级排名（可选字符串，对应全校/学院/年级/专业/班级排名，来自 `GetStuSchoolReportDetail`） |
+| `TenSkillsModule` | `key` / `name` / `bonus` / `deduction` / `total` / `scoreLine` / `met` / `deficit` / `statusText` | `key` 取 `"dy"`｜`"zy"`｜`"ty"`｜`"my"`｜`"ly"`；`name` 对应 `德育` / `智育` / `体育` / `美育` / `劳育`；`met` 为达标标志，`deficit` 为尚缺积分（达标为 `0`） |
+| `TenSkillsWarning` | `asOfDate` / `classCompletedCount` / `classCompletedPercent` / `stage` / `missingScores` / `missingRequired` / `summaryText` | 全部字段可选（`classCompletedPercent` 为 `string`）；来自 `GetStuWarningMsg` 并已剥离清洗 HTML 标签与个人隐私 |
+| `TenSkillsItem` | `kind` / `module` / `subCategory` / `direction` / `name` / `activity` / `level` / `award` / `note` / `score` / `awardedAt` / `source` | `kind` 取 `"regular"`（常规加扣分，来自 `sxqnDetails`）｜`"required"`（必修项目，来自 `GetBxDetail`）；按模块顺序与时间/名称稳定排序 |
+| `TenSkillsSummary` | `baseScore` / `totalScore` / `metCount` / `moduleCount` / `rank` / `modules` | 五育总览（不随本地筛选变化）；`modules` 固定按 `dy` / `zy` / `ty` / `my` / `ly` 顺序输出 |
+| `TenSkillsReport` | `syncedAt` / `summary` / `warning` / `moduleFilter` / `kindFilter` / `regularCount` / `requiredCount` / `items` | `regularCount` / `requiredCount` 为当前筛选结果中 `regular` / `required` 条目数；`moduleFilter` / `kindFilter` 为当前生效筛选条件（可选） |
+| `TenSkillsSyncResult` | `syncedAt` / `totalScore` / `baseScore` / `metCount` / `regularCount` / `requiredCount` | `tenskills sync` / `tenskills.sync` 返回摘要 |
+
+存储键：十项全能快照存于 `tenskills/snapshot` 键（`Version=1`，不含 Cookie 与隐私 ID）；十项全能会话 Cookie（`.AspNetCore.Session` 与门户会话）独立存于 `sxqn/session` 键（`Version=1`，**等同凭据**，按 [privacy.md §3](privacy.md) 加密或 `0600` 存储）。
 
 ## 8. 错误码
 
@@ -490,14 +671,14 @@ Windows 端不暴露 CLI / JSON 信封，七页主窗口、托盘菜单、悬浮
 | code | CLI 码 | 含义 |
 |---|---|---|
 | `0` | 0 | 成功（仅内部枚举；成功信封不出现 `error`，故 `code:0` 不出现在 JSON 中） |
-| `1001` | 1 | 业务失败（上游 `body.result != "0"` 或教务成绩 / 课表 `code != 0`；参数缺失 / 学号无效细分见下） |
+| `1001` | 1 | 业务失败（上游 `body.result != "0"`、教务成绩/课表 `code != 0` 或十项全能业务返回非 `200`；参数缺失 / 学号无效细分见下） |
 | `1002` | 1 | 不在本学期范围（保留码位；常规越界查询按 `data.inSemester:false` 返回成功，不产生本码） |
 | `2001` | 2 | 参数错误 |
 | `3001` | 3 | 凭据缺失 |
-| `3002` | 3 | 会话失效，需重新同步 |
-| `3003` | 3 | 快照缺失、读取 / 解析失败、版本不匹配、内容不完整，或本地快照没有可导出的课节 |
+| `3002` | 3 | 会话失效，需重新同步（含教务 `jw/session` 假 200 与十项全能 `sxqn/session` 的 `200 code="500"` / `401 code="1001"` / 门户 `error.aspx`） |
+| `3003` | 3 | 快照或元数据缺失、读取 / 解析失败、版本不匹配、内容不完整，或本地快照没有可导出的课节 |
 | `4001` | 4 | 网络不可达 / 超时（含 `offline` 态调用校园网动作） |
-| `4002` | 4 | 响应格式异常（含双层 JSON 解析失败） |
+| `4002` | 4 | 响应格式异常（含双层 JSON 解析失败、空教室矩阵或 HTML 结构异常） |
 | `4003` | 4 | 上游拒绝（认证失败、账号或密码错误） |
 | `5001` | 1 | 未绑定房间（电费） |
 

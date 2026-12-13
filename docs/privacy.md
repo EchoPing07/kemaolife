@@ -6,7 +6,7 @@
 
 电费接口**无鉴权**（IDOR），身份凭证只有学号。因此：
 
-- 只允许查询账号本人数据；不实现多账号、批量遍历、代查他人。
+- 只允许查询账号本人数据；不实现多账号、批量遍历、代查他人。十项全能严禁暴露 `stuCard` 参数（必须由当前已登录会话通过 `Login/getUserMsg` 获取本人学号，防 IDOR 代查）。
 - 不把电费 / 教务 / Portal 接口包装成对外服务（HTTP API、公开脚本、SaaS）。
 - 不做电费充值、绑房间、解绑房间。
 
@@ -14,7 +14,7 @@
 
 ## 2. 个人隐私禁止入仓
 
-真实学号、姓名、密码、Cookie、会话值、`roomverify`、`distoken`、指纹值、课表快照内容、个人成绩单 / 绩点记录、教务内部 ID（`xs0101id`、`cj0708id`、`jx0404id`），以及**用户本机**内网 IP / MAC / 宿舍房间号，禁止出现在仓库任何文件：代码、注释、测试夹具、文档、提交信息、Issue、PR。
+真实学号、姓名、密码、Cookie、会话值、`roomverify`、`distoken`、指纹值、课表快照内容、个人成绩单 / 绩点记录、十项全能个人积分档案（含学生 GUID `id` / `学生关键字`、专业、班级名称、教师工号与姓名）、教务内部 ID（`xs0101id`、`cj0708id`、`jx0404id`），以及**用户本机**内网 IP / MAC / 宿舍房间号，禁止出现在仓库任何文件：代码、注释、测试夹具、文档、提交信息、Issue、PR。
 
 示例一律用占位符：`<学号>`、`<密码>`、`<roomverify>`、`<校区>_<楼栋>_<楼层>_<房间>`。
 
@@ -30,13 +30,13 @@
 | Windows 桌面 | 用户级 DPAPI 加密 |
 | Android | Keystore 加密，凭据解密后只存在于 Go 进程内存 |
 
-课表快照与共享教务会话（`jw/session`）含会话 Cookie，**等同凭据**：同样加密或 `0600` 存储，禁止把快照或会话内容粘贴进对话、Issue 或文档。成绩快照（`grades/snapshot`）不含 Cookie 与内部 ID，仍仅存本机私有 / 加密存储，禁止外传或入仓。校园网凭据是独立字段，不复用教务密码。
+课表快照、共享教务会话（`jw/session`）与十项全能会话（`sxqn/session`）含会话 Cookie，**等同凭据**：同样加密或 `0600` 存储，禁止把快照或会话内容粘贴进对话、Issue 或文档。成绩快照（`grades/snapshot`）、十项全能快照（`tenskills/snapshot`）与空教室元数据（`classroom/meta`）不含 Cookie 与隐私 ID，仍仅存本机私有 / 加密存储，禁止外传或入仓。校园网凭据是独立字段，不复用教务密码。
 
 ## 4. 日志与错误输出
 
 - 日志只允许记录错误类别、耗时、状态码。
-- 上游错误文案（`message_` / `exception_` / `body.message`、成绩接口 `msg` 等）必须先脱敏再输出，不得原样透传。
-- 教务成绩内部 ID（`xs0101id` / `cj0708id` / `jx0404id`）严禁进入 DTO、本地快照或日志；未评教课程（`kz != 0`）必须屏蔽分数与绩点。
+- 上游错误文案（`message_` / `exception_` / `body.message`、成绩接口 `msg`、十项全能 `msg` 等）必须先脱敏再输出，不得原样透传；十项全能上游预警 HTML（如 `GetStuWarningMsg`）必须剥离清洗 HTML 标签后再进入 DTO 与输出。
+- 教务成绩内部 ID（`xs0101id` / `cj0708id` / `jx0404id`）与十项全能学生 GUID（`id` / `学生关键字`）、学号、姓名、专业、班级名、教师工号姓名严禁进入 DTO、本地快照、展示镜像或日志；未评教课程（`kz != 0`）必须屏蔽分数与绩点。
 - 本人查询结果的 `roomName` 允许在本机 CLI 输出（DTO 字段），但不进日志、错误信息或 agent 复述；`roomVerify` 恒脱敏。
 - 校园网探测下发的六参数只在内存构造表单，不落仓库 / 日志 / 错误信息 / 对外分享；`brasName` / `brasAddress` / `vlan` / `deviceIp` / `mac` 仅在本人设备 Android「更多」页折叠展示；`distoken` 不进 DTO 或 UI。
 
@@ -48,7 +48,7 @@
 
 - Kotlin 侧课表展示镜像与电费缓存只写 UI 必需字段，不含 Cookie / 凭据 / 学号 / `roomName` / `roomVerify`。
 - `allowBackup=false`，Android 12+ 的 `dataExtractionRules` 排除全部私有数据。
-- 凭据身份变更时清两类缓存，并让 Go 删除旧课表快照、成绩快照与共享教务会话。
+- 凭据身份变更时清两类缓存，并让 Go 删除旧课表快照、成绩快照、共享教务会话（`jw/session`）、空教室元数据（`classroom/meta`）、十项全能快照（`tenskills/snapshot`）与十项全能会话（`sxqn/session`）。
 
 ## 7. 请求日志（Android 设置页「日志」）
 
