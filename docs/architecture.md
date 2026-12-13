@@ -34,6 +34,8 @@
 │ internal/app · 用例编排                                    【100% 复用】│
 │ SyncTimetable / GetSchedule / GetWeekSchedule / ExportTimetableCSV     │
 │ SyncGrades / GetGrades / ClearGradesData                               │
+│ GetClassroomMeta / GetClassroomBuildings / QueryEmptyClassrooms        │
+│ SyncTenSkills / GetTenSkills / ClearTenSkillsData（含 CAS 登录互斥锁） │
 │ CheckElectricity                                                       │
 │ EnsureCampusNetwork / GetCampusNetworkStatus                           │
 │ LoginCampusNetwork / LogoutCampusNetwork / ReloginCampusNetwork        │
@@ -43,6 +45,9 @@
 │ jwauth: CAS 登录 / 路径 Cookie 吸收 / 假 200 判活 / 共享会话 `jw/session`│
 │ timetable: client / snapshot / parse / query(纯函数) / export(纯函数)  │
 │ grades: client / protocol / parse / snapshot / query(纯函数)           │
+│ classroom: client / protocol / parse / cache(`classroom/meta`)         │
+│ tenskills: auth(slogin) / session(`sxqn/session`) / client / parse /   │
+│            snapshot / query(纯函数)                                     │
 │ electricity: client / protocol / flexjson / estimate                  │
 │ campusnet: status 判定 / auth 表单构造（纯函数）                        │
 │ alert: evaluate(纯函数)                                                │
@@ -72,7 +77,7 @@ kemaolife/                         # GitHub: EchoPing07/kemaolife
 ├── go.mod                         # module github.com/EchoPing07/kemaolife（单 module）
 ├── internal/
 │   ├── core/
-│   │   ├── model/                 # DaySchedule / GradeReport / ElectricityReport / CampusStatus / ErrorCode
+│   │   ├── model/                 # DaySchedule / GradeReport / ClassroomReport / TenSkillsReport / ElectricityReport / CampusStatus / ErrorCode
 │   │   ├── jwauth/                # 共享教务认证：CAS 登录、路径 Cookie 吸收、假 200 判活、jw/session
 │   │   ├── timetable/
 │   │   │   ├── client.go          # fetchWeek1 / fetchCourses（复用 jwauth）
@@ -85,6 +90,19 @@ kemaolife/                         # GitHub: EchoPing07/kemaolife
 │   │   │   ├── protocol.go        # 成绩接口路径与常量
 │   │   │   ├── snapshot.go        # 成绩快照（grades/snapshot, version=1，无 Cookie/内部 ID）
 │   │   │   └── query.go           # ★ 纯函数：Query(snap, term, onlyFailed) + 显式稳定排序
+│   │   ├── classroom/
+│   │   │   ├── protocol.go        # jsjy_* 路径、大节编码与校区常量
+│   │   │   ├── cache.go           # 元数据缓存（classroom/meta, version=1，无 Cookie/占座结果）
+│   │   │   ├── parse.go           # 查询页 HTML、教学楼 JSON、8 元矩阵与 Fastjson $ref 解析
+│   │   │   └── client.go          # FetchMeta / FetchBuildings / QueryEmpty（复用 jwauth）
+│   │   ├── tenskills/
+│   │   │   ├── protocol.go        # aic 门户 slogin 与 /SXQN1/api/ 常量
+│   │   │   ├── auth.go            # CAS → AicLogin → slogin → Page_Load 登录链路
+│   │   │   ├── session.go         # sxqn/session（version=1，含 Cookie 等同凭据）
+│   │   │   ├── parse.go           # flexCode / flexFloat / HTML 预警剥离 / 隐私字段剔除
+│   │   │   ├── client.go          # Sync（getUserMsg 校验本人学号 + 成绩单 + 预警 + 必修明细）
+│   │   │   ├── snapshot.go        # 十项全能快照（tenskills/snapshot, version=1，无 Cookie/隐私 ID）
+│   │   │   └── query.go           # ★ 纯函数：Query(snap, module, kind) + 显式稳定排序
 │   │   ├── electricity/
 │   │   │   ├── client.go          # SWAEServlet 表单 + 双层 JSON
 │   │   │   ├── protocol.go        # 命令名与字段常量
@@ -95,12 +113,15 @@ kemaolife/                         # GitHub: EchoPing07/kemaolife
 │   │   ├── alert/evaluate.go      # ★ 纯函数：阈值判定 + 去重 + 充值后重置
 │   │   ├── porttest/              # 端口内存 fake（KVStore / Clock / Notifier / HTTPDoer）
 │   │   └── ports.go               # 只定义接口
-│   ├── desktop/                   # Windows 端编排（轮询 / 告警 / 窗口状态机，无平台调用）
+│   ├── desktop/                   # Windows 端编排（轮询 / 告警 / 窗口状态机 / 十项全能节流 / 空教室默认条件，无平台调用）
 │   ├── app/                       # 用例编排
 │   │   ├── deps.go                # Deps：组装平台实现
+│   │   ├── cas_lock.go            # 进程内 CAS 登录互斥锁（防并发 logout 互踢会话）
 │   │   ├── timetable.go           # SyncTimetable（共享 jw/session）
 │   │   ├── schedule.go            # GetSchedule / GetWeekSchedule（含 CacheOption）
 │   │   ├── grades.go              # SyncGrades / GetGrades / ClearGradesData
+│   │   ├── classroom.go           # GetClassroomMeta / GetClassroomBuildings / QueryEmptyClassrooms / ClearClassroomMeta
+│   │   ├── tenskills.go           # SyncTenSkills / GetTenSkills / ClearTenSkillsData
 │   │   ├── electricity.go         # CheckElectricity（2 主请求 + 采集时刻请求）
 │   │   ├── export.go              # ExportTimetableCSV（只读快照、0 请求）
 │   │   ├── config.go / timefmt.go # 配置读写与本地时区格式化
@@ -123,9 +144,10 @@ kemaolife/                         # GitHub: EchoPing07/kemaolife
 │   ├── kemaolife/                 # CLI（linux / darwin）：单二进制 + 子命令
 │   ├── kemaolife-desktop/         # Windows：七页主窗口 + 托盘 + 自启 + ticker（GUI 子系统无控制台）
 │   │   ├── console_windows.go     # FreeConsole 兜底
+│   │   ├── academic_controller.go # 教务子视图异步控制（课程成绩 / 空教室 / 十项全能）
 │   │   └── ui/                    # MyGo 主窗口 + Win32 托盘、菜单与通知；UI 只消费 DTO
 │   └── kemaolife-mobile/          # Android：gomobile bind 薄门面（§6）
-├── android/                       # Kotlin + Compose，四 tab 渲染与门面调用（构建见 android/README.md）
+├── android/                       # Kotlin + Compose，四 tab 与教务二级页渲染、TenSkillsCache 镜像与门面调用（构建见 android/README.md）
 ├── skills/kemaolife/SKILL.md      # agent skill
 ├── packaging/windows/             # Windows 便携包的安装 / 卸载脚本与 INSTALL.txt
 ├── .github/workflows/             # ci.yml / ci-android.yml / release.yml（见 release.md）
@@ -230,6 +252,13 @@ func ExportTimetableCSV(ctx context.Context, d Deps, cfg model.Config) (ExportRe
 func SyncGrades(ctx context.Context, d Deps, cfg model.Config) (GradeSyncResult, error)    // 复用共享教务会话
 func GetGrades(ctx context.Context, d Deps, cfg model.Config, filter GradesFilter, mode CacheOption) (GradesResult, error)
 func ClearGradesData(store core.KVStore) error                                              // 清理成绩快照与共享教务会话
+func GetClassroomMeta(ctx context.Context, d Deps, cfg model.Config, forceRefresh bool) (model.ClassroomMeta, error)
+func GetClassroomBuildings(ctx context.Context, d Deps, cfg model.Config, campusID string, forceRefresh bool) (model.ClassroomBuildingList, error)
+func QueryEmptyClassrooms(ctx context.Context, d Deps, cfg model.Config, q model.ClassroomQuery) (model.ClassroomReport, error)
+func ClearClassroomMeta(store core.KVStore) error
+func SyncTenSkills(ctx context.Context, d Deps, cfg model.Config) (model.TenSkillsSyncResult, error)
+func GetTenSkills(ctx context.Context, d Deps, cfg model.Config, filter TenSkillsFilter, mode CacheOption) (TenSkillsResult, error)
+func ClearTenSkillsData(store core.KVStore) error                                           // 清理十项全能快照与 sxqn/session
 // CacheOption：RefreshFirst = 先刷新再计算（CLI）；CacheOnly = 只读本地快照、0 请求、stale 恒 false（Windows / Android）
 func CheckElectricity(ctx context.Context, d Deps, cfg model.Config, yearMonth string) (model.ElectricityReport, error)
 func alert.Evaluate(prev alert.State, cur model.ElectricityStatus, now time.Time, cfg alert.Config) (alert.Decision, alert.State) // ★ 纯函数
@@ -248,6 +277,9 @@ func ReloginCampusNetwork(ctx context.Context, d CampusDeps) error
 | `SyncTimetable` | 显式 `sync`（只刷新不查询） | 启动读快照后后台同步一次；「刷新课表」独立触发，不与切周合并 | 打开 App（不受最小查询间隔约束）、切回课表 tab（按间隔）、手动刷新 / 设置页「测试」（不受节流） |
 | `GetGrades` | 每次进程调用一次，`RefreshFirst`：先刷新再按 `--term` / `--failed` 过滤 | 「教务 → 课程成绩」`CacheOnly`：只读本地快照，筛选不联网 | 「教务 → 课程成绩」`CacheOnly`：只读本地快照，筛选不联网 |
 | `SyncGrades` | 显式 `grades sync`（只刷新不查询） | 教务页 / 成绩页独立手动刷新 | 教务页 / 成绩页独立刷新（与课表共享教务会话） |
+| `GetClassroomMeta` / `GetClassroomBuildings` / `QueryEmptyClassrooms` | `classroom meta`（复用元数据）与 `classroom`（实时按需查，不缓存占座） | 「教务 → 空教室」复用元数据并实时查询 | 「教务 → 空教室」复用元数据并实时查询 |
+| `GetTenSkills` | 每次进程调用一次，`RefreshFirst`：先刷新再按 `--module` / `--kind` 过滤 | 「教务 → 十项全能」`CacheOnly`：只读本地快照，筛选不联网 | 「教务 → 十项全能」`CacheOnly`：只读本地快照，筛选不联网 |
+| `SyncTenSkills` | 显式 `tenskills sync`（只刷新不查询） | 「教务 → 十项全能」进入子视图 5 分钟节流同步与手动刷新 | 「教务 → 十项全能」进入子视图按间隔节流同步与手动刷新 |
 | `ExportTimetableCSV` | 不调 | 不调 | 课表页「导出课表」：只读快照，SAF 落盘 |
 | `CheckElectricity` | 显式 `kemaolife electricity` | `PollOnce` 启动立即查一次，之后 ticker 默认 4 小时；默认立即刷新保留告警；`QueryElectricity` 支持指定月份手动查询且不告警、不改退避 | 打开 App + 进入更多按间隔 + 手动刷新 |
 | `alert.Evaluate` | 不调 | 仅 `PollOnce` 电费成功后由 `desktop.Engine` 调用；月份手动查询不调 | 电费查询成功后经门面 `electricity.alert` 调用（0 请求，无后台定时） |
@@ -260,7 +292,7 @@ CLI 不调用校园网用例。校园网用例用独立的 `app.CampusDeps`（`C
 
 **课表查询 = 刷新 + 计算（CLI）**：`GetSchedule` 内部先调 `SyncTimetable`，成功后用新快照计算；刷新失败则回落旧快照并置 `stale:true + syncedAt`。刷新与查询是同一个用例内的两步。
 
-**Windows / Android 查询走 `CacheOnly`**：查询只读本地快照、0 请求、`stale` 恒 `false`；联网刷新是独立动作（Windows 直接调用 `SyncTimetable`，Android 经 `timetable.sync`），成功后 UI 回读缓存覆盖界面。两者不合并的原因很直接：切周如果走「查询即刷新」，等于每次翻页都白打一次教务接口。Windows 启动先显示已有快照，再后台同步；Android 各触发时机的完整规则见 [android.md](android.md)。
+**Windows / Android 查询走 `CacheOnly`**：课表、成绩与十项全能查询只读本地快照、0 请求、`stale` 恒 `false`；联网刷新是独立动作（Windows 直接调用 `SyncTimetable` / `SyncGrades` / `SyncTenSkills`，Android 经 `timetable.sync` / `grades.sync` / `tenskills.sync`），成功后 UI 回读缓存覆盖界面。空教室 `QueryEmptyClassrooms` 在三端均按需实时查询占座矩阵，不缓存占座结果（仅复用 `classroom/meta` 字典）。两者不合并的原因很直接：切周或本地筛选如果走「查询即刷新」，等于每次操作都白打一次接口。Windows 启动先显示已有快照，再后台同步课表；Android 各触发时机的完整规则见 [android.md](android.md)。
 
 这些优化没有一个需要改 `core`：Android「不做后台」与 Windows「常驻」只是分别调用同一组用例；告警判定走 `core/alert.Evaluate`，只写一份、只测一份。
 
@@ -285,7 +317,7 @@ CLI 不调用校园网用例。校园网用例用独立的 `app.CampusDeps`（`C
 
 Windows 是一个原生主窗口 + 托盘程序，不是浏览器套壳：主窗口使用 MyGo 原生 UI（Direct3D 11 + DirectWrite），托盘、菜单与通知保留标准库 `syscall` 的 Win32 实现，自启注册表项与 DPAPI 继续使用 advapi32 / crypt32。发布构建通过 `mygo_nowebview` 移除网页加载路径，单二进制、免 .NET。通知由托盘 `NIF_INFO` 承载，进程启动时设置 `Kemaolife.Desktop` AUMID 用于归类；不承诺 WinRT Toast 或操作中心归档。
 
-主窗口固定为首页 / 课表 / 教务 / 电费 / 校园网 / 设置 / 关于七页。首页、完整周课表与教务课程成绩均通过 `CacheOnly` 读取快照，切周与本地筛选不联网；启动先读快照再后台 `SyncTimetable`，手动刷新走各自独立用例。Windows 新增保存教务密码，和校园网凭据一样使用用户级 DPAPI。
+主窗口固定为首页 / 课表 / 教务 / 电费 / 校园网 / 设置 / 关于七页。首页、完整周课表、教务课程成绩与十项全能均通过 `CacheOnly` 读取快照，切周与本地筛选不联网；空教室按需实时查询（仅复用 `classroom/meta` 字典）；启动先读快照再后台 `SyncTimetable`，其余教务子视图手动或进入节流刷新走各自独立用例。Windows 新增保存教务密码，和校园网凭据一样使用用户级 DPAPI。
 
 普通启动显示主窗口；自启注册表命令带 `--background`，新实例只驻留托盘。关闭主窗口只隐藏到托盘，重复启动唤起已有主窗口，托盘左键定位「首页」。校园网页展示三态与对应动作，不展示接入详情；电费页展示完整报告和按日期升序的每日明细，月份查询使用 `Engine.QueryElectricity`，不改变默认轮询的告警与退避。
 

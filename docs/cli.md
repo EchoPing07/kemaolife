@@ -1,6 +1,6 @@
 # CLI 手册（linux / darwin）
 
-`kemaolife` 是给 agent 用的单二进制命令行工具：**课表查询**、**课程成绩查询**与**电费查询**。CLI 被问、Windows 主动说、Android 随手看——三端共用一份 Go 核心，CLI 是其中「被问」的形态。
+`kemaolife` 是给 agent 用的单二进制命令行工具：**课表查询**、**课程成绩查询**、**空教室查询**、**十项全能查询**与**电费查询**。CLI 被问、Windows 主动说、Android 随手看——三端共用一份 Go 核心，CLI 是其中「被问」的形态。
 
 CLI **没有校园网能力**：不判态、不认证、不存校园网凭据。命令、退出码与字段的完整契约见 [contract.md](contract.md)。
 
@@ -91,11 +91,18 @@ kemaolife --json grades                        # 全部课程成绩与官方汇�
 kemaolife --json grades --term <YYYY-YYYY-N>   # 按开课学期筛选成绩
 kemaolife --json grades --failed               # 仅看挂科 / 未通过课程
 kemaolife --json grades sync                   # 只刷新成绩快照，不查询
+kemaolife --json classroom                     # 实时查询空教室（默认按当前时段）
+kemaolife --json classroom --campus <名/ID> --building <名/ID> --week <N> --weekday <1-7> --slots <0102,0304> --keyword <关键字>
+kemaolife --json classroom --date <YYYY-MM-DD> --slots <0102>
+kemaolife --json classroom meta [--campus <名/ID>] [--refresh] # 查学期/节次/校区（带 --campus 附带教学楼）
+kemaolife --json tenskills                     # 十项全能总览、排名、预警与明细（先联网刷新）
+kemaolife --json tenskills --module <德育|智育|体育|美育|劳育> --kind <all|regular|required>
+kemaolife --json tenskills sync                # 只刷新十项全能快照，不查询
 kemaolife --json electricity                   # 余额 + 每日用量
 kemaolife --json electricity --month <YYYY-MM> # 指定月份用量
 ```
 
-**每次课表与成绩查询都会先联网刷新一次**（课表与成绩共享教务会话，有效时省掉登录），成功直接给最新数据；断网或会话失效时自动回落旧快照并标 `stale:true` + `syncedAt`，查询照常成功（退出码 `0`）。飞行模式下也能查已缓存的整学期课表与成绩。`sync` 只在首次使用或快照被清时需要。
+**每次课表、成绩与十项全能查询都会先联网刷新一次**（课表与成绩共享教务会话 `jw/session`，十项全能使用 `sxqn/session`，有效时省掉登录），成功直接给最新数据；断网或会话失效时自动回落旧快照并标 `stale:true` + `syncedAt`，查询照常成功（退出码 `0`）。飞行模式下也能查已缓存的整学期课表、成绩与十项全能。`sync` 只在首次使用或快照被清时需要。**空教室查询（`classroom`）每次实时按需请求，不回落离线占座缓存**（`classroom meta` 可复用/刷新 `classroom/meta` 字典）。
 
 agent 固定带 `--json`、只解析 `stdout`；`stderr` 只有诊断与交互提示。全局参数（`--json` / `--config` / `--timeout` / `--verbose`）可放在子命令前后，详见 [contract.md §2](contract.md#2-cli-命令)。
 
@@ -119,6 +126,20 @@ agent 固定带 `--json`、只解析 `stdout`；`stderr` 只有诊断与交互�
 - **`evalRequired: true` 表示课程尚未评教**：此时 `score` 为 `null`、`scoreText` 为 `"请评教"`、`gpa` 为 `0`、`passed` 为 `false`，无 `--json` 表格在绩点列显示 `-`，不暴露原始分数或绩点；`--failed` 筛选会跳过未评教条目。
 - `passed` 同时覆盖百分制（`>= 60`）与等级制（「优秀 / 良好 / 中等 / 及格 / 合格」为 `true`，「不及格 / 不合格」与「未认定」为 `false`）。
 
+**空教室**
+
+- 实时按需查询，不回落离线占座缓存；`checkedAt` 为本次查询时刻。
+- `totalCount` 是上游匹配范围的教室总数，`freeCount` 是关键字过滤前所选全部 `slots` 均空闲的教室总数，`items[]` 为按 `--keyword` 过滤并按教室名与编号稳定排序后的空闲列表。
+- `--week` / `--weekday` 与 `--date` 互斥（同传返回退出码 `2`）；省略 `--campus` / `--building` / `--slots` / 日期时自动按元数据、课表快照与当前时间补齐默认条件；`--campus` 与 `--building` 均支持传名称或 ID。
+- `classroom meta` 优先读 `classroom/meta` 字典缓存（加 `--refresh` 强刷），带 `--campus` 时同层附带 `campusId` 与 `buildings`。
+
+**十项全能**
+
+- 一期包含五育达标总览 + 五级排名（`summary`）+ 缺分与未修必修预警（`warning`）+ 常规加扣分/必修明细（`items`），不做 PNG 成图、活动报名与 Excel 导出。
+- `summary` 是全量五育总览与五级排名，不随 `--module` / `--kind` 筛选改变；`regularCount` / `requiredCount` 统计当前筛选落入 `items` 的对应条数。
+- **`stale: true` 表示本次刷新失败、返回的是旧快照**：人类可读输出会提示旧快照与同步时间，回答用户时须注明 `syncedAt`。
+- `warning` 已在核心层剥离上游 HTML 标签，可直接按纯文本向用户转述；所有数据仅限本人，不传 `stuCard`。
+
 **电费**
 
 - 一次调用同时返回余额（`status`）与每日用量（`usage`），任一主请求失败整体报错，此时不要用上一次的数字冒充本次结果。
@@ -134,10 +155,10 @@ agent 固定带 `--json`、只解析 `stdout`；`stderr` 只有诊断与交互�
 | `0` | 成功 | 读 `data` |
 | `1` | 业务失败 | 读脱敏后的 `error.message`，向用户说明 |
 | `2` | 参数错误 | 修正命令后重试，不要原样重跑 |
-| `3` | 凭据缺失 / 会话失效 / 快照缺失 | 引导 `config init`、`timetable sync` 或 `grades sync` |
-| `4` | 网络或接口不可用 | 课表与成绩通常已自动回落旧快照（看 `stale`）；电费明确报错，不用缓存 |
+| `3` | 凭据缺失 / 会话失效 / 快照缺失 | 引导 `config init`、`timetable sync`、`grades sync` 或 `tenskills sync` |
+| `4` | 网络或接口不可用 | 课表、成绩与十项全能通常已自动回落旧快照（看 `stale`）；电费与空教室明确报错，不用占座/电费业务缓存 |
 
-常见错误码：`3001` 凭据缺失（引导配置）；`3002` 会话失效（刷新内部会重登一次，仍失败且有旧快照时按 `stale:true` 返回，不要把它当 `4002`）；`3003` 快照缺失 / 损坏（引导 `timetable sync` 或 `grades sync`）；`4001` 网络不可达；`4002` 响应格式异常（上游可能改版，如实告知，不要自己修正协议）；`4003` 账号密码错误；`5001` 未绑定房间（需先在 H5 页面绑定，本工具不做绑定）。
+常见错误码：`3001` 凭据缺失（引导配置）；`3002` 会话失效（刷新内部会重登一次，仍失败且有旧快照时按 `stale:true` 返回，不要把它当 `4002`）；`3003` 快照或元数据缺失 / 损坏（引导 `timetable sync`、`grades sync`、`tenskills sync` 或 `classroom meta --refresh`）；`4001` 网络不可达；`4002` 响应格式异常（上游可能改版，如实告知，不要自己修正协议）；`4003` 账号密码错误；`5001` 未绑定房间（需先在 H5 页面绑定，本工具不做绑定）。
 
 ## 6. macOS 注意事项（试验性支持）
 
@@ -161,11 +182,11 @@ xattr -d com.apple.quarantine kemaolife        # 或 xattr -r -d com.apple.quara
 
 [`skills/kemaolife/SKILL.md`](../skills/kemaolife/SKILL.md) 是配套 skill，复制到 agent 的 skill 目录即可使用，Release 也提供单独的 skill zip。skill 必须写明：
 
-1. **触发场景**：今天有什么课 / 第 N 周课表 / 某天有没有课 / 查成绩 / 查某学期成绩 / 挂科情况 / GPA / 电费还剩多少 / 版本与帮助。不含「能不能上网」——CLI 无校园网能力。
-2. **命令速查**：`kemaolife` 前缀、子命令含义、`timetable` 默认当日、`grades` 支持 `--term <YYYY-YYYY-N>` / `--failed` 与 `grades sync`、`electricity` 一条命令同时给余额与用量、周次与 `weekdayCn` 口径、`periods` 与 `time` 的含义。
-3. **输出解读**：见 §4；`stale:true` 必须向用户说明数据时间；成绩需区分官方全学期汇总（`summary` + `statsAt`）与筛选小计，遇到 `evalRequired:true` 提示先评教。
+1. **触发场景**：今天有什么课 / 第 N 周课表 / 某天有没有课 / 查成绩 / 查某学期成绩 / 挂科情况 / GPA / 查空教室 / 哪间教室没课 / 十项全能积分 / 第二课堂五育还差多少 / 电费还剩多少 / 版本与帮助。不含「能不能上网」——CLI 无校园网能力。
+2. **命令速查**：`kemaolife` 前缀、子命令含义、`timetable` 默认当日、`grades` 支持 `--term <YYYY-YYYY-N>` / `--failed` 与 `grades sync`、`classroom` 支持 `--campus` / `--building` / `--week` / `--weekday` / `--date` / `--slots` / `--keyword` 与 `classroom meta`、`tenskills` 支持 `--module` / `--kind` 与 `tenskills sync`、`electricity` 一条命令同时给余额与用量、周次与 `weekdayCn` 口径、`periods` 与 `time` 的含义。
+3. **输出解读**：见 §4；`stale:true` 必须向用户说明数据时间；成绩需区分官方全学期汇总（`summary` + `statsAt`）与筛选小计，遇到 `evalRequired:true` 提示先评教；空教室须明确是实时查询、`freeCount` 为关键字过滤前总数；十项全能区分全量 `summary` 与筛选后 `regularCount` / `requiredCount`。
 4. **失败处理**：见 §5。
-5. **隐私约束**：不复述密码、学号；不把姓名、宿舍号、`roomVerify`、教务内部 ID 拼进回复或日志，不把个人成绩单 / 绩点记录写入日志或仓库；不代查他人；`config show` 中学号恒 `****`。完整规则见 [privacy.md](privacy.md)。
+5. **隐私约束**：不复述密码、学号；不把姓名、宿舍号、`roomVerify`、教务内部 ID、学生 GUID、专业、班级、教师工号姓名拼进回复或日志，不把个人成绩单 / 绩点记录 / 十项全能个人档案写入日志或仓库；不代查他人（十项全能不传 `stuCard`）；`config show` 中学号恒 `****`。完整规则见 [privacy.md](privacy.md)。
 6. **固定用法**：所有命令带 `--json`，只解析 `stdout`。
 
 ## 8. 不做的事
