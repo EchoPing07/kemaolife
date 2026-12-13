@@ -9,7 +9,7 @@ import (
 
 // 帮助文本是纯文本，不进 JSON 信封（docs/contract.md §2）。
 
-const rootHelp = `kemaolife —— 课表、成绩与电费查询（CLI，供 agent 使用；支持 linux / darwin）
+const rootHelp = `kemaolife —— 课表、成绩、空教室、十项全能与电费查询（CLI，供 agent 使用；支持 linux / darwin）
 
 用法:
   kemaolife <命令> [参数] [全局参数]
@@ -25,6 +25,10 @@ const rootHelp = `kemaolife —— 课表、成绩与电费查询（CLI，供 ag
   timetable date <YYYY-MM-DD>       查询指定日期课表
   grades [--term <YYYY-YYYY-N>] [--failed]  查询课程成绩（默认先刷新）
   grades sync                       刷新教务成绩快照（与课表共享教务会话）
+  classroom [选项]                  实时按需查询空教室（不回落离线占座缓存）
+  classroom meta [--campus <名/ID>] [--refresh]  查询空教室学期/校区/节次/教学楼字典
+  tenskills [--module <五育>] [--kind <all|regular|required>]  查询十项全能（默认先刷新）
+  tenskills sync                    刷新十项全能快照
   electricity [--month YYYY-MM]     一次返回剩余电费与每日用量
   help <命令>                       查看子命令帮助
 
@@ -41,9 +45,10 @@ const rootHelp = `kemaolife —— 课表、成绩与电费查询（CLI，供 ag
   0 成功  1 业务失败  2 参数错误  3 凭据缺失或会话失效  4 网络或接口不可用
 
 说明:
-  课表与成绩查询每次先联网刷新，成功用最新快照（stale:false）；断网时沿用旧快照
-  并标 stale:true + syncedAt，退出码仍为 0。timetable sync / grades sync 只刷新不查询。
-  电费数据约有 1 天延迟，输出中的「数据截至」是采集时间，不是实时值。
+  课表、成绩与十项全能查询每次先联网刷新，成功用最新快照（stale:false）；断网时
+  沿用旧快照并标 stale:true + syncedAt，退出码仍为 0。* sync 只刷新不查询。
+  空教室（classroom）与电费均为实时按需查询，不使用业务缓存冒充最新结果；电费数据
+  约有 1 天延迟，输出中的「数据截至」是采集时间，不是实时值。
 `
 
 func printHelp(w interface{ Write([]byte) (int, error) }) {
@@ -106,6 +111,44 @@ var commandHelp = map[string]string{
   参数:
     --term <YYYY-YYYY-N>   按开课学期筛选（如 2025-2026-1）
     --failed               仅显示不及格 / 未通过课程（跳过未评教条目）
+
+  支持的参数: --json --config <path> --timeout <dur>
+`,
+	"classroom": `classroom —— 空教室实时查询
+
+  kemaolife classroom [--campus <名/ID>] [--building <名/ID>] [--week <N>] [--weekday <1-7>] [--date <YYYY-MM-DD>] [--slots <0102,0304>] [--keyword <关键字>]
+  kemaolife classroom meta [--campus <名/ID>] [--refresh]
+
+  空教室为实时按需查询，不回落离线占座缓存（与课表共享教务会话）；metadata
+  默认复用本地缓存，传 --refresh 强制联网更新。未指定周次与日期时默认查当天
+  （学期内按当周+当天星期，非学期或无课表快照按今日日期）；未指定大节时按当前
+  时间自动选当前/下一大节。--week/--weekday 与 --date 互斥。
+
+  参数:
+    --campus <名/ID>       按校区名称或编号筛选（meta 带此项时附带教学楼列表）
+    --building <名/ID>     按教学楼名称或编号筛选
+    --week <N>             教学周次（1-30，与 --date 互斥）
+    --weekday <1-7>        星期（1-7，与 --date 互斥）
+    --date <YYYY-MM-DD>    指定日期（与 --week/--weekday 互斥）
+    --slots <0102,0304>    大节编码，逗号分隔或重复传参（支持 0102..1112 及简写 1-6 / 1-2..11-12）
+    --keyword <关键字>     按教室名称或类型在本地做关键字过滤
+    --refresh              仅限 classroom meta：强制联网刷新元数据与教学楼字典
+
+  支持的参数: --json --config <path> --timeout <dur>
+`,
+	"tenskills": `tenskills —— 十项全能（第二课堂 / 五育十项）查询
+
+  kemaolife tenskills [--module <德育|智育|体育|美育|劳育>] [--kind <all|regular|required>]
+  kemaolife tenskills sync
+
+  默认先联网刷新十项全能快照，刷新成功输出最新数据（stale:false）；
+  刷新失败且有旧快照时自动回落旧快照（stale:true + syncedAt，退出码仍为 0）。
+  无旧快照时才按错误码映射退出。tenskills sync 只刷新不查询，失败直接报错
+  （不回落）。
+
+  参数:
+    --module <五育>                 按模块筛选：德育 / 智育 / 体育 / 美育 / 劳育
+    --kind <all|regular|required>   按类别筛选：all（全部）/ regular（常规加扣分）/ required（必修项目）
 
   支持的参数: --json --config <path> --timeout <dur>
 `,

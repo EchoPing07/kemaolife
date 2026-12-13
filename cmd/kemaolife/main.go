@@ -76,7 +76,7 @@ func run(args []string) int {
 
 func knownCommand(name string) bool {
 	switch name {
-	case "config", "timetable", "grades", "electricity":
+	case "config", "timetable", "grades", "classroom", "tenskills", "electricity":
 		return true
 	}
 	return false
@@ -91,6 +91,10 @@ func dispatch(ctx context.Context, opts options, rt *session, args []string) err
 		return cmdTimetable(ctx, opts, rt, args[1:])
 	case "grades":
 		return cmdGrades(ctx, opts, rt, args[1:])
+	case "classroom":
+		return cmdClassroom(ctx, opts, rt, args[1:])
+	case "tenskills":
+		return cmdTenSkills(ctx, opts, rt, args[1:])
 	case "electricity":
 		return cmdElectricity(ctx, opts, rt, args[1:])
 	}
