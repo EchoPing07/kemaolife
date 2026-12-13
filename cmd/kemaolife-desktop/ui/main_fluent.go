@@ -224,3 +224,85 @@ func boolFloat(b bool) float32 {
 	}
 	return 0
 }
+
+type fluentOption struct {
+	ID    string
+	Label string
+}
+
+// fluentSelect 构建 Windows 11 ComboBox 风格下拉选择器，弹层使用不透明 Surface 保证文字清晰。
+func fluentSelect(c *myui.Context, key any, selected *string, options []fluentOption, placeholder string) myui.Element {
+	p := mainPalette(c)
+	t := c.Theme()
+
+	display := placeholder
+	hasChoice := false
+	for _, opt := range options {
+		if opt.ID == *selected {
+			display = opt.Label
+			hasChoice = true
+			break
+		}
+	}
+
+	sel := myui.SelectBase(c.Key(key), selected)
+	sel.Trigger.Height(32).Padding(0, 10).Gap(8).Radius(4).
+		AlignItems(myui.Center).Justify(myui.SpaceBetween).
+		Background(p.controlBg).BorderWidth(1).
+		BorderLinearGradient(myui.LinearGradient{
+			From: p.controlBorderTop, To: p.controlBorderBottom, Angle: 180,
+		})
+	if sel.Trigger.Pressed() {
+		sel.Trigger.Background(p.controlPressed)
+	} else if sel.Trigger.Hovered() || sel.Open() {
+		sel.Trigger.Background(p.controlHover)
+	}
+	sel.Trigger.Children(func() {
+		fg := t.Text
+		if !hasChoice {
+			fg = t.TextMuted
+		}
+		myui.Text(c, display).FontSize(13).TextColor(fg).SingleLine().Grow(1).MinWidth(0)
+		myui.Icon(c, mainIcons.chevronDown).FontSize(14).TextColor(t.TextMuted).Shrink(0)
+	})
+
+	sel.Popup(func(panel myui.Element) {
+		panel.Padding(4).Radius(8).Background(t.Surface).Border(1, p.cardBorder).
+			Shadow(0, 8, 24, 0, myui.RGBA(0, 0, 0, 0.24)).MinWidth(160)
+		renderItems := func() {
+			for _, opt := range options {
+				opt := opt
+				active := *selected == opt.ID
+				item := sel.Item(opt.ID).FillWidth().Height(32).Padding(0, 10, 0, 6).Gap(8).Radius(4).
+					AlignItems(myui.Center).Justify(myui.Start)
+				switch {
+				case item.Highlighted():
+					item.Background(p.navHover)
+				case active:
+					item.Background(p.navActive)
+				}
+				item.Children(func() {
+					indColor := myui.Transparent
+					if active {
+						indColor = t.Accent
+					}
+					myui.Box(c).Width(3).Height(14).Radius(1.5).Background(indColor).Shrink(0)
+					lbl := myui.Text(c, opt.Label).FontSize(13).TextColor(t.Text).SingleLine()
+					if active {
+						lbl.FontWeight(600)
+					}
+				})
+			}
+		}
+		if len(options) > 8 {
+			myui.Scroll(c.Key(struct {
+				k any
+				s string
+			}{key, "popup-scroll"})).MaxHeight(260).FillWidth().Gap(2).Children(renderItems)
+		} else {
+			myui.Column(c).FillWidth().Gap(2).Children(renderItems)
+		}
+	})
+
+	return sel.Trigger
+}

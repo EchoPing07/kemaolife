@@ -22,17 +22,25 @@ func (a *desktopApp) openMainReady() {
 	state := a.mainState()
 	icon, _ := ui.AppIcon()
 	if err := ui.OpenMainWindow(a.wnd, icon, state, ui.MainWindowHandler{
-		OnRefreshAll:       a.refreshAll,
-		OnTimetableWeek:    a.selectTimetableWeek,
-		OnTimetableRefresh: func() { a.startTimetableSync() },
-		OnGradesEnter:      a.enterGradesSubview,
-		OnGradesRefresh:    a.refreshGrades,
-		OnGradesFilter:     a.filterGrades,
-		OnElectricityMonth: a.startElectricityQuery,
-		OnElectricityPoll:  a.startElectricityPoll,
-		OnCampusAction:     a.startCampusAction,
-		OnSaveSettings:     a.saveSettingsFromPage,
-		OnCheckUpdate:      func() { a.startUpdateCheck(true) },
+		OnRefreshAll:              a.refreshAll,
+		OnTimetableWeek:           a.selectTimetableWeek,
+		OnTimetableRefresh:        func() { a.startTimetableSync() },
+		OnGradesEnter:             a.enterGradesSubview,
+		OnGradesRefresh:           a.refreshGrades,
+		OnGradesFilter:            a.filterGrades,
+		OnClassroomEnter:          a.enterClassroomSubview,
+		OnClassroomRefreshMeta:    a.refreshClassroomMeta,
+		OnClassroomCampusChange:   a.changeClassroomCampus,
+		OnClassroomBuildingChange: a.changeClassroomBuilding,
+		OnClassroomQuery:          a.queryClassrooms,
+		OnTenSkillsEnter:          a.enterTenSkillsSubview,
+		OnTenSkillsRefresh:        a.refreshTenSkills,
+		OnTenSkillsFilter:         a.filterTenSkills,
+		OnElectricityMonth:        a.startElectricityQuery,
+		OnElectricityPoll:         a.startElectricityPoll,
+		OnCampusAction:            a.startCampusAction,
+		OnSaveSettings:            a.saveSettingsFromPage,
+		OnCheckUpdate:             func() { a.startUpdateCheck(true) },
 	}); err != nil {
 		ui.MessageBox(desktopAppName, "打开主窗口失败："+err.Error(), ui.MB_OK|ui.MB_ICONERROR)
 		return
@@ -46,9 +54,14 @@ const desktopAppName = "科贸生活"
 func (a *desktopApp) mainState() ui.MainWindowState {
 	a.viewMu.Lock()
 	state := a.view
+	state.AccountEpoch = a.accountEpoch
 	state.Version = version + " (" + commit + ")"
 	state.Days = append([]model.DaySchedule(nil), a.view.Days...)
 	state.GradesReport = cloneGradeReport(a.view.GradesReport)
+	state.ClassroomMeta = cloneClassroomMeta(a.view.ClassroomMeta)
+	state.ClassroomBuildings = append([]model.ClassroomOption(nil), a.view.ClassroomBuildings...)
+	state.ClassroomReport = cloneClassroomReport(a.view.ClassroomReport)
+	state.TenSkillsReport = cloneTenSkillsReport(a.view.TenSkillsReport)
 	electricityErr, campusErr := a.electricityErr, a.campusErr
 	a.viewMu.Unlock()
 
@@ -70,6 +83,12 @@ func (a *desktopApp) mainState() ui.MainWindowState {
 	settings := a.currentSettings()
 	state.AutoMode = settings.AutoMode
 	state.SettingsForm = desktop.ToSettingsForm(settings)
+	if state.ClassroomSavedCampusID == "" {
+		state.ClassroomSavedCampusID = settings.ClassroomCampusID
+	}
+	if state.ClassroomSavedBuildingID == "" && state.ClassroomSavedCampusID == settings.ClassroomCampusID {
+		state.ClassroomSavedBuildingID = settings.ClassroomBuildingID
+	}
 	// 今天的课表还未回来时，用本周缓存的对应天兜底，避免首帧显示「暂无」。
 	if !state.HasToday && len(state.Days) > 0 {
 		today := a.engine.Deps().Clock.Now()

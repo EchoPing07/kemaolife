@@ -6,7 +6,9 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/EchoPing07/kemaolife/internal/core/classroom"
 	"github.com/EchoPing07/kemaolife/internal/core/model"
+	"github.com/EchoPing07/kemaolife/internal/core/tenskills"
 	"github.com/EchoPing07/kemaolife/internal/desktop"
 	myui "github.com/egoist/mygo/ui"
 )
@@ -135,6 +137,25 @@ func TestCloneMainStateDoesNotAliasSlices(t *testing.T) {
 			Terms: []string{"2025-2026-1"},
 			Items: []model.GradeItem{{CourseName: "示例课程", Score: &score}},
 		},
+		ClassroomMeta: model.ClassroomMeta{
+			Campuses: []model.ClassroomOption{{ID: "C1", Name: "白云校区"}},
+			Slots:    []model.ClassroomOption{{ID: "0102", Name: "第一大节"}},
+		},
+		ClassroomBuildings: []model.ClassroomOption{{ID: "B1", Name: "1号楼"}},
+		ClassroomReport: model.ClassroomReport{
+			Slots: []model.ClassroomSlot{{Code: "0102", Name: "第一大节"}},
+			Items: []model.ClassroomItem{{ID: "R1", Name: "10-302"}},
+		},
+		TenSkillsReport: model.TenSkillsReport{
+			Summary: model.TenSkillsSummary{
+				Modules: []model.TenSkillsModule{{Key: "dy", Name: "德育", Total: 35}},
+			},
+			Warning: model.TenSkillsWarning{
+				MissingScores:   []string{"体育缺 2 分"},
+				MissingRequired: []string{"安全教育"},
+			},
+			Items: []model.TenSkillsItem{{Kind: "regular", Module: "德育", Name: "志愿活动"}},
+		},
 		Report: model.ElectricityReport{Status: model.ElectricityStatus{
 			DailyAvg: &avg, EstimatedDays: &days,
 		}, Usage: model.ElectricityUsage{Days: []model.DayUsage{{Use: 1}}}},
@@ -144,11 +165,29 @@ func TestCloneMainStateDoesNotAliasSlices(t *testing.T) {
 	s.Days[0].Entries[0].Name = "changed"
 	s.GradesReport.Terms[0] = "changed"
 	s.GradesReport.Items[0].CourseName = "changed"
+	s.ClassroomMeta.Campuses[0].Name = "changed"
+	s.ClassroomMeta.Slots[0].Name = "changed"
+	s.ClassroomBuildings[0].Name = "changed"
+	s.ClassroomReport.Slots[0].Name = "changed"
+	s.ClassroomReport.Items[0].Name = "changed"
+	s.TenSkillsReport.Summary.Modules[0].Name = "changed"
+	s.TenSkillsReport.Warning.MissingScores[0] = "changed"
+	s.TenSkillsReport.Warning.MissingRequired[0] = "changed"
+	s.TenSkillsReport.Items[0].Name = "changed"
 	s.Report.Usage.Days[0].Use = 99
 	avg, days, score = 0, 0, 0
 	if clone.Today.Entries[0].Name != "A" || clone.Days[0].Entries[0].Name != "B" ||
 		clone.GradesReport.Terms[0] != "2025-2026-1" || clone.GradesReport.Items[0].CourseName != "示例课程" ||
 		*clone.GradesReport.Items[0].Score != 88.0 ||
+		clone.ClassroomMeta.Campuses[0].Name != "白云校区" ||
+		clone.ClassroomMeta.Slots[0].Name != "第一大节" ||
+		clone.ClassroomBuildings[0].Name != "1号楼" ||
+		clone.ClassroomReport.Slots[0].Name != "第一大节" ||
+		clone.ClassroomReport.Items[0].Name != "10-302" ||
+		clone.TenSkillsReport.Summary.Modules[0].Name != "德育" ||
+		clone.TenSkillsReport.Warning.MissingScores[0] != "体育缺 2 分" ||
+		clone.TenSkillsReport.Warning.MissingRequired[0] != "安全教育" ||
+		clone.TenSkillsReport.Items[0].Name != "志愿活动" ||
 		clone.Report.Usage.Days[0].Use != 1 || *clone.Report.Status.DailyAvg != 2.5 ||
 		*clone.Report.Status.EstimatedDays != 4 {
 		t.Fatal("MainWindowState 必须持有 DTO 切片与可选值的副本")
@@ -691,5 +730,370 @@ func TestGradesEmptyStateErrorPreservationAndDarkTheme(t *testing.T) {
 	}
 	if ttErr.Image() == nil {
 		t.Fatal("深色主题课程成绩子视图渲染失败")
+	}
+}
+
+func sampleClassroomReport() model.ClassroomReport {
+	return model.ClassroomReport{
+		Term:         "2026-2027-1",
+		CampusID:     "C1",
+		CampusName:   "白云校区",
+		BuildingID:   "B1",
+		BuildingName: "1号教学楼",
+		Mode:         classroom.ModeWeek,
+		Week:         12,
+		Weekday:      3,
+		Slots: []model.ClassroomSlot{
+			{Code: classroom.Slot0102, Name: "第一大节", StartTime: "08:30", EndTime: "10:00"},
+			{Code: classroom.Slot0304, Name: "第二大节", StartTime: "10:20", EndTime: "11:50"},
+		},
+		TotalCount: 10,
+		FreeCount:  2,
+		Items: []model.ClassroomItem{
+			{ID: "R101", Name: "1-302", Seats: "(60/60)", RoomType: "多媒体教室"},
+			{ID: "R102", Name: "1-405实训室", Seats: "(40/40)", RoomType: "机房"},
+		},
+		CheckedAt: "2026-12-10T10:05:00+08:00",
+	}
+}
+
+func sampleTenSkillsReport(allMet bool) model.TenSkillsReport {
+	metCount := 3
+	warning := model.TenSkillsWarning{
+		AsOfDate:              "2026-12-10",
+		Stage:                 "大二",
+		ClassCompletedPercent: "65%",
+		SummaryText:           "当前尚有 2 个五育维度未达标，请尽快补修。",
+		MissingScores:         []string{"体育缺 4 分", "劳育缺 6 分"},
+		MissingRequired:       []string{"劳动教育实践"},
+	}
+	tyMet, lyMet := false, false
+	tyDef, lyDef := 4.0, 6.0
+	if allMet {
+		metCount = 5
+		tyMet, lyMet = true, true
+		tyDef, lyDef = 0, 0
+		warning = model.TenSkillsWarning{
+			AsOfDate:    "2026-12-10",
+			SummaryText: "已完成本阶段全部置换要求。",
+		}
+	}
+	return model.TenSkillsReport{
+		SyncedAt: "2026-12-10T10:00:00+08:00",
+		Summary: model.TenSkillsSummary{
+			BaseScore:   60,
+			TotalScore:  88.5,
+			MetCount:    metCount,
+			ModuleCount: 5,
+			Rank: model.TenSkillsRank{
+				School:  "120/5000",
+				College: "18/600",
+				Class:   "3/45",
+			},
+			Modules: []model.TenSkillsModule{
+				{Key: "dy", Name: "德育", Bonus: 16, Deduction: 0, Total: 36, ScoreLine: 32, Met: true, StatusText: "已达标"},
+				{Key: "zy", Name: "智育", Bonus: 12, Deduction: 1, Total: 26, ScoreLine: 24, Met: true, StatusText: "已达标"},
+				{Key: "ty", Name: "体育", Bonus: 8, Deduction: 0, Total: 16, ScoreLine: 20, Met: tyMet, Deficit: tyDef},
+				{Key: "my", Name: "美育", Bonus: 10, Deduction: 0, Total: 18, ScoreLine: 16, Met: true, StatusText: "已达标"},
+				{Key: "ly", Name: "劳育", Bonus: 4, Deduction: 0, Total: 10, ScoreLine: 16, Met: lyMet, Deficit: lyDef},
+			},
+		},
+		Warning:       warning,
+		RegularCount:  2,
+		RequiredCount: 1,
+		Items: []model.TenSkillsItem{
+			{
+				Kind:        tenskills.KindRegular,
+				Module:      "德育",
+				SubCategory: "志愿公益",
+				Direction:   "加分",
+				Name:        "迎新志愿服务",
+				Activity:    "2026 秋季迎新活动",
+				Level:       "校级",
+				Award:       "优秀志愿者",
+				Note:        "全程参与志愿引导",
+				Score:       3.5,
+				AwardedAt:   "2026-09-12",
+				Source:      "第二课堂平台",
+			},
+			{
+				Kind:        tenskills.KindRegular,
+				Module:      "智育",
+				SubCategory: "纪律规范",
+				Direction:   "扣分",
+				Name:        "考勤扣分示例",
+				Score:       -1,
+				AwardedAt:   "2026-10-05",
+			},
+			{
+				Kind:      tenskills.KindRequired,
+				Module:    "美育",
+				Direction: "加分",
+				Name:      "美育素质必修课",
+				Score:     6,
+				AwardedAt: "2026-11-01",
+				Source:    "必修模块",
+			},
+		},
+	}
+}
+
+func TestAcademicOverviewThreeEntryCards(t *testing.T) {
+	// 1. 无缓存时：展示三张卡片与默认副标题。
+	wEmpty := testMainWindow(mainPageAcademic)
+	var enteredClassroom, enteredTenSkills int
+	wEmpty.handler.OnClassroomEnter = func() { enteredClassroom++ }
+	wEmpty.handler.OnTenSkillsEnter = func(string, string) { enteredTenSkills++ }
+
+	ttEmpty := myui.NewTester(wEmpty.view, 1180, 760)
+	for _, want := range []string{
+		"课程成绩", "空教室", "按校区与节次查询空闲教室",
+		"十项全能", "第二课堂五育积分与达标进度",
+	} {
+		if !ttEmpty.HasText(want) {
+			t.Fatalf("教务总览页（无缓存）缺少 %q；当前文本：%q", want, ttEmpty.Texts())
+		}
+	}
+
+	if err := ttEmpty.Click("空教室"); err != nil {
+		t.Fatal(err)
+	}
+	if enteredClassroom != 1 || wEmpty.academicSubPage != academicSubClassroom {
+		t.Fatalf("点击空教室未进入子视图: entered=%d sub=%d", enteredClassroom, wEmpty.academicSubPage)
+	}
+
+	// 2. 有十项全能缓存时：展示总分、达标数与同步时间，并可进入十项全能子视图。
+	wCached := testMainWindow(mainPageAcademic)
+	wCached.state.HasTenSkills = true
+	wCached.state.TenSkillsSyncedAt = "2026-12-10 10:00"
+	wCached.state.TenSkillsReport = sampleTenSkillsReport(false)
+	wCached.handler.OnTenSkillsEnter = func(string, string) { enteredTenSkills++ }
+
+	ttCached := myui.NewTester(wCached.view, 1180, 760)
+	for _, want := range []string{"十项全能", "总分 88.5 · 达标 3/5", "同步于 2026-12-10 10:00"} {
+		if !ttCached.HasText(want) {
+			t.Fatalf("教务总览页（有缓存）缺少 %q；当前文本：%q", want, ttCached.Texts())
+		}
+	}
+	if err := ttCached.Click("十项全能"); err != nil {
+		t.Fatal(err)
+	}
+	if enteredTenSkills != 1 || wCached.academicSubPage != academicSubTenSkills {
+		t.Fatalf("点击十项全能未进入子视图: entered=%d sub=%d", enteredTenSkills, wCached.academicSubPage)
+	}
+}
+
+func TestClassroomSubviewFlowLocalFilterAndDarkTheme(t *testing.T) {
+	w := testMainWindow(mainPageAcademic)
+	w.academicSubPage = academicSubClassroom
+	w.state.HasClassroomMeta = true
+	w.state.ClassroomMeta = model.ClassroomMeta{
+		Term: "2026-2027-1",
+		Campuses: []model.ClassroomOption{
+			{ID: "C1", Name: "白云校区"},
+			{ID: "C2", Name: "天河校区"},
+		},
+		Slots:     classroom.DefaultSlots(),
+		UpdatedAt: "2026-12-10T09:00:00+08:00",
+	}
+	w.state.ClassroomDefaults = desktop.ClassroomDefaults{
+		Mode:     classroom.ModeWeek,
+		Week:     12,
+		LastWeek: 18,
+		Weekday:  3,
+		Date:     "2026-12-10",
+		SlotCode: classroom.Slot0102,
+	}
+	w.state.ClassroomBuildingsCampus = "C1"
+	w.state.ClassroomBuildings = []model.ClassroomOption{
+		{ID: "B1", Name: "1号教学楼"},
+	}
+	w.state.HasClassroomReport = true
+	w.state.ClassroomReport = sampleClassroomReport()
+
+	var gotQuery model.ClassroomQuery
+	var queryCount, refreshMetaCount int
+	w.handler.OnClassroomQuery = func(q model.ClassroomQuery) {
+		queryCount++
+		gotQuery = q
+	}
+	w.handler.OnClassroomRefreshMeta = func(string) {
+		refreshMetaCount++
+	}
+
+	tt := myui.NewTester(w.view, 1180, 760)
+	for _, want := range []string{
+		"空教室", "2026-2027-1", "第 12 周", "0102", "0304",
+		"空闲 2 / 共 10 间", "1-302", "座位 (60/60)", "多媒体教室", "1-405实训室",
+	} {
+		if !tt.HasText(want) {
+			t.Fatalf("空教室子视图缺少 %q；当前文本：%q", want, tt.Texts())
+		}
+	}
+
+	// 多选第二个大节 0304 后点击查询。
+	if err := tt.Click("0304"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("查询"); err != nil {
+		t.Fatal(err)
+	}
+	if queryCount != 1 || gotQuery.Week != 12 || gotQuery.Weekday != 3 ||
+		!reflect.DeepEqual(gotQuery.Slots, []string{classroom.Slot0102, classroom.Slot0304}) {
+		t.Fatalf("空教室查询参数异常: count=%d q=%+v", queryCount, gotQuery)
+	}
+
+	// 点击刷新字典。
+	if err := tt.Click("刷新字典"); err != nil {
+		t.Fatal(err)
+	}
+	if refreshMetaCount != 1 {
+		t.Fatalf("点击刷新字典应触发 OnClassroomRefreshMeta, got %d", refreshMetaCount)
+	}
+
+	// 切换按日期模式再查询。
+	if err := tt.Click("按日期"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("查询"); err != nil {
+		t.Fatal(err)
+	}
+	if queryCount != 2 || gotQuery.Date != "2026-12-10" || gotQuery.Week != 0 {
+		t.Fatalf("按日期模式查询参数异常: q=%+v", gotQuery)
+	}
+
+	// 本地关键字过滤。
+	w.classroomKeyword = "实训"
+	ttFiltered := myui.NewTester(w.view, 1180, 760)
+	if !ttFiltered.HasText("1-405实训室") || ttFiltered.HasText("1-302") || !ttFiltered.HasText("过滤命中 1 间") {
+		t.Fatalf("本地关键字过滤结果异常；当前文本：%q", ttFiltered.Texts())
+	}
+
+	// 过滤无结果时展示清空按钮。
+	w.classroomKeyword = "不存在的教室"
+	ttNoMatch := myui.NewTester(w.view, 1180, 760)
+	if !ttNoMatch.HasText("没有匹配关键词的空闲教室") {
+		t.Fatalf("无匹配时应展示空态；当前文本：%q", ttNoMatch.Texts())
+	}
+	if err := ttNoMatch.Click("清空过滤词"); err != nil {
+		t.Fatal(err)
+	}
+	if w.classroomKeyword != "" {
+		t.Fatal("点击清空过滤词应重置关键字")
+	}
+
+	// 深色主题与最小窗口尺寸渲染 + 返回教务。
+	w.state.ClassroomError = "教务接口暂时不可用"
+	ttDark := myui.NewTester(w.view, 960, 640)
+	ttDark.SetDark(true)
+	if !ttDark.HasText("教务接口暂时不可用") || ttDark.Image() == nil {
+		t.Fatal("深色主题空教室子视图渲染失败")
+	}
+	if err := ttDark.Click("返回教务"); err != nil {
+		t.Fatal(err)
+	}
+	if w.academicSubPage != academicSubOverview {
+		t.Fatalf("点击返回教务应回到总览页, got %d", w.academicSubPage)
+	}
+}
+
+func TestTenSkillsSubviewWarningProgressFilterDialogAndDarkTheme(t *testing.T) {
+	w := testMainWindow(mainPageAcademic)
+	w.academicSubPage = academicSubTenSkills
+	w.state.HasTenSkills = true
+	w.state.TenSkillsSyncedAt = "2026-12-10 10:00"
+	w.state.TenSkillsReport = sampleTenSkillsReport(false)
+
+	var refreshed, filtered int
+	var gotModule, gotKind string
+	w.handler.OnTenSkillsRefresh = func(mod, kind string) {
+		refreshed++
+		gotModule, gotKind = mod, kind
+	}
+	w.handler.OnTenSkillsFilter = func(mod, kind string) {
+		filtered++
+		gotModule, gotKind = mod, kind
+	}
+
+	tt := myui.NewTester(w.view, 1180, 760)
+	for _, want := range []string{
+		"十项全能", "88.5", "60", "达标 3/5",
+		"全校", "120/5000", "学院", "18/600", "班级", "3/45",
+		"达标预警提醒", "当前尚有 2 个五育维度未达标，请尽快补修。", "体育缺 4 分", "劳动教育实践",
+		"德育", "智育", "体育", "美育", "劳育",
+		"迎新志愿服务", "考勤扣分示例", "美育素质必修课",
+	} {
+		if !tt.HasText(want) {
+			t.Fatalf("十项全能子视图缺少 %q；当前文本：%q", want, tt.Texts())
+		}
+	}
+	// 非空排名才展示：sample 中 Grade 与 Major 为空，不应渲染「年级」「专业」排名胶囊。
+	if tt.HasText("年级") || tt.HasText("专业") {
+		t.Fatalf("空的排名维度不应展示；当前文本：%q", tt.Texts())
+	}
+
+	// 手动刷新。
+	if err := tt.Click("刷新"); err != nil {
+		t.Fatal(err)
+	}
+	if refreshed != 1 {
+		t.Fatalf("点击刷新应触发 OnTenSkillsRefresh, got %d", refreshed)
+	}
+
+	// 切换分段与模块过滤（纯本地）。
+	if err := tt.Click("必修项目"); err != nil {
+		t.Fatal(err)
+	}
+	if filtered != 1 || gotKind != tenskills.KindRequired || gotModule != "" {
+		t.Fatalf("切换必修项目筛选异常: filtered=%d mod=%q kind=%q", filtered, gotModule, gotKind)
+	}
+	if err := tt.Click("德"); err != nil {
+		t.Fatal(err)
+	}
+	if filtered != 2 || gotModule != "德育" || gotKind != tenskills.KindRequired {
+		t.Fatalf("切换德育筛选异常: filtered=%d mod=%q kind=%q", filtered, gotModule, gotKind)
+	}
+
+	// 点击明细项弹出详情弹窗并关闭。
+	if err := tt.Click("迎新志愿服务"); err != nil {
+		t.Fatal(err)
+	}
+	if !w.tenSkillsDialogOpen {
+		t.Fatal("点击十项全能明细行应打开详情弹窗")
+	}
+	ttDlg := myui.NewTester(w.view, 1180, 760)
+	for _, want := range []string{"迎新志愿服务", "2026 秋季迎新活动", "志愿公益", "优秀志愿者", "全程参与志愿引导", "第二课堂平台", "关闭"} {
+		if !ttDlg.HasText(want) {
+			t.Fatalf("十项全能详情弹窗缺少 %q；当前文本：%q", want, ttDlg.Texts())
+		}
+	}
+	if err := ttDlg.Click("关闭"); err != nil {
+		t.Fatal(err)
+	}
+	if w.tenSkillsDialogOpen {
+		t.Fatal("点击关闭后应关闭十项全能详情弹窗")
+	}
+
+	// 全部达标态：温和展示已达标横幅。
+	w.state.TenSkillsReport = sampleTenSkillsReport(true)
+	ttMet := myui.NewTester(w.view, 1180, 760)
+	if !ttMet.HasText("五育积分与必修项目均已达标") || ttMet.HasText("达标预警提醒") {
+		t.Fatalf("全部达标态应温和提示已达标且不显示预警框；当前文本：%q", ttMet.Texts())
+	}
+
+	// 无缓存空态。
+	wEmpty := testMainWindow(mainPageAcademic)
+	wEmpty.academicSubPage = academicSubTenSkills
+	ttEmpty := myui.NewTester(wEmpty.view, 960, 640)
+	if !ttEmpty.HasText("尚未同步十项全能") {
+		t.Fatalf("无快照时应展示空态引导；当前文本：%q", ttEmpty.Texts())
+	}
+
+	// 深色主题与错误保留态。
+	w.state.TenSkillsError = "十项全能服务暂时不可用"
+	ttDark := myui.NewTester(w.view, 960, 640)
+	ttDark.SetDark(true)
+	if !ttDark.HasText("十项全能服务暂时不可用") || !ttDark.HasText("88.5") || ttDark.Image() == nil {
+		t.Fatal("深色主题十项全能子视图渲染失败")
 	}
 }

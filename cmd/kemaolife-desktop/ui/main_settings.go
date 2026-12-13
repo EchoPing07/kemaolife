@@ -74,8 +74,8 @@ func (w *mainWindow) paintSettings(c *myui.Context) {
 				})
 
 				settingsGroup(c, "教务与电费", func() {
-					w.settingsInputRow(c, mainIcons.user, "student-id", "学号", "用于电费与课表查询", &w.settings.StudentID, "请输入学号", false, 240)
-					w.settingsInputRow(c, mainIcons.key, "edu-password", "教务密码", "仅用于课表同步，留空保持已保存密码不变", &w.settings.EduPassword, "留空保持不变", true, 240)
+					w.settingsInputRow(c, mainIcons.user, "student-id", "学号", "用于电费、课表、成绩、空教室与十项全能查询", &w.settings.StudentID, "请输入学号", false, 240)
+					w.settingsInputRow(c, mainIcons.key, "edu-password", "教务密码", "用于课表、成绩、空教室与十项全能同步，留空保持已保存密码不变", &w.settings.EduPassword, "留空保持不变", true, 240)
 					w.settingsInputRow(c, mainIcons.building, "customer-code", "学校代码", "留空使用内置默认 3126", &w.settings.CustomerCode, "默认 3126", false, 240)
 				})
 

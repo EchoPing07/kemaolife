@@ -12,79 +12,264 @@ import (
 )
 
 func (w *mainWindow) paintAcademic(c *myui.Context) {
-	if w.academicSubPage == academicSubGrades {
+	switch w.academicSubPage {
+	case academicSubGrades:
 		w.paintGradesSubview(c)
-		return
+	case academicSubClassroom:
+		w.paintClassroomSubview(c)
+	case academicSubTenSkills:
+		w.paintTenSkillsSubview(c)
+	default:
+		w.paintAcademicOverview(c)
 	}
-	w.paintAcademicOverview(c)
 }
 
 func (w *mainWindow) paintAcademicOverview(c *myui.Context) {
 	t := c.Theme()
 	p := mainPalette(c)
-	summary := w.state.GradesReport.Summary
+	windowW, _ := c.Size()
+	contentW := windowW - w.sidebarWidth() - 56
+	cols := 3
+	if contentW < 780 {
+		cols = 2
+	}
+
+	gradeSummary := w.state.GradesReport.Summary
+	tsSummary := w.state.TenSkillsReport.Summary
+	tsModCount := tsSummary.ModuleCount
+	if tsModCount <= 0 {
+		tsModCount = 5
+	}
 
 	myui.Column(c).Fill().Children(func() {
 		myui.Column(c).Shrink(0).FillWidth().Padding(22, 28, 12, 28).Children(func() {
-			pageHeader(c, "教务", "教务功能入口与学业信息", nil)
+			pageHeader(c, "教务", "课程成绩、空教室查询与第二课堂十项全能", nil)
 		})
 
 		myui.Scroll(c.Key("academic-hub-scroll")).Grow(1).Height(0).FillWidth().Padding(4, 28, 24, 28).Children(func() {
 			myui.Column(c).FillWidth().Gap(16).Children(func() {
 				settingsGroup(c, "可用功能", func() {
-					// 可扩展的功能卡片容器：后续新增教务模块直接在此追加卡片。
-					card := myui.ButtonBase(c.Key("academic-entry-grades")).FillWidth().
-						Padding(18, 20).Gap(16).Radius(8).AlignItems(myui.Center).Justify(myui.Start).
-						Background(p.card).Border(1, p.cardBorder).Shadow(0, 1, 2, 0, p.cardShadow).
-						Label("课程成绩")
-					if card.Pressed() {
-						card.Background(p.navPressed)
-					} else if card.Hovered() {
-						card.Background(p.cardHover)
-					}
-
-					card.Children(func() {
-						myui.Box(c).Size(44, 44).Radius(8).Center().Shrink(0).
-							Background(p.accentSoft).Border(1, p.accentBorder).Children(func() {
-							myui.Icon(c, mainIcons.award).FontSize(22).TextColor(t.Accent)
-						})
-
-						myui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
-							myui.Row(c).AlignItems(myui.Center).Gap(8).Children(func() {
-								myui.Text(c, "课程成绩").FontSize(16).FontWeight(600).TextColor(t.Text)
-								if w.state.HasGrades {
-									mainBadge(c, strconv.Itoa(summary.CourseCount)+" 门课程", t.Accent, p.accentSoft, false)
-								} else {
-									mainBadge(c, "未同步", t.TextMuted, p.cardSubtle, false)
-								}
-							})
-							myui.Text(c, "查看各学期课程成绩、官方 GPA 汇总与单科修读明细").
-								FontSize(12).TextColor(t.TextMuted)
-							if w.state.HasGrades {
-								summaryText := "GPA " + formatGradeFloat(summary.GPA, 2) +
-									" · 总学分 " + formatCompactFloat(summary.TotalCredits) +
-									" · 同步于 " + mainTextOr(w.state.GradesSyncedAt, "—")
-								myui.Text(c, summaryText).FontSize(12).FontWeight(500).
-									TextColor(t.Text).FontFeatures("tnum")
-							} else {
-								myui.Text(c, "点击进入后读取本地快照，并按需同步最新成绩").
-									FontSize(11).TextColor(t.TextMuted)
-							}
-						})
-
-						myui.Icon(c, mainIcons.chevronRight).FontSize(16).TextColor(t.TextMuted).Shrink(0)
-					})
-
-					if card.Clicked() {
-						w.academicSubPage = academicSubGrades
-						w.gradeDialogOpen = false
-						if w.handler.OnGradesEnter != nil {
-							w.handler.OnGradesEnter(w.gradeTerm, w.gradeOnlyFailed)
+					myui.Grid(c).Columns(cols).Gap(14).FillWidth().Children(func() {
+						// 1. 课程成绩
+						gradeBadgeText := "未同步"
+						gradeBadgeFg, gradeBadgeBg := t.TextMuted, p.cardSubtle
+						gradeHighlight := ""
+						gradeHint := "点击进入后读取本地快照，并按需同步最新成绩"
+						if w.state.HasGrades {
+							gradeBadgeText = strconv.Itoa(gradeSummary.CourseCount) + " 门课程"
+							gradeBadgeFg, gradeBadgeBg = t.Accent, p.accentSoft
+							gradeHighlight = "GPA " + formatGradeFloat(gradeSummary.GPA, 2) +
+								" · 总学分 " + formatCompactFloat(gradeSummary.TotalCredits) +
+								" · 同步于 " + mainTextOr(w.state.GradesSyncedAt, "—")
+							gradeHint = ""
 						}
-					}
+						if academicEntryCard(c, "academic-entry-grades", academicCardSpec{
+							icon:          mainIcons.award,
+							iconFg:        t.Accent,
+							iconBg:        p.accentSoft,
+							iconBorder:    p.accentBorder,
+							title:         "课程成绩",
+							badgeText:     gradeBadgeText,
+							badgeFg:       gradeBadgeFg,
+							badgeBg:       gradeBadgeBg,
+							subtitle:      "查看各学期课程成绩、官方 GPA 汇总与单科修读明细",
+							highlightText: gradeHighlight,
+							hintText:      gradeHint,
+							actionLabel:   "查看成绩",
+						}).Clicked() {
+							w.academicSubPage = academicSubGrades
+							w.gradeDialogOpen = false
+							w.tenSkillsDialogOpen = false
+							if w.handler.OnGradesEnter != nil {
+								w.handler.OnGradesEnter(w.gradeTerm, w.gradeOnlyFailed)
+							}
+						}
+
+						// 2. 空教室
+						crBadgeText := "实时查询"
+						crBadgeFg, crBadgeBg := t.TextMuted, p.cardSubtle
+						if w.state.HasClassroomMeta && strings.TrimSpace(w.state.ClassroomMeta.Term) != "" {
+							crBadgeText = w.state.ClassroomMeta.Term
+							crBadgeFg, crBadgeBg = t.Accent, p.accentSoft
+						}
+						crHighlight := ""
+						crHint := "支持按周次或日期筛选、多节连查与关键词过滤"
+						if w.state.HasClassroomReport {
+							crHighlight = "上次查询：空闲 " + strconv.Itoa(w.state.ClassroomReport.FreeCount) +
+								" / 共 " + strconv.Itoa(w.state.ClassroomReport.TotalCount) + " 间"
+							crHint = ""
+						}
+						if academicEntryCard(c, "academic-entry-classroom", academicCardSpec{
+							icon:          mainIcons.building,
+							iconFg:        t.Accent,
+							iconBg:        p.accentSoft,
+							iconBorder:    p.accentBorder,
+							title:         "空教室",
+							badgeText:     crBadgeText,
+							badgeFg:       crBadgeFg,
+							badgeBg:       crBadgeBg,
+							subtitle:      "按校区与节次查询空闲教室",
+							highlightText: crHighlight,
+							hintText:      crHint,
+							actionLabel:   "查询空教室",
+						}).Clicked() {
+							w.academicSubPage = academicSubClassroom
+							w.gradeDialogOpen = false
+							w.tenSkillsDialogOpen = false
+							if w.handler.OnClassroomEnter != nil {
+								w.handler.OnClassroomEnter()
+							}
+						}
+
+						// 3. 十项全能
+						tsBadgeText := "未同步"
+						tsBadgeFg, tsBadgeBg := t.TextMuted, p.cardSubtle
+						tsIconFg, tsIconBg, tsIconBorder := t.Accent, p.accentSoft, p.accentBorder
+						tsSubtitle := "第二课堂五育积分与达标进度"
+						tsHighlight := ""
+						tsHint := "点击进入后读取本地快照，并按需同步最新积分"
+						if w.state.HasTenSkills {
+							tsBadgeText = "达标 " + strconv.Itoa(tsSummary.MetCount) + "/" + strconv.Itoa(tsModCount)
+							if tsSummary.MetCount >= tsModCount {
+								tsBadgeFg, tsBadgeBg = t.Success, p.successSoft
+								tsIconFg, tsIconBg, tsIconBorder = t.Success, p.successSoft, p.successBorder
+							} else {
+								tsBadgeFg, tsBadgeBg = t.Accent, p.accentSoft
+							}
+							tsSubtitle = "总分 " + formatCompactFloat(tsSummary.TotalScore) +
+								" · 达标 " + strconv.Itoa(tsSummary.MetCount) + "/" + strconv.Itoa(tsModCount)
+							tsHighlight = "同步于 " + mainTextOr(w.state.TenSkillsSyncedAt, "—")
+							tsHint = ""
+						}
+						if academicEntryCard(c, "academic-entry-tenskills", academicCardSpec{
+							icon:          mainIcons.trophy,
+							iconFg:        tsIconFg,
+							iconBg:        tsIconBg,
+							iconBorder:    tsIconBorder,
+							title:         "十项全能",
+							badgeText:     tsBadgeText,
+							badgeFg:       tsBadgeFg,
+							badgeBg:       tsBadgeBg,
+							subtitle:      tsSubtitle,
+							highlightText: tsHighlight,
+							hintText:      tsHint,
+							actionLabel:   "查看积分",
+						}).Clicked() {
+							w.academicSubPage = academicSubTenSkills
+							w.gradeDialogOpen = false
+							w.tenSkillsDialogOpen = false
+							if w.handler.OnTenSkillsEnter != nil {
+								w.handler.OnTenSkillsEnter(w.tenSkillsModule, w.tenSkillsKind)
+							}
+						}
+					})
 				})
 			})
 		})
+	})
+}
+
+type academicCardSpec struct {
+	icon          *myui.SVG
+	iconFg        myui.Color
+	iconBg        myui.Color
+	iconBorder    myui.Color
+	title         string
+	badgeText     string
+	badgeFg       myui.Color
+	badgeBg       myui.Color
+	subtitle      string
+	highlightText string
+	hintText      string
+	actionLabel   string
+}
+
+func academicEntryCard(c *myui.Context, key string, spec academicCardSpec) myui.Element {
+	t := c.Theme()
+	p := mainPalette(c)
+
+	card := myui.ButtonBase(c.Key(key)).FillWidth().MinHeight(176).Padding(18, 20).Radius(8).
+		Background(p.card).Border(1, p.cardBorder).Shadow(0, 1, 2, 0, p.cardShadow).
+		AlignItems(myui.Stretch).Justify(myui.Start).Label(spec.title)
+	if card.Pressed() {
+		card.Background(p.navPressed)
+	} else if card.Hovered() {
+		card.Background(p.cardHover)
+	}
+
+	card.Children(func() {
+		myui.Column(c).FillWidth().Grow(1).Gap(12).Children(func() {
+			myui.Row(c).FillWidth().AlignItems(myui.Center).Justify(myui.SpaceBetween).Gap(8).Children(func() {
+				myui.Box(c).Size(42, 42).Radius(8).Center().Shrink(0).
+					Background(spec.iconBg).Border(1, spec.iconBorder).Children(func() {
+					myui.Icon(c, spec.icon).FontSize(20).TextColor(spec.iconFg)
+				})
+				if spec.badgeText != "" {
+					mainBadge(c, spec.badgeText, spec.badgeFg, spec.badgeBg, false)
+				}
+			})
+
+			myui.Column(c).FillWidth().Gap(5).Children(func() {
+				myui.Text(c, spec.title).FontSize(16).FontWeight(600).TextColor(t.Text)
+				if spec.subtitle != "" {
+					myui.Text(c, spec.subtitle).FontSize(12).TextColor(t.TextMuted).FontFeatures("tnum")
+				}
+				if spec.highlightText != "" {
+					myui.Text(c, spec.highlightText).FontSize(12).FontWeight(500).
+						TextColor(t.Text).FontFeatures("tnum")
+				} else if spec.hintText != "" {
+					myui.Text(c, spec.hintText).FontSize(11).TextColor(t.TextMuted)
+				}
+			})
+
+			myui.Spacer(c)
+
+			myui.Row(c).FillWidth().AlignItems(myui.Center).Justify(myui.SpaceBetween).
+				Padding(8, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(p.hairline).Children(func() {
+				myui.Text(c, spec.actionLabel).FontSize(12).FontWeight(500).TextColor(t.Accent).SingleLine()
+				myui.Icon(c, mainIcons.chevronRight).FontSize(15).TextColor(t.TextMuted).Shrink(0)
+			})
+		})
+	})
+	return card
+}
+
+// paintAcademicBreadcrumb 绘制教务子视图统一的 Win11 顶部面包屑导航栏（← 教务 / <title>）。
+func (w *mainWindow) paintAcademicBreadcrumb(c *myui.Context, backKey, title string, rightActions func()) {
+	t := c.Theme()
+	p := mainPalette(c)
+
+	myui.Row(c).FillWidth().AlignItems(myui.Center).Gap(12).Children(func() {
+		myui.Row(c).Grow(1).MinWidth(0).AlignItems(myui.Center).Gap(6).Children(func() {
+			backBtn := myui.ButtonBase(c.Key(backKey)).Height(32).Padding(0, 10, 0, 8).
+				Gap(6).Radius(4).AlignItems(myui.Center).Justify(myui.Center).
+				Label("返回教务").Tooltip("返回教务")
+			if backBtn.Pressed() {
+				backBtn.Background(p.navPressed)
+			} else if backBtn.Hovered() {
+				backBtn.Background(p.navHover)
+			}
+			backFg := t.TextMuted
+			if backBtn.Hovered() || backBtn.Pressed() {
+				backFg = t.Text
+			}
+			backBtn.Children(func() {
+				myui.Icon(c, mainIcons.arrowLeft).FontSize(15).TextColor(backFg)
+				myui.Text(c, "教务").FontSize(18).FontWeight(500).TextColor(backFg).SingleLine()
+			})
+			if backBtn.Clicked() {
+				w.academicSubPage = academicSubOverview
+				w.gradeDialogOpen = false
+				w.tenSkillsDialogOpen = false
+			}
+
+			myui.Text(c, "/").FontSize(18).TextColor(t.TextMuted)
+			myui.Text(c, title).FontSize(22).FontWeight(600).TextColor(t.Text).SingleLine()
+		})
+
+		if rightActions != nil {
+			myui.Row(c).Shrink(0).AlignItems(myui.Center).Gap(10).Children(rightActions)
+		}
 	})
 }
 
@@ -97,49 +282,21 @@ func (w *mainWindow) paintGradesSubview(c *myui.Context) {
 	myui.Column(c).Fill().Children(func() {
 		// 顶部类 Win11 面包屑导航栏 + 同步时间与「刷新成绩」操作区。
 		myui.Column(c).Shrink(0).FillWidth().Padding(22, 28, 10, 28).Gap(10).Children(func() {
-			myui.Row(c).FillWidth().AlignItems(myui.Center).Gap(12).Children(func() {
-				myui.Row(c).Grow(1).MinWidth(0).AlignItems(myui.Center).Gap(6).Children(func() {
-					backBtn := myui.ButtonBase(c.Key("grades-back")).Height(32).Padding(0, 10, 0, 8).
-						Gap(6).Radius(4).AlignItems(myui.Center).Justify(myui.Center).
-						Label("返回教务").Tooltip("返回教务")
-					if backBtn.Pressed() {
-						backBtn.Background(p.navPressed)
-					} else if backBtn.Hovered() {
-						backBtn.Background(p.navHover)
-					}
-					backFg := t.TextMuted
-					if backBtn.Hovered() || backBtn.Pressed() {
-						backFg = t.Text
-					}
-					backBtn.Children(func() {
-						myui.Icon(c, mainIcons.arrowLeft).FontSize(15).TextColor(backFg)
-						myui.Text(c, "教务").FontSize(18).FontWeight(500).TextColor(backFg).SingleLine()
-					})
-					if backBtn.Clicked() {
-						w.academicSubPage = academicSubOverview
-						w.gradeDialogOpen = false
-					}
+			w.paintAcademicBreadcrumb(c, "grades-back", "课程成绩", func() {
+				syncLabel := "尚未同步"
+				if w.state.HasGrades && strings.TrimSpace(w.state.GradesSyncedAt) != "" {
+					syncLabel = "同步于 " + w.state.GradesSyncedAt
+				}
+				myui.Text(c, syncLabel).FontSize(12).TextColor(t.TextMuted).
+					FontFeatures("tnum").SingleLine()
 
-					myui.Text(c, "/").FontSize(18).TextColor(t.TextMuted)
-					myui.Text(c, "课程成绩").FontSize(22).FontWeight(600).TextColor(t.Text).SingleLine()
-				})
-
-				myui.Row(c).Shrink(0).AlignItems(myui.Center).Gap(12).Children(func() {
-					syncLabel := "尚未同步"
-					if w.state.HasGrades && strings.TrimSpace(w.state.GradesSyncedAt) != "" {
-						syncLabel = "同步于 " + w.state.GradesSyncedAt
-					}
-					myui.Text(c, syncLabel).FontSize(12).TextColor(t.TextMuted).
-						FontFeatures("tnum").SingleLine()
-
-					if fluentPrimaryButton(c, "grades-refresh", "").Disabled(w.state.GradesLoading).
-						Label("刷新成绩").Children(func() {
-						myui.Icon(c, mainIcons.refresh).FontSize(14)
-						myui.Text(c, "刷新成绩").FontSize(13).FontWeight(500).SingleLine()
-					}).Clicked() && w.handler.OnGradesRefresh != nil {
-						w.handler.OnGradesRefresh(w.gradeTerm, w.gradeOnlyFailed)
-					}
-				})
+				if fluentPrimaryButton(c, "grades-refresh", "").Disabled(w.state.GradesLoading).
+					Label("刷新成绩").Children(func() {
+					myui.Icon(c, mainIcons.refresh).FontSize(14)
+					myui.Text(c, "刷新成绩").FontSize(13).FontWeight(500).SingleLine()
+				}).Clicked() && w.handler.OnGradesRefresh != nil {
+					w.handler.OnGradesRefresh(w.gradeTerm, w.gradeOnlyFailed)
+				}
 			})
 
 			mainLoading(c, w.state.GradesLoading, "正在同步课程成绩…")

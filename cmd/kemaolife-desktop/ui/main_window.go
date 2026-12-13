@@ -16,6 +16,8 @@ import (
 
 // MainWindowState 是主窗口的完整只读快照。UI 只消费 DTO，不查询业务接口。
 type MainWindowState struct {
+	AccountEpoch uint64
+
 	TodayDate string
 	Today     model.DaySchedule
 	HasToday  bool
@@ -33,6 +35,26 @@ type MainWindowState struct {
 	GradesSyncedAt string
 	GradesLoading  bool
 	GradesError    string
+
+	ClassroomMeta             model.ClassroomMeta
+	HasClassroomMeta          bool
+	ClassroomMetaLoading      bool
+	ClassroomBuildingsCampus  string
+	ClassroomBuildings        []model.ClassroomOption
+	ClassroomBuildingsLoading bool
+	ClassroomDefaults         desktop.ClassroomDefaults
+	ClassroomSavedCampusID    string
+	ClassroomSavedBuildingID  string
+	ClassroomReport           model.ClassroomReport
+	HasClassroomReport        bool
+	ClassroomQueryLoading     bool
+	ClassroomError            string
+
+	TenSkillsReport   model.TenSkillsReport
+	HasTenSkills      bool
+	TenSkillsSyncedAt string
+	TenSkillsLoading  bool
+	TenSkillsError    string
 
 	Report             model.ElectricityReport
 	HasReport          bool
@@ -54,15 +76,23 @@ type MainWindowState struct {
 
 // MainWindowHandler 是 main 注入的命令出口。网络动作由控制器在后台执行。
 type MainWindowHandler struct {
-	OnRefreshAll       func()
-	OnTimetableWeek    func(int)
-	OnTimetableRefresh func()
-	OnGradesEnter      func(term string, onlyFailed bool)
-	OnGradesRefresh    func(term string, onlyFailed bool)
-	OnGradesFilter     func(term string, onlyFailed bool)
-	OnElectricityMonth func(string)
-	OnElectricityPoll  func()
-	OnCampusAction     func(string)
+	OnRefreshAll              func()
+	OnTimetableWeek           func(int)
+	OnTimetableRefresh        func()
+	OnGradesEnter             func(term string, onlyFailed bool)
+	OnGradesRefresh           func(term string, onlyFailed bool)
+	OnGradesFilter            func(term string, onlyFailed bool)
+	OnClassroomEnter          func()
+	OnClassroomRefreshMeta    func(campusID string)
+	OnClassroomCampusChange   func(campusID string)
+	OnClassroomBuildingChange func(campusID, buildingID string)
+	OnClassroomQuery          func(model.ClassroomQuery)
+	OnTenSkillsEnter          func(module, kind string)
+	OnTenSkillsRefresh        func(module, kind string)
+	OnTenSkillsFilter         func(module, kind string)
+	OnElectricityMonth        func(string)
+	OnElectricityPoll         func()
+	OnCampusAction            func(string)
 	// 返回值依次是页内提示、保存后的生效表单和是否已落盘。
 	OnSaveSettings func(desktop.SettingsResult) (string, desktop.SettingsForm, bool)
 	OnCheckUpdate  func()
@@ -89,6 +119,8 @@ const (
 const (
 	academicSubOverview = iota
 	academicSubGrades
+	academicSubClassroom
+	academicSubTenSkills
 )
 
 const (
@@ -123,6 +155,27 @@ type mainWindow struct {
 	gradeScroll     myui.ScrollState
 	gradeDialogOpen bool
 	gradeDialogItem model.GradeItem
+
+	classroomAccountEpoch     uint64
+	classroomInitialized      bool
+	classroomCampusInit       bool
+	classroomBuildingRestored bool
+	classroomCampusID         string
+	classroomBuildingID       string
+	classroomModeIdx          int
+	classroomWeek             int
+	classroomWeekday          int
+	classroomDate             string
+	classroomSlots            map[string]bool
+	classroomKeyword          string
+	classroomScroll           myui.ScrollState
+
+	tenSkillsModule     string
+	tenSkillsKind       string
+	tenSkillsKindIdx    int
+	tenSkillsScroll     myui.ScrollState
+	tenSkillsDialogOpen bool
+	tenSkillsDialogItem model.TenSkillsItem
 }
 
 var (
@@ -159,6 +212,7 @@ func OpenMainWindow(owner, icon uintptr, state MainWindowState, h MainWindowHand
 		w.page = mainPageHome
 		w.academicSubPage = academicSubOverview
 		w.gradeDialogOpen = false
+		w.tenSkillsDialogOpen = false
 		w.syncStateForView()
 		mainMu.Unlock()
 		w.native.Update(func() {})
@@ -217,6 +271,7 @@ func OpenMainPage(page int) {
 		}
 		w.courseDialogOpen = false
 		w.gradeDialogOpen = false
+		w.tenSkillsDialogOpen = false
 	})
 	w.native.Show()
 	w.native.Focus()
@@ -248,6 +303,10 @@ func UpdateMainWindow(state MainWindowState) {
 			w.state.GradesReport.OnlyFailed != state.GradesReport.OnlyFailed {
 			w.gradeScroll.Y = 0
 		}
+		if w.state.TenSkillsReport.ModuleFilter != state.TenSkillsReport.ModuleFilter ||
+			w.state.TenSkillsReport.KindFilter != state.TenSkillsReport.KindFilter {
+			w.tenSkillsScroll.Y = 0
+		}
 		w.state = cloneMainState(state)
 		w.syncStateForView()
 	})
@@ -261,10 +320,32 @@ func (w *mainWindow) syncStateForView() {
 	if month != "" && !w.monthDirty {
 		w.month = month
 	}
+	if w.state.AccountEpoch != w.classroomAccountEpoch {
+		w.classroomAccountEpoch = w.state.AccountEpoch
+		w.classroomInitialized = false
+		w.classroomCampusInit = false
+		w.classroomBuildingRestored = false
+		w.classroomCampusID = ""
+		w.classroomBuildingID = ""
+		w.classroomKeyword = ""
+		w.classroomScroll.Y = 0
+		w.tenSkillsModule = ""
+		w.tenSkillsKind = ""
+		w.tenSkillsKindIdx = 0
+		w.tenSkillsDialogOpen = false
+		w.tenSkillsScroll.Y = 0
+	}
+	w.syncClassroomViewState()
 	if !w.state.HasGrades {
 		w.gradeTerm = ""
 		w.gradeOnlyFailed = false
 		w.gradeDialogOpen = false
+	}
+	if !w.state.HasTenSkills {
+		w.tenSkillsModule = ""
+		w.tenSkillsKind = ""
+		w.tenSkillsKindIdx = 0
+		w.tenSkillsDialogOpen = false
 	}
 	if !w.settingsDirty && w.state.SettingsForm != w.settingsBase {
 		w.setSettingsForm(w.state.SettingsForm)
@@ -291,6 +372,36 @@ func cloneMainState(s MainWindowState) MainWindowState {
 				out.GradesReport.Items[i].Score = &v
 			}
 		}
+	}
+	if s.GradesReport.TermSummaries != nil {
+		out.GradesReport.TermSummaries = append([]model.GradeTermSummary(nil), s.GradesReport.TermSummaries...)
+	}
+	if s.ClassroomMeta.Campuses != nil {
+		out.ClassroomMeta.Campuses = append([]model.ClassroomOption(nil), s.ClassroomMeta.Campuses...)
+	}
+	if s.ClassroomMeta.Slots != nil {
+		out.ClassroomMeta.Slots = append([]model.ClassroomOption(nil), s.ClassroomMeta.Slots...)
+	}
+	if s.ClassroomBuildings != nil {
+		out.ClassroomBuildings = append([]model.ClassroomOption(nil), s.ClassroomBuildings...)
+	}
+	if s.ClassroomReport.Slots != nil {
+		out.ClassroomReport.Slots = append([]model.ClassroomSlot(nil), s.ClassroomReport.Slots...)
+	}
+	if s.ClassroomReport.Items != nil {
+		out.ClassroomReport.Items = append([]model.ClassroomItem(nil), s.ClassroomReport.Items...)
+	}
+	if s.TenSkillsReport.Summary.Modules != nil {
+		out.TenSkillsReport.Summary.Modules = append([]model.TenSkillsModule(nil), s.TenSkillsReport.Summary.Modules...)
+	}
+	if s.TenSkillsReport.Warning.MissingScores != nil {
+		out.TenSkillsReport.Warning.MissingScores = append([]string(nil), s.TenSkillsReport.Warning.MissingScores...)
+	}
+	if s.TenSkillsReport.Warning.MissingRequired != nil {
+		out.TenSkillsReport.Warning.MissingRequired = append([]string(nil), s.TenSkillsReport.Warning.MissingRequired...)
+	}
+	if s.TenSkillsReport.Items != nil {
+		out.TenSkillsReport.Items = append([]model.TenSkillsItem(nil), s.TenSkillsReport.Items...)
 	}
 	out.Report.Usage.Days = append([]model.DayUsage(nil), s.Report.Usage.Days...)
 	if s.Report.Status.DailyAvg != nil {
@@ -396,6 +507,7 @@ func (w *mainWindow) view(c *myui.Context) {
 
 	w.paintCourseDialog(c)
 	w.paintGradeDialog(c)
+	w.paintTenSkillsDialog(c)
 }
 
 type navItem struct {
@@ -492,6 +604,7 @@ func (w *mainWindow) paintNavButton(c *myui.Context, item navItem, p mainColors)
 		}
 		w.courseDialogOpen = false
 		w.gradeDialogOpen = false
+		w.tenSkillsDialogOpen = false
 	}
 }
 

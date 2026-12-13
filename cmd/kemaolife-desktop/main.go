@@ -25,8 +25,6 @@ import (
 	"github.com/EchoPing07/kemaolife/cmd/kemaolife-desktop/ui"
 	"github.com/EchoPing07/kemaolife/internal/app"
 	"github.com/EchoPing07/kemaolife/internal/core"
-	"github.com/EchoPing07/kemaolife/internal/core/jwauth"
-	"github.com/EchoPing07/kemaolife/internal/core/timetable"
 	"github.com/EchoPing07/kemaolife/internal/desktop"
 	"github.com/EchoPing07/kemaolife/internal/platform"
 	buildversion "github.com/EchoPing07/kemaolife/internal/version"
@@ -53,19 +51,31 @@ type desktopApp struct {
 
 	engine *desktop.Engine
 
-	viewMu              sync.RWMutex
-	view                ui.MainWindowState
-	electricityErr      string
-	campusErr           string
-	timetableInFlight   bool
-	timetableCancel     context.CancelFunc
-	gradesSync          *desktop.GradesSyncTracker
-	gradesInFlight      bool
-	gradesCancel        context.CancelFunc
-	gradesTerm          string
-	gradesOnlyFailed    bool
-	snapshotGenerations snapshotGeneration
-	activeJobs          map[string]bool
+	viewMu                   sync.RWMutex
+	view                     ui.MainWindowState
+	electricityErr           string
+	campusErr                string
+	timetableInFlight        bool
+	timetableCancel          context.CancelFunc
+	gradesSync               *desktop.GradesSyncTracker
+	gradesInFlight           bool
+	gradesCancel             context.CancelFunc
+	gradesTerm               string
+	gradesOnlyFailed         bool
+	tenSkillsSync            *desktop.TenSkillsSyncTracker
+	tenSkillsInFlight        bool
+	tenSkillsCancel          context.CancelFunc
+	tenSkillsModule          string
+	tenSkillsKind            string
+	classroomMetaInFlight    bool
+	classroomMetaCancel      context.CancelFunc
+	classroomBuildingsSeq    uint64
+	classroomBuildingsCancel context.CancelFunc
+	classroomQueryInFlight   bool
+	classroomQueryCancel     context.CancelFunc
+	accountEpoch             uint64
+	snapshotGenerations      snapshotGeneration
+	activeJobs               map[string]bool
 
 	stopOnce sync.Once
 	stop     chan struct{}
@@ -138,11 +148,12 @@ func run() (err error) {
 	}
 
 	a := &desktopApp{
-		tray:       ui.NewTray(trayWnd, trayIcon),
-		wnd:        trayWnd,
-		gradesSync: desktop.NewGradesSyncTracker(platform.RealClock{}, desktop.DefaultGradesSyncInterval),
-		stop:       make(chan struct{}),
-		activeJobs: make(map[string]bool),
+		tray:          ui.NewTray(trayWnd, trayIcon),
+		wnd:           trayWnd,
+		gradesSync:    desktop.NewGradesSyncTracker(platform.RealClock{}, desktop.DefaultGradesSyncInterval),
+		tenSkillsSync: desktop.NewTenSkillsSyncTracker(platform.RealClock{}, desktop.DefaultTenSkillsSyncInterval),
+		stop:          make(chan struct{}),
+		activeJobs:    make(map[string]bool),
 	}
 	a.tip = ui.NewTipSetter(a.tray)
 
@@ -229,6 +240,7 @@ func run() (err error) {
 
 	go a.bootstrapTimetable()
 	go a.loadCachedGradesSnapshot()
+	go a.loadCachedTenSkillsSnapshot()
 
 	// 自动检查更新默认关闭；开启后每次启动只查一次，失败静默（docs/windows.md §3.5）。
 	if a.currentSettings().AutoUpdateCheck {
@@ -297,8 +309,9 @@ func (a *desktopApp) handleEduAccountChange(previous, next desktop.Settings) {
 	if strings.TrimSpace(previous.StudentID) != strings.TrimSpace(next.StudentID) {
 		// 先推进代次再取消与删除：即使旧同步已收到响应，也不能写回新账号快照。
 		a.snapshotGenerations.next()
-		a.ensureGradesSync().Reset()
 		a.viewMu.Lock()
+		a.accountEpoch++
+		epoch := a.accountEpoch
 		ttCancel := a.timetableCancel
 		a.timetableCancel = nil
 		a.timetableInFlight = false
@@ -307,21 +320,35 @@ func (a *desktopApp) handleEduAccountChange(previous, next desktop.Settings) {
 		a.gradesInFlight = false
 		a.gradesTerm = ""
 		a.gradesOnlyFailed = false
-		a.view = ui.MainWindowState{TimetableError: "教务账号已更改，请重新同步课表"}
+		tsCancel := a.tenSkillsCancel
+		a.tenSkillsCancel = nil
+		a.tenSkillsInFlight = false
+		a.tenSkillsModule = ""
+		a.tenSkillsKind = ""
+		cmCancel := a.classroomMetaCancel
+		a.classroomMetaCancel = nil
+		a.classroomMetaInFlight = false
+		cbCancel := a.classroomBuildingsCancel
+		a.classroomBuildingsCancel = nil
+		a.classroomBuildingsSeq++
+		cqCancel := a.classroomQueryCancel
+		a.classroomQueryCancel = nil
+		a.classroomQueryInFlight = false
+		a.view = ui.MainWindowState{
+			AccountEpoch:   epoch,
+			TimetableError: "教务账号已更改，请重新同步课表",
+		}
 		a.viewMu.Unlock()
-		if ttCancel != nil {
-			ttCancel()
+		for _, fn := range []context.CancelFunc{ttCancel, grCancel, tsCancel, cmCancel, cbCancel, cqCancel} {
+			if fn != nil {
+				fn()
+			}
 		}
-		if grCancel != nil {
-			grCancel()
-		}
-		_ = a.secure.Delete(timetable.SnapshotStoreKey)
-		_ = app.ClearGradesData(a.secure)
+		desktop.ClearEduAccountData(a.secure, true, false, a.ensureGradesSync(), a.ensureTenSkillsSync())
 		return
 	}
 	if previous.EduPassword != next.EduPassword {
-		_ = jwauth.ClearSession(a.secure)
-		a.ensureGradesSync().Reset()
+		desktop.ClearEduAccountData(a.secure, false, true, a.ensureGradesSync(), a.ensureTenSkillsSync())
 	}
 }
 

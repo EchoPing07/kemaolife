@@ -13,10 +13,12 @@ import (
 
 	"github.com/EchoPing07/kemaolife/cmd/kemaolife-desktop/ui"
 	"github.com/EchoPing07/kemaolife/internal/app"
+	"github.com/EchoPing07/kemaolife/internal/core/classroom"
 	"github.com/EchoPing07/kemaolife/internal/core/grades"
 	"github.com/EchoPing07/kemaolife/internal/core/jwauth"
 	"github.com/EchoPing07/kemaolife/internal/core/model"
 	"github.com/EchoPing07/kemaolife/internal/core/porttest"
+	"github.com/EchoPing07/kemaolife/internal/core/tenskills"
 	"github.com/EchoPing07/kemaolife/internal/core/timetable"
 	"github.com/EchoPing07/kemaolife/internal/desktop"
 )
@@ -320,4 +322,300 @@ func TestHandleEduAccountChangeClearsGradesAndSharedSession(t *testing.T) {
 	if _, attempted := a.gradesSync.LastAttempt(); attempted {
 		t.Fatal("换学号后应重置成绩同步节流状态")
 	}
+}
+
+func TestTenSkillsCacheOnlyFilterThrottleAndFailurePreservation(t *testing.T) {
+	store := porttest.NewMemStore()
+	clock := &testStepClock{t: time.Date(2026, 12, 10, 10, 0, 0, 0, time.Local)}
+	if err := tenskills.SaveSnapshot(store, &tenskills.Snapshot{
+		Version:  tenskills.SnapshotVersion,
+		SyncedAt: clock.Now(),
+		Summary: model.TenSkillsSummary{
+			BaseScore:   60,
+			TotalScore:  85.5,
+			MetCount:    4,
+			ModuleCount: 5,
+			Modules: []model.TenSkillsModule{
+				{Key: "dy", Name: "德育", Bonus: 15, Total: 35, ScoreLine: 32, Met: true},
+				{Key: "zy", Name: "智育", Bonus: 10.5, Total: 20.5, ScoreLine: 25, Met: false, Deficit: 4.5},
+			},
+		},
+		RegularCount:  1,
+		RequiredCount: 1,
+		Items: []model.TenSkillsItem{
+			{Kind: tenskills.KindRegular, Module: "德育", Direction: "加分", Name: "志愿服务", Score: 5, AwardedAt: "2026-10-01"},
+			{Kind: tenskills.KindRequired, Module: "智育", Direction: "加分", Name: "必修讲座", Score: 10, AwardedAt: "2026-10-02"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	doer := &countingFailDoer{}
+	settings := desktop.DefaultSettings()
+	settings.StudentID = "<学号>"
+	settings.EduPassword = "<密码>"
+	a := &desktopApp{
+		settings:      settings,
+		secure:        store,
+		activeJobs:    map[string]bool{},
+		tenSkillsSync: desktop.NewTenSkillsSyncTracker(clock, desktop.DefaultTenSkillsSyncInterval),
+	}
+	a.engine = desktop.NewEngine(app.Deps{
+		Clock:      clock,
+		Store:      store,
+		HTTP:       doer,
+		CASBaseURL: "http://127.0.0.1:1",
+	}, app.CampusDeps{}, nil, a.currentSettings, nil)
+
+	// 1. 启动缓存预加载：0 请求。
+	a.loadCachedTenSkillsSnapshot()
+	if got := doer.calls.Load(); got != 0 {
+		t.Fatalf("启动缓存读取不应发网络请求, got %d", got)
+	}
+	if !a.view.HasTenSkills || a.view.TenSkillsReport.Summary.TotalScore != 85.5 || a.view.TenSkillsReport.Summary.MetCount != 4 {
+		t.Fatalf("启动缓存读取未填充十项全能摘要: %+v", a.view)
+	}
+
+	// 2. 纯本地筛选：0 请求。
+	a.filterTenSkills("德育", tenskills.KindRegular)
+	waitUntil(t, func() bool {
+		a.viewMu.RLock()
+		defer a.viewMu.RUnlock()
+		return a.view.TenSkillsReport.ModuleFilter == "德育" && len(a.view.TenSkillsReport.Items) == 1
+	}, "filterTenSkills 未更新筛选结果")
+	if got := doer.calls.Load(); got != 0 {
+		t.Fatalf("纯本地筛选不应发网络请求, got %d", got)
+	}
+
+	// 3. 首次进入子视图：立即保留缓存，异步触发 1 次同步；同步失败保留旧数据并置错误。
+	a.enterTenSkillsSubview("德育", tenskills.KindRegular)
+	waitUntil(t, func() bool {
+		return doer.calls.Load() > 0 && !a.ensureTenSkillsSync().InFlight()
+	}, "首次进入应异步触发一次十项全能同步并结束")
+	firstCalls := doer.calls.Load()
+
+	a.viewMu.RLock()
+	hasTS := a.view.HasTenSkills
+	errMsg := a.view.TenSkillsError
+	itemCount := len(a.view.TenSkillsReport.Items)
+	a.viewMu.RUnlock()
+	if !hasTS || itemCount != 1 || errMsg == "" {
+		t.Fatalf("同步失败应保留旧缓存并展示错误: has=%v items=%d err=%q", hasTS, itemCount, errMsg)
+	}
+
+	// 4. 5 分钟内再次进入：受节流限制，不发请求。
+	clock.Advance(2 * time.Minute)
+	a.enterTenSkillsSubview("德育", tenskills.KindRegular)
+	time.Sleep(30 * time.Millisecond)
+	if got := doer.calls.Load(); got != firstCalls {
+		t.Fatalf("5 分钟内再次进入应被节流: got=%d want=%d", got, firstCalls)
+	}
+
+	// 5. 手动刷新：永不受节流限制。
+	a.refreshTenSkills("德育", tenskills.KindRegular)
+	waitUntil(t, func() bool {
+		return doer.calls.Load() > firstCalls && !a.ensureTenSkillsSync().InFlight()
+	}, "手动刷新应绕过节流触发十项全能同步")
+}
+
+func TestClassroomCachedEnterPreferenceAndGenerationGuard(t *testing.T) {
+	store := porttest.NewMemStore()
+	now := time.Date(2026, 9, 16, 10, 30, 0, 0, time.Local)
+	clock := &testStepClock{t: now}
+
+	if err := timetable.SaveSnapshot(store, &timetable.Snapshot{
+		Version:     timetable.SnapshotVersion,
+		SyncedAt:    now,
+		Week1Monday: model.Date{Year: 2026, Month: 9, Day: 7},
+		SlotTimes:   timetable.SlotTimes,
+		LastWeek:    18,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := classroom.SaveMeta(store, &classroom.MetaCache{
+		Version:      classroom.MetaVersion,
+		Term:         "2026-2027-1",
+		PeriodModeID: classroom.DefaultPeriodModeID,
+		Campuses: []model.ClassroomOption{
+			{ID: "C1", Name: "白云校区"},
+			{ID: "C2", Name: "天河校区"},
+		},
+		BuildingsByCampus: map[string][]model.ClassroomOption{
+			"C1": {{ID: "B1", Name: "1号教学楼"}},
+			"C2": {{ID: "B2", Name: "天河教学楼"}},
+		},
+		UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	doer := &countingFailDoer{}
+	settings := desktop.DefaultSettings()
+	settings.StudentID = "<学号>"
+	settings.EduPassword = "<密码>"
+	settingsStore := desktop.NewSettingsStore(store)
+	a := &desktopApp{
+		settings:   settings,
+		store:      settingsStore,
+		secure:     store,
+		activeJobs: map[string]bool{},
+	}
+	a.engine = desktop.NewEngine(app.Deps{
+		Clock:      clock,
+		Store:      store,
+		HTTP:       doer,
+		CASBaseURL: "http://127.0.0.1:1",
+		JSBBaseURL: "http://127.0.0.1:1",
+	}, app.CampusDeps{}, nil, a.currentSettings, nil)
+
+	// 1. 命中 classroom/meta 与教学楼缓存：进入子视图 0 网络请求，自动推导周次/节次并填充首个校区与楼栋。
+	a.enterClassroomSubview()
+	waitUntil(t, func() bool {
+		a.viewMu.RLock()
+		defer a.viewMu.RUnlock()
+		return a.view.HasClassroomMeta && len(a.view.ClassroomBuildings) == 1 && !a.view.ClassroomMetaLoading && !a.view.ClassroomBuildingsLoading
+	}, "进入空教室应从缓存加载元数据和默认校区楼栋")
+	if got := doer.calls.Load(); got != 0 {
+		t.Fatalf("命中空教室缓存不应发网络请求, got %d", got)
+	}
+	if a.view.ClassroomDefaults.Mode != classroom.ModeWeek || a.view.ClassroomDefaults.Week != 2 ||
+		a.view.ClassroomDefaults.SlotCode != classroom.Slot0304 {
+		t.Fatalf("默认查询条件异常: %+v", a.view.ClassroomDefaults)
+	}
+
+	// 2. 切换校区与楼栋应记忆到设置并自动切换楼栋列表（命中缓存仍为 0 请求）。
+	a.changeClassroomCampus("C2")
+	waitUntil(t, func() bool {
+		a.viewMu.RLock()
+		defer a.viewMu.RUnlock()
+		return a.view.ClassroomBuildingsCampus == "C2" && len(a.view.ClassroomBuildings) == 1 && a.view.ClassroomBuildings[0].ID == "B2"
+	}, "切换校区应更新楼栋列表")
+	a.changeClassroomBuilding("C2", "B2")
+	if cur := a.currentSettings(); cur.ClassroomCampusID != "C2" || cur.ClassroomBuildingID != "B2" {
+		t.Fatalf("校区/楼栋偏好未记录到内存配置: %+v", cur)
+	}
+	if got := doer.calls.Load(); got != 0 {
+		t.Fatalf("缓存内切换校区不应发网络请求, got %d", got)
+	}
+
+	// 3. 在途查询遇换账号（代次推进）：旧查询失败不得污染新状态。
+	release := make(chan struct{})
+	a.engine = desktop.NewEngine(app.Deps{
+		Clock:      clock,
+		Store:      store,
+		HTTP:       blockingDoer{release},
+		CASBaseURL: "http://127.0.0.1:1",
+		JSBBaseURL: "http://127.0.0.1:1",
+	}, app.CampusDeps{}, nil, a.currentSettings, nil)
+
+	a.queryClassrooms(model.ClassroomQuery{CampusID: "C2", Week: 2, Weekday: 3, Slots: []string{classroom.Slot0304}})
+	prev := a.currentSettings()
+	next := prev
+	next.StudentID = "<新学号>"
+	a.handleEduAccountChange(prev, next)
+	close(release)
+	time.Sleep(40 * time.Millisecond)
+
+	a.viewMu.RLock()
+	crErr := a.view.ClassroomError
+	hasMeta := a.view.HasClassroomMeta
+	a.viewMu.RUnlock()
+	if crErr != "" || hasMeta {
+		t.Fatalf("换学号后旧空教室查询不得污染新状态: err=%q hasMeta=%v", crErr, hasMeta)
+	}
+}
+
+func TestHandleEduAccountChangeClearsClassroomAndTenSkills(t *testing.T) {
+	now := time.Date(2026, 12, 10, 10, 0, 0, 0, time.Local)
+	clock := &testStepClock{t: now}
+
+	t.Run("student ID change clears classroom meta, tenskills data and resets trackers", func(t *testing.T) {
+		store := porttest.NewMemStore()
+		_ = classroom.SaveMeta(store, &classroom.MetaCache{
+			Version:   classroom.MetaVersion,
+			Term:      "2026-2027-1",
+			Campuses:  []model.ClassroomOption{{ID: "C1", Name: "白云校区"}},
+			UpdatedAt: now,
+		})
+		_ = tenskills.SaveSnapshot(store, &tenskills.Snapshot{
+			Version:  tenskills.SnapshotVersion,
+			SyncedAt: now,
+			Summary:  model.TenSkillsSummary{Modules: []model.TenSkillsModule{}},
+			Items:    []model.TenSkillsItem{},
+		})
+		_ = tenskills.SaveSession(store, now, map[string]string{tenskills.SessionCookie: "old"})
+
+		prev := desktop.DefaultSettings()
+		prev.StudentID = "<旧学号>"
+		next := prev
+		next.StudentID = "<新学号>"
+
+		a := &desktopApp{
+			settings:        next,
+			secure:          store,
+			activeJobs:      map[string]bool{},
+			gradesSync:      desktop.NewGradesSyncTracker(clock, desktop.DefaultGradesSyncInterval),
+			tenSkillsSync:   desktop.NewTenSkillsSyncTracker(clock, desktop.DefaultTenSkillsSyncInterval),
+			tenSkillsModule: "德育",
+			tenSkillsKind:   tenskills.KindRegular,
+			view: ui.MainWindowState{
+				HasClassroomMeta:   true,
+				HasClassroomReport: true,
+				HasTenSkills:       true,
+				TenSkillsSyncedAt:  "2026-12-10 10:00",
+			},
+		}
+		a.engine = desktop.NewEngine(app.Deps{Clock: clock, Store: store}, app.CampusDeps{}, nil, a.currentSettings, nil)
+		_, _ = a.tenSkillsSync.TryBeginManual()
+
+		a.handleEduAccountChange(prev, next)
+
+		for _, key := range []string{classroom.MetaStoreKey, tenskills.SnapshotStoreKey, tenskills.SessionStoreKey} {
+			if _, err := store.Get(key); err == nil {
+				t.Errorf("换学号后应删除 %s", key)
+			}
+		}
+		if a.view.HasClassroomMeta || a.view.HasClassroomReport || a.view.HasTenSkills ||
+			a.view.TenSkillsSyncedAt != "" || a.tenSkillsModule != "" || a.tenSkillsKind != "" || a.accountEpoch == 0 {
+			t.Fatalf("换学号后应清空空教室与十项全能内存状态: view=%+v mod=%q kind=%q epoch=%d",
+				a.view, a.tenSkillsModule, a.tenSkillsKind, a.accountEpoch)
+		}
+		if _, attempted := a.tenSkillsSync.LastAttempt(); attempted {
+			t.Fatal("换学号后应重置十项全能节流状态")
+		}
+	})
+
+	t.Run("password change clears sxqn session and resets tenskills tracker", func(t *testing.T) {
+		store := porttest.NewMemStore()
+		_ = jwauth.SaveSession(store, now, map[string]string{jwauth.SessionCookie: "old"})
+		_ = tenskills.SaveSession(store, now, map[string]string{tenskills.SessionCookie: "old"})
+
+		prev := desktop.DefaultSettings()
+		prev.StudentID = "<学号>"
+		prev.EduPassword = "<旧密码>"
+		next := prev
+		next.EduPassword = "<新密码>"
+
+		a := &desktopApp{
+			settings:      next,
+			secure:        store,
+			activeJobs:    map[string]bool{},
+			gradesSync:    desktop.NewGradesSyncTracker(clock, desktop.DefaultGradesSyncInterval),
+			tenSkillsSync: desktop.NewTenSkillsSyncTracker(clock, desktop.DefaultTenSkillsSyncInterval),
+		}
+		a.engine = desktop.NewEngine(app.Deps{Clock: clock, Store: store}, app.CampusDeps{}, nil, a.currentSettings, nil)
+		_, _ = a.tenSkillsSync.TryBeginManual()
+
+		a.handleEduAccountChange(prev, next)
+
+		if _, err := store.Get(jwauth.SessionStoreKey); err == nil {
+			t.Fatal("改密码后应清理 jw/session")
+		}
+		if _, err := store.Get(tenskills.SessionStoreKey); err == nil {
+			t.Fatal("改密码后应清理 sxqn/session")
+		}
+		if _, attempted := a.tenSkillsSync.LastAttempt(); attempted {
+			t.Fatal("改密码后应重置十项全能节流器")
+		}
+	})
 }

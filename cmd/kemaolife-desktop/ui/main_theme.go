@@ -49,18 +49,20 @@ type mainColors struct {
 	accentBorderTop    myui.Color
 	accentBorderBottom myui.Color
 
-	hairline     myui.Color
-	navHover     myui.Color
-	navActive    myui.Color
-	navPressed   myui.Color
-	accentSoft   myui.Color
-	accentBorder myui.Color
-	successSoft  myui.Color
-	warningSoft  myui.Color
-	dangerSoft   myui.Color
-	dangerBorder myui.Color
-	backdrop     myui.Color
-	dialogFooter myui.Color
+	hairline      myui.Color
+	navHover      myui.Color
+	navActive     myui.Color
+	navPressed    myui.Color
+	accentSoft    myui.Color
+	accentBorder  myui.Color
+	successSoft   myui.Color
+	successBorder myui.Color
+	warningSoft   myui.Color
+	warningBorder myui.Color
+	dangerSoft    myui.Color
+	dangerBorder  myui.Color
+	backdrop      myui.Color
+	dialogFooter  myui.Color
 }
 
 func applyMainTheme(c *myui.Context) {
@@ -174,7 +176,9 @@ func buildMainPalette(dark bool, accent myui.Color, vibrancy bool) mainColors {
 			accentSoft:          accent.Alpha(0.12),
 			accentBorder:        accent.Alpha(0.28),
 			successSoft:         myui.RGBA(108, 203, 95, 0.14),
+			successBorder:       myui.RGBA(108, 203, 95, 0.30),
 			warningSoft:         myui.RGBA(252, 225, 0, 0.12),
+			warningBorder:       myui.RGBA(252, 225, 0, 0.28),
 			dangerSoft:          myui.RGBA(255, 153, 164, 0.12),
 			dangerBorder:        myui.RGBA(255, 153, 164, 0.26),
 			backdrop:            myui.RGBA(0, 0, 0, 0.50),
@@ -222,7 +226,9 @@ func buildMainPalette(dark bool, accent myui.Color, vibrancy bool) mainColors {
 		accentSoft:          accent.Alpha(0.08),
 		accentBorder:        accent.Alpha(0.22),
 		successSoft:         myui.Hex("#dff6dd"),
+		successBorder:       myui.RGBA(15, 123, 15, 0.22),
 		warningSoft:         myui.Hex("#fff4ce"),
+		warningBorder:       myui.RGBA(157, 93, 0, 0.24),
 		dangerSoft:          myui.Hex("#fde7e9"),
 		dangerBorder:        myui.RGBA(196, 43, 28, 0.22),
 		backdrop:            myui.RGBA(0, 0, 0, 0.32),
@@ -240,6 +246,7 @@ type mainIconSet struct {
 	shield, cable, power, bell, timer, moonClock                       *myui.SVG
 	bookOpen, check, externalLink, github, usersGroup                  *myui.SVG
 	scale, tag, chartBar, chartLine, award, filter                     *myui.SVG
+	chevronDown, search, trophy, alertTriangle                         *myui.SVG
 }
 
 // 全部图标取自 Tabler Icons outline v3.35.0（24×24 viewBox，统一 1.5px 线条）。
@@ -285,6 +292,10 @@ var mainIcons = mainIconSet{
 	chartLine:     mainIcon(`<path d="M4 19l16 0"/><path d="M4 15l4 -6l4 2l4 -5l4 4"/>`),
 	award:         mainIcon(`<path d="M12 9m-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0"/><path d="M12 15l3.4 5.89l1.598 -3.233l3.598 .232l-3.4 -5.889"/><path d="M6.802 12l-3.4 5.89l3.598 -.233l1.598 3.232l3.4 -5.889"/>`),
 	filter:        mainIcon(`<path d="M4 4h16v2.172a2 2 0 0 1 -.586 1.414l-4.414 4.414v7l-6 2v-8.5l-4.48 -4.928a2 2 0 0 1 -.52 -1.345v-2.227z"/>`),
+	chevronDown:   mainIcon(`<path d="M6 9l6 6l6 -6"/>`),
+	search:        mainIcon(`<path d="M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/>`),
+	trophy:        mainIcon(`<path d="M8 21l8 0"/><path d="M12 17l0 4"/><path d="M7 4l10 0"/><path d="M17 4v8a5 5 0 0 1 -10 0v-8"/><path d="M5 9m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M19 9m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/>`),
+	alertTriangle: mainIcon(`<path d="M12 9v4"/><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z"/><path d="M12 16h.01"/>`),
 }
 
 func mainIcon(shapes string) *myui.SVG {

@@ -69,6 +69,10 @@ type Settings struct {
 	OptimizeLocationDisplay bool `json:"optimizeLocationDisplay"`
 	PrefixLocationAt        bool `json:"prefixLocationAt"`
 	HideTimetableOverflow   bool `json:"hideTimetableOverflow"`
+
+	// 空教室上次选择的校区与教学楼偏好（可选，老配置缺省为空串）。
+	ClassroomCampusID   string `json:"classroomCampusId,omitempty"`
+	ClassroomBuildingID string `json:"classroomBuildingId,omitempty"`
 }
 
 // 主窗口外观主题取值（docs/windows.md §3.5）。

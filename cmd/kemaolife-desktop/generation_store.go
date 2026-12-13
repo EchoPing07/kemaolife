@@ -7,8 +7,10 @@ import (
 	"sync"
 
 	"github.com/EchoPing07/kemaolife/internal/core"
+	"github.com/EchoPing07/kemaolife/internal/core/classroom"
 	"github.com/EchoPing07/kemaolife/internal/core/grades"
 	"github.com/EchoPing07/kemaolife/internal/core/jwauth"
+	"github.com/EchoPing07/kemaolife/internal/core/tenskills"
 	"github.com/EchoPing07/kemaolife/internal/core/timetable"
 )
 
@@ -57,7 +59,10 @@ type generationSnapshotStore struct {
 func isGuardedSnapshotKey(key string) bool {
 	return key == timetable.SnapshotStoreKey ||
 		key == grades.SnapshotStoreKey ||
-		key == jwauth.SessionStoreKey
+		key == jwauth.SessionStoreKey ||
+		key == classroom.MetaStoreKey ||
+		key == tenskills.SnapshotStoreKey ||
+		key == tenskills.SessionStoreKey
 }
 
 func (s generationSnapshotStore) Get(key string) ([]byte, error) { return s.inner.Get(key) }

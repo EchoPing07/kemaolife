@@ -7,9 +7,11 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/EchoPing07/kemaolife/internal/core/classroom"
 	"github.com/EchoPing07/kemaolife/internal/core/grades"
 	"github.com/EchoPing07/kemaolife/internal/core/jwauth"
 	"github.com/EchoPing07/kemaolife/internal/core/porttest"
+	"github.com/EchoPing07/kemaolife/internal/core/tenskills"
 	"github.com/EchoPing07/kemaolife/internal/core/timetable"
 )
 
@@ -119,7 +121,13 @@ func TestGenerationSnapshotStoreGuardsGradesAndSharedSession(t *testing.T) {
 	stale := generationSnapshotStore{inner: inner, gens: gens, gen: gens.next()}
 	current := generationSnapshotStore{inner: inner, gens: gens, gen: gens.next()}
 
-	for _, key := range []string{grades.SnapshotStoreKey, jwauth.SessionStoreKey} {
+	for _, key := range []string{
+		grades.SnapshotStoreKey,
+		jwauth.SessionStoreKey,
+		classroom.MetaStoreKey,
+		tenskills.SnapshotStoreKey,
+		tenskills.SessionStoreKey,
+	} {
 		if err := current.Put(key, []byte("new")); err != nil {
 			t.Fatalf("当前代次写入 %s 失败: %v", key, err)
 		}
