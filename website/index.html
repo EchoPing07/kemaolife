@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="科贸生活 KeMao Life：课表日程、宿舍电费、校园网认证一体。Android / Windows 托盘 / Linux MacOS CLI 三端原生，轻量零打扰。">
+  <meta name="description" content="科贸生活 KeMao Life：课表日程、课程成绩、空教室、十项全能、宿舍电费与校园网认证一体。以 Android 原生移动版为主力重心，同步提供 Windows 主窗口与托盘、Linux / MacOS CLI。">
   <meta name="theme-color" content="#F3F4FA">
   <link rel="icon" type="image/jpeg" href="assets/icon.jpg">
   <link rel="apple-touch-icon" href="assets/icon.jpg">
   <link rel="canonical" href="https://echoping07.github.io/kemaolife/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="科贸生活 · KeMao Life">
-  <meta property="og:description" content="校园日常，一触即达。课表 / 电费 / 校园网认证，三端原生。">
+  <meta property="og:description" content="校园日常，一触即达。Android 主力移动端 · Windows 桌面端 · CLI 三端原生。">
   <meta property="og:url" content="https://echoping07.github.io/kemaolife/">
   <meta property="og:image" content="https://echoping07.github.io/kemaolife/assets/icon.jpg">
   <title>科贸生活 · KeMao Life</title>
@@ -31,7 +31,7 @@
       <button id="brandHomeBtn" type="button" class="flex items-center gap-2 text-left group focus:outline-none shrink-0">
         <span class="font-display font-bold text-[13px] sm:text-[15px] tracking-tight text-monet-onSurface group-hover:text-monet-primary transition-colors whitespace-nowrap">KeMao Life</span>
         <span data-squircle="8" class="hidden sm:inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-medium bg-monet-primaryContainer text-monet-primary">
-          v0.8.0
+          v0.9.0
         </span>
       </button>
 
@@ -109,7 +109,7 @@
             校园日常，一触即达。
           </h1>
           <p class="text-sm sm:text-base text-monet-onSurfaceVariant leading-relaxed max-w-md mx-auto">
-            集课表日程、宿舍水电与校园网认证于一体。全平台轻量原生构建，为你省去繁琐的网页登录与层层跳转。
+            集课表日程、教务查询（成绩 / 空教室 / 十项全能）、宿舍电费与校园网认证于一体。以 Android 原生端为核心体验打造，同步提供 Windows 桌面端与 CLI。
           </p>
         </div>
 
@@ -162,17 +162,17 @@
             <div class="flex items-center gap-2">
               <span class="text-xs text-monet-onSurfaceVariant">版本形态</span>
               <span id="editionTypeBadge" data-squircle="8" class="px-2 py-0.5 text-xs font-semibold bg-monet-primaryContainer text-monet-primary">
-                Mobile · 移动端
+                Mobile · 主力移动端
               </span>
             </div>
             <span id="packageFileName" class="text-[11px] font-mono text-monet-outline hidden sm:inline">
-              kemaolife_0.8.0_android_arm64-v8a.apk
+              kemaolife-mobile_0.9.0_android_arm64-v8a.apk
             </span>
           </div>
 
           <!-- Primary CTA + Variant Select -->
           <div class="flex download-cta-row gap-2.5">
-            <a id="primaryDownloadLink" href="https://github.com/EchoPing07/kemaolife/releases/download/v0.8.0/kemaolife_0.8.0_android_arm64-v8a.apk" target="_blank" rel="noopener noreferrer" data-squircle="16" class="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-monet-primary hover:bg-monet-primaryHover text-white font-medium text-sm transition-colors">
+            <a id="primaryDownloadLink" href="https://github.com/EchoPing07/kemaolife/releases/download/v0.9.0/kemaolife-mobile_0.9.0_android_arm64-v8a.apk" target="_blank" rel="noopener noreferrer" data-squircle="16" class="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-monet-primary hover:bg-monet-primaryHover text-white font-medium text-sm transition-colors">
               <!-- Tabler: download -->
               <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
@@ -196,7 +196,7 @@
 
           <!-- Sub-bar -->
           <div class="flex items-center justify-between pt-1 text-xs text-monet-onSurfaceVariant">
-            <span id="osSubtleHint" class="truncate">适用于 Android 7.0 及以上设备，支持无缝覆盖更新</span>
+            <span id="osSubtleHint" class="truncate">项目主力端 · 适用于 Android 7.0 及以上设备，支持无缝覆盖更新</span>
             <button id="goPlatformDetailBtn" type="button" class="inline-flex items-center gap-1 text-monet-primary hover:underline font-medium flex-shrink-0 ml-2">
               <span id="goPlatformDetailText">探索 Mobile 端特性</span>
               <!-- Tabler: arrow-right -->
@@ -222,12 +222,12 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M6 5a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-14z" /><path d="M11 4h2" /><path d="M12 17v.01" />
             </svg>
-            <span>Mobile · Android 移动版</span>
+            <span>Mobile · Android 主力移动版</span>
           </div>
           <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-monet-onSurface">即开即用，纯净零打扰。</h2>
         </div>
         <div class="flex items-center gap-2">
-          <a href="https://github.com/EchoPing07/kemaolife/releases/download/v0.8.0/kemaolife_0.8.0_android_arm64-v8a.apk" target="_blank" rel="noopener noreferrer" data-squircle="14" class="inline-flex items-center gap-2 px-4 py-2.5 bg-monet-primary hover:bg-monet-primaryHover text-white text-xs font-medium transition-colors">
+          <a href="https://github.com/EchoPing07/kemaolife/releases/download/v0.9.0/kemaolife-mobile_0.9.0_android_arm64-v8a.apk" target="_blank" rel="noopener noreferrer" data-squircle="14" class="inline-flex items-center gap-2 px-4 py-2.5 bg-monet-primary hover:bg-monet-primaryHover text-white text-xs font-medium transition-colors">
             <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2" /><path d="M7 11l5 5l5 -5" /><path d="M12 4l0 12" />
             </svg>
@@ -504,6 +504,49 @@
         </div>
       </div>
 
+      <!-- ROW 5 (ODD): Text Left / Component Right — 教务服务 -->
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 items-center">
+        <div class="md:col-span-5 space-y-3">
+          <span data-squircle="8" class="inline-block px-2.5 py-0.5 text-xs font-semibold bg-monet-primaryContainer text-monet-primary">05 · 教务查询</span>
+          <h3 class="text-xl sm:text-2xl font-bold tracking-tight text-monet-onSurface">成绩、空教室与十项全能，一手掌握。</h3>
+          <p class="text-sm text-monet-onSurfaceVariant leading-relaxed">
+            集成课程成绩离线筛选、全校空教室按楼栋与节次实时查座，以及十项全能五育达标进度与加扣分明细，不再逐个登录繁琐网页。
+          </p>
+        </div>
+
+        <div class="md:col-span-7 flex justify-center md:justify-end">
+          <div data-squircle="36" class="monet-card w-full max-w-[340px] px-[22px] pt-3.5 pb-4 text-monet-onSurface select-none">
+            <div class="flex items-center justify-between py-1">
+              <span class="text-[15px] font-bold">教务</span>
+              <span data-squircle="8" class="px-2 py-0.5 text-[11px] font-semibold bg-monet-primaryContainer text-monet-primary">已同步</span>
+            </div>
+            <div class="space-y-2 mt-2">
+              <div data-squircle="24" class="bg-monet-high px-3.5 py-2.5 flex items-center justify-between">
+                <div>
+                  <div class="text-xs font-semibold text-monet-onSurface">课程成绩</div>
+                  <div class="text-[11px] text-monet-onSurfaceVariant">本学期均分 88.4 · 全部及格</div>
+                </div>
+                <span class="text-xs font-semibold text-monet-primary">查看</span>
+              </div>
+              <div data-squircle="24" class="bg-monet-high px-3.5 py-2.5 flex items-center justify-between">
+                <div>
+                  <div class="text-xs font-semibold text-monet-onSurface">空教室查询</div>
+                  <div class="text-[11px] text-monet-onSurfaceVariant">按校区楼栋与节次实时查座</div>
+                </div>
+                <span class="text-xs font-semibold text-monet-primary">查询</span>
+              </div>
+              <div data-squircle="24" class="bg-monet-high px-3.5 py-2.5 flex items-center justify-between">
+                <div>
+                  <div class="text-xs font-semibold text-monet-onSurface">十项全能</div>
+                  <div class="text-[11px] text-monet-onSurfaceVariant">五育达标总览与必修项目预警</div>
+                </div>
+                <span class="text-xs font-semibold text-monet-primary">详情</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
     </section>
 
     <!-- ==================== VIEW 3: DESKTOP (交替错落布局：左文右图 → 左图右文 → 左文右图) ==================== -->
@@ -519,16 +562,16 @@
             </svg>
             <span>Desktop · Windows 桌面版</span>
           </div>
-          <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-monet-onSurface">静默常驻，主动守候。</h2>
+          <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-monet-onSurface">原生主窗，静默守候。</h2>
         </div>
         <div class="flex items-center gap-2">
-          <a href="https://github.com/EchoPing07/kemaolife/releases/download/v0.8.0/kemaolife-desktop_0.8.0_windows_amd64.zip" target="_blank" rel="noopener noreferrer" data-squircle="14" class="inline-flex items-center gap-2 px-4 py-2.5 bg-monet-primary hover:bg-monet-primaryHover text-white text-xs font-medium transition-colors">
+          <a href="https://github.com/EchoPing07/kemaolife/releases/download/v0.9.0/kemaolife-desktop_0.9.0_windows_amd64.zip" target="_blank" rel="noopener noreferrer" data-squircle="14" class="inline-flex items-center gap-2 px-4 py-2.5 bg-monet-primary hover:bg-monet-primaryHover text-white text-xs font-medium transition-colors">
             <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2" /><path d="M7 11l5 5l5 -5" /><path d="M12 4l0 12" />
             </svg>
             <span>Desktop 桌面端 (amd64)</span>
           </a>
-          <a href="https://github.com/EchoPing07/kemaolife/releases/download/v0.8.0/kemaolife-desktop_0.8.0_windows_arm64.zip" target="_blank" rel="noopener noreferrer" data-squircle="14" class="px-3 py-2.5 bg-white text-monet-onSurfaceVariant hover:text-monet-onSurface text-xs font-medium transition-colors">
+          <a href="https://github.com/EchoPing07/kemaolife/releases/download/v0.9.0/kemaolife-desktop_0.9.0_windows_arm64.zip" target="_blank" rel="noopener noreferrer" data-squircle="14" class="px-3 py-2.5 bg-white text-monet-onSurfaceVariant hover:text-monet-onSurface text-xs font-medium transition-colors">
             ARM64
           </a>
         </div>
@@ -537,10 +580,10 @@
       <!-- ROW 1 (ODD): Text Left / Component Right — 托盘常驻 -->
       <div class="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 items-center">
         <div class="md:col-span-5 space-y-3">
-          <span data-squircle="8" class="inline-block px-2.5 py-0.5 text-xs font-semibold bg-monet-primaryContainer text-monet-primary">01 · 原生托盘</span>
-          <h3 class="text-xl sm:text-2xl font-bold tracking-tight text-monet-onSurface">轻量常驻托盘，状态随手可控。</h3>
+          <span data-squircle="8" class="inline-block px-2.5 py-0.5 text-xs font-semibold bg-monet-primaryContainer text-monet-primary">01 · 主窗与托盘</span>
+          <h3 class="text-xl sm:text-2xl font-bold tracking-tight text-monet-onSurface">七页原生主窗，关闭即隐入托盘。</h3>
           <p class="text-sm text-monet-onSurfaceVariant leading-relaxed">
-            解压后双击 <code>install.bat</code> 即可完成部署。无黑框窗口、不占任务栏空间，右键即可查看实时电费余额与校园网状态。
+            解压后双击 <code>install.bat</code> 即可完成部署。主窗口涵盖首页、课表、教务（成绩 / 空教室 / 十项全能）、电费与校园网；关闭后静默常驻托盘，右键即可查看状态与快捷操作。
           </p>
         </div>
 
@@ -672,13 +715,13 @@
           <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-monet-onSurface">高效命令行，原生赋能 AI 助手。</h2>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <a href="https://github.com/EchoPing07/kemaolife/releases/download/v0.8.0/kemaolife_0.8.0_linux_amd64.tar.gz" target="_blank" rel="noopener noreferrer" data-squircle="14" class="px-4 py-2.5 bg-monet-primary hover:bg-monet-primaryHover text-white text-xs font-medium transition-colors">
+          <a href="https://github.com/EchoPing07/kemaolife/releases/download/v0.9.0/kemaolife-cli_0.9.0_linux_amd64.tar.gz" target="_blank" rel="noopener noreferrer" data-squircle="14" class="px-4 py-2.5 bg-monet-primary hover:bg-monet-primaryHover text-white text-xs font-medium transition-colors">
             Linux CLI 端
           </a>
-          <a href="https://github.com/EchoPing07/kemaolife/releases/download/v0.8.0/kemaolife_0.8.0_darwin_arm64.tar.gz" target="_blank" rel="noopener noreferrer" data-squircle="14" class="px-4 py-2.5 bg-white text-monet-onSurface text-xs font-medium transition-colors">
+          <a href="https://github.com/EchoPing07/kemaolife/releases/download/v0.9.0/kemaolife-cli_0.9.0_darwin_arm64.tar.gz" target="_blank" rel="noopener noreferrer" data-squircle="14" class="px-4 py-2.5 bg-white text-monet-onSurface text-xs font-medium transition-colors">
             MacOS CLI 端
           </a>
-          <a href="https://github.com/EchoPing07/kemaolife/releases/download/v0.8.0/kemaolife-skill_0.8.0.zip" target="_blank" rel="noopener noreferrer" data-squircle="14" class="px-4 py-2.5 bg-monet-primaryContainer text-monet-primary text-xs font-medium transition-colors">
+          <a href="https://github.com/EchoPing07/kemaolife/releases/download/v0.9.0/kemaolife-skill_0.9.0.zip" target="_blank" rel="noopener noreferrer" data-squircle="14" class="px-4 py-2.5 bg-monet-primaryContainer text-monet-primary text-xs font-medium transition-colors">
             AI Skill 包
           </a>
         </div>
@@ -773,7 +816,7 @@
     <div data-squircle="28" class="monet-card max-w-2xl w-full p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between border-b border-monet-outlineVariant/40 pb-3.5">
         <div>
-          <h3 class="text-sm font-semibold text-monet-onSurface">全部发行包下载（v0.8.0 · 按 Mobile / Desktop / CLI 分类）</h3>
+          <h3 class="text-sm font-semibold text-monet-onSurface">全部发行包下载（v0.9.0 · 按 Mobile / Desktop / CLI 分类）</h3>
           <p class="text-xs text-monet-onSurfaceVariant">点击对应文件即可直接从 GitHub Releases 下载</p>
         </div>
         <button id="closePackagesModalBtn" type="button" data-squircle="10" class="p-1.5 hover:bg-monet-high text-monet-onSurfaceVariant hover:text-monet-onSurface">

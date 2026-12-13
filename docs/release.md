@@ -1,6 +1,6 @@
 # 构建与发布
 
-本文是版本号、产物清单、签名、CI 与 Release 正文的**唯一来源**。各端安装说明见 [cli.md](cli.md) / [windows.md](windows.md) / [android.md](android.md)，Android 本地构建的工具链与已知坑见 [android/README.md](../android/README.md)。
+本文是版本号、产物清单、签名、CI 与 Release 正文的**唯一来源**。各端安装说明见 [android.md](android.md) / [windows.md](windows.md) / [cli.md](cli.md)，Android 本地构建的工具链与已知坑见 [android/README.md](../android/README.md)。
 
 ## 1. 版本号
 
@@ -24,23 +24,23 @@
 
 | 形态 | OS | 架构 | 交付方式 |
 |---|---|---|---|
+| 移动端（Compose App） | android | armeabi-v7a / arm64-v8a / x86 / x86_64 | 按 ABI 四个已签名侧载 APK |
+| 桌面端（原生主窗口 + 托盘） | windows | amd64 / arm64 | 便携 zip |
 | CLI | linux | amd64 / arm64 / armv7 | 预编译 tar.gz + 源码构建 |
 | CLI | darwin（macOS） | amd64 / arm64 | 预编译 tar.gz + 源码构建（试验性，见 §4） |
 | CLI | windows | 后续计划 | 不在本期 |
-| 桌面端（原生托盘） | windows | amd64 / arm64 | 便携 zip |
-| 移动端（Compose App） | android | armeabi-v7a / arm64-v8a / x86 / x86_64 | 按 ABI 四个已签名侧载 APK |
 
 **五类共 12 个包 + `SHA256SUMS`（12 行）**：
 
 | 类别 | 包 |
 |---|---|
+| Android APK（4） | `kemaolife-mobile_<版本>_android_<ABI>.apk` |
+| Windows 桌面（2） | `kemaolife-desktop_<版本>_windows_{amd64,arm64}.zip` |
 | Linux CLI（3） | `kemaolife-cli_<版本>_linux_{amd64,arm64,armv7}.tar.gz`（`CGO_ENABLED=0` 纯 Go 二进制） |
 | macOS CLI（2） | `kemaolife-cli_<版本>_darwin_amd64.tar.gz`（Intel Mac）、`kemaolife-cli_<版本>_darwin_arm64.tar.gz`（Apple Silicon） |
-| Windows 托盘（2） | `kemaolife-desktop_<版本>_windows_{amd64,arm64}.zip` |
-| Android APK（4） | `kemaolife-mobile_<版本>_android_<ABI>.apk` |
 | agent skill（1） | `kemaolife-skill_<版本>.zip` |
 
-CLI 包内含 `kemaolife` / `LICENSE` / `INSTALL.txt`，Linux 与 macOS 同构；文件名用 `darwin`（仓库 `GOOS` 口径），展示名用 macOS。Windows zip 内含 `kemaolife-desktop.exe`（GUI 子系统）+ `install.bat` / `install.ps1` / `uninstall.bat` / `uninstall.ps1` + `LICENSE` / `INSTALL.txt`，脚本源码在 [`packaging/windows/`](../packaging/windows/)。
+Android APK 按 ABI 拆分；Windows zip 内含 `kemaolife-desktop.exe`（GUI 子系统）+ `install.bat` / `install.ps1` / `uninstall.bat` / `uninstall.ps1` + `LICENSE` / `INSTALL.txt`，脚本源码在 [`packaging/windows/`](../packaging/windows/)；CLI 包内含 `kemaolife` / `LICENSE` / `INSTALL.txt`，Linux 与 macOS 同构（文件名用 `darwin`，展示名用 macOS）。
 
 ## 4. 签名与平台注意事项
 
@@ -55,9 +55,9 @@ CLI 包内含 `kemaolife` / `LICENSE` / `INSTALL.txt`，Linux 与 macOS 同构�
 
 密钥轮换或丢失会让已装用户必须卸载重装（并清掉 Keystore 凭据与私有目录快照）。发布证书 SHA-256 指纹写进每版 Release 说明供核对；四个包的签名与 ABI 隔离由 `apksigner verify` 与产物校验保证。本地未注入密钥时 release 变体回落 debug 签名，仅供自测，不能作为 Release 资产。
 
-**macOS**：二进制由 Linux CI 交叉编译，**未经 Apple Developer ID 签名、未经公证，且未经过实机测试**，按试验性支持使用。完整的未确认清单与 Gatekeeper 处理见 [cli.md §6](cli.md#6-macos-注意事项试验性支持)。
-
 **Windows**：**无代码签名**，SmartScreen / Smart App Control 会拦截；`arm64` 可构建但未在 ARM 真机验证。详见 [windows.md §2](windows.md#2-安装与卸载)。托盘端必须按 GUI 子系统构建（`-ldflags "-H=windowsgui"`），release 校验 PE 的 Subsystem=2；安装脚本校验 `.ps1` 的 UTF-8 BOM + CRLF 与 `.bat` 的 CRLF。
+
+**macOS**：二进制由 Linux CI 交叉编译，**未经 Apple Developer ID 签名、未经公证，且未经过实机测试**，按试验性支持使用。完整的未确认清单与 Gatekeeper 处理见 [cli.md §6](cli.md#6-macos-注意事项试验性支持)。
 
 ## 5. CI
 
@@ -74,7 +74,7 @@ CLI 包内含 `kemaolife` / `LICENSE` / `INSTALL.txt`，Linux 与 macOS 同构�
 正文只放「本版变更」与「下载」；安装教程、包内容清单、使用须知一律链接到各端文档，不在正文重复。渲染脚本是 [`render_release_notes.py`](../.github/scripts/render_release_notes.py)，结构固定：
 
 1. **更新内容**：按端分组 `### Mobile / Desktop / CLI / Other`，空组省略。默认从上一 tag 到本 tag 的 commit 标题自动生成（去掉 `类型(范围):` 前缀，尾随 PR 号转链接），范围映射：`android` → Mobile，`desktop` / `windows` → Desktop，`cli` / `skill` → CLI，其余 → Other。
-2. **下载**：CLI / Desktop / Mobile 三张「系统 × 架构」表，链接直达对应资产；agent skill 归 CLI 表。安全警示（macOS 未签名未实测、Windows 无代码签名、Android 覆盖安装勿卸载与签名指纹）压缩为表格下注脚，完整说明在各端文档。
+2. **下载**：Mobile / Desktop / CLI 三张「系统 × 架构」表，链接直达对应资产；agent skill 归 CLI 表。安全警示（Android 覆盖安装勿卸载与签名指纹、Windows 无代码签名、macOS 未签名未实测）压缩为表格下注脚，完整说明在各端文档。
 3. 末尾 `SHA256SUMS` 链接与 **Full Changelog** compare 链接；不使用 `--generate-notes`。
 
 需要用户口吻的变更说明或版本专属升级提示时，发版前在 `.github/release-notes/<tag>.md` 提交覆盖文件：内容整体替代自动生成的分组清单（`## 更新内容` 标题由脚本补），可含 `> [!IMPORTANT]` 升级提示；没有覆盖文件就用自动草稿。覆盖文件随 tag 入仓，受隐私自检约束。

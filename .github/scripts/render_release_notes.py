@@ -88,21 +88,21 @@ def main():
         "## 更新内容",
         changelog,
         "## 下载",
-        "### CLI",
-        cli,
-        f"> macOS 包未经 Apple 签名与公证、未经实机测试，按试验性支持使用；"
-        f"Gatekeeper 拦截处理见 [docs/cli.md §6]({BASE}/blob/{TAG}/docs/cli.md)。",
-        "### Desktop",
-        desktop,
-        f"> 无代码签名：SmartScreen 提示时点「更多信息 → 仍要运行」，签名申请进展见 "
-        f"[#4]({BASE}/issues/4)。解压后双击 `install.bat` 安装，详见 "
-        f"[docs/windows.md]({BASE}/blob/{TAG}/docs/windows.md)。",
         "### Mobile",
         mobile,
         f"> 需 Android 7.0 及以上；升级直接覆盖安装同架构 APK，不要先卸载（会清掉凭据与课表快照）。"
         f"发布签名证书 SHA-256 指纹：`{CERT}`；从第三方渠道获取的 APK 请先用 "
         f"`apksigner verify --print-certs` 比对，不一致不要安装。安装说明见 "
         f"[docs/android.md]({BASE}/blob/{TAG}/docs/android.md)。",
+        "### Desktop",
+        desktop,
+        f"> 无代码签名：SmartScreen 提示时点「更多信息 → 仍要运行」，签名申请进展见 "
+        f"[#4]({BASE}/issues/4)。解压后双击 `install.bat` 安装，详见 "
+        f"[docs/windows.md]({BASE}/blob/{TAG}/docs/windows.md)。",
+        "### CLI",
+        cli,
+        f"> macOS 包未经 Apple 签名与公证、未经实机测试，按试验性支持使用；"
+        f"Gatekeeper 拦截处理见 [docs/cli.md §6]({BASE}/blob/{TAG}/docs/cli.md)。",
         f"校验和：[SHA256SUMS]({DL}/SHA256SUMS)（以上全部包）",
     ]
     if PREV:

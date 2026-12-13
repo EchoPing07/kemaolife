@@ -7,37 +7,37 @@
 [![QQ 交流群 1126474633](https://img.shields.io/badge/QQ%20交流群-1126474633-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/rf4PfFM5RA)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Go](https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white)](https://go.dev/)
+[![Android](https://img.shields.io/badge/Android-3DDC84?logo=android&logoColor=white)](#三端)
+[![Windows](https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white)](#三端)
 [![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black)](#三端)
 [![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white)](#三端)
-[![Windows](https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white)](#三端)
-[![Android](https://img.shields.io/badge/Android-3DDC84?logo=android&logoColor=white)](#三端)
 
 </div>
 
-围绕**课表、课程成绩、空教室、十项全能、宿舍电费、校园网认证**，按平台特性裁成三个形态，共用一份 Go 核心。三端均已落地并在真机验证（macOS CLI 除外，见下）。这是给自己用的工具，**不是学校官方产品**，只查本人数据。
+围绕**课表、课程成绩、空教室、十项全能、宿舍电费、校园网认证**，按平台特性裁成三个形态，共用一份 Go 核心。**项目以 Android 移动端为主力重心**，辅以 Windows 桌面端与 CLI；三端均已落地并在真机验证（macOS CLI 除外，见下）。这是给自己用的工具，**不是学校官方产品**，只查本人数据。
 
 > [!WARNING]
 > macOS 预编译包未经 Apple 签名 / 公证，且 macOS CLI 未经过实机测试，按试验性支持使用。完整说明见 [CLI 手册 §6](./docs/cli.md#6-macos-注意事项试验性支持)。
 
 ## 三端
 
-**CLI 被问、Windows 主窗看且托盘主动说、Android 随手看。** 差异集中在触发器、呈现与平台能力，业务逻辑一份。
+**Android 随手看、Windows 主窗看且托盘主动说、CLI 被问。** 差异集中在触发器、呈现与平台能力，业务逻辑一份；日常功能演进与交互打磨优先围绕 Android 端展开。
 
 | 端 | 形态 | 给谁用 | 能做什么 |
 |---|---|---|---|
-| **CLI**（linux / darwin） | 单二进制 `kemaolife` + 子命令 + Agent Skill | agent | 课表四维度查询、课程成绩与十项全能查询（均先刷新，断网回落旧快照）、空教室实时按需查询、电费余额与每日用量一次查 |
+| **Android（项目重心）** | Kotlin / Compose 原生 App，四 tab | 人 | 课表（单页周视图 + 横向翻页 + WakeUp CSV 导出）、更多（电费、校园网、取件码跳转）、教务（课程成绩 / 空教室 / 十项全能）、设置；今日课程桌面小组件；缓存优先，无后台 |
 | **Windows** | `kemaolife-desktop.exe` 原生主窗口 + 托盘常驻 | 人 | 首页 / 课表 / 教务（课程成绩 / 空教室 / 十项全能）/ 电费 / 校园网 / 设置 / 关于七页；完整周课表、成绩与十项全能缓存查看及独立刷新、空教室实时查询、电费轮询（默认 4 小时）+ 阈值提醒、校园网判态与手动 / 自动认证、开机自启一次 |
-| **Android** | Kotlin / Compose 原生 App，四 tab | 人 | 课表（单页周视图 + 横向翻页 + WakeUp CSV 导出）、更多（电费、校园网、取件码跳转）、教务（课程成绩 / 空教室 / 十项全能）、设置；今日课程桌面小组件；缓存优先，无后台 |
+| **CLI**（linux / darwin） | 单二进制 `kemaolife` + 子命令 + Agent Skill | agent | 课表四维度查询、课程成绩与十项全能查询（均先刷新，断网回落旧快照）、空教室实时按需查询、电费余额与每日用量一次查 |
 
-三端一律原生 UI，不引入浏览器内核。Windows 采用主窗口 + 托盘，Android 不加后台服务，CLI 不做 GUI。CLI 与桌面端不共享配置与凭据存储。
+三端一律原生 UI，不引入浏览器内核。Android 不加后台服务，Windows 采用主窗口 + 托盘，CLI 不做 GUI。CLI 与桌面端不共享配置与凭据存储。
 
 ## 快速开始
 
 从 [Releases](https://github.com/EchoPing07/kemaolife/releases) 下载对应产物（五类 12 个包，清单见 [构建与发布](./docs/release.md)）：
 
-- **CLI**：一键安装 `curl -fsSL https://raw.githubusercontent.com/EchoPing07/kemaolife/main/install.sh | sh`（也可手动下载 tar.gz 解压安装），然后 `kemaolife config init` → `kemaolife --json timetable`。详见 [CLI 手册](./docs/cli.md)。
-- **Windows**：解压 zip 后双击 `install.bat`，无需管理员权限。详见 [Windows 主窗口与托盘](./docs/windows.md)。
 - **Android**：下载对应架构的 APK 直接安装（多数手机用 `arm64-v8a`），新版覆盖安装即可保留凭据。详见 [Android App](./docs/android.md)。
+- **Windows**：解压 zip 后双击 `install.bat`，无需管理员权限。详见 [Windows 主窗口与托盘](./docs/windows.md)。
+- **CLI**：一键安装 `curl -fsSL https://raw.githubusercontent.com/EchoPing07/kemaolife/main/install.sh | sh`（也可手动下载 tar.gz 解压安装），然后 `kemaolife config init` → `kemaolife --json timetable`。详见 [CLI 手册](./docs/cli.md)。
 
 ## 它怎么工作
 
@@ -55,9 +55,9 @@ Portal   ──探测 302──► 判态 ──► 登录 / 下线 / 重登（W
 
 | 文档 | 内容 |
 |---|---|
-| [CLI 手册](./docs/cli.md) | 安装、配置、命令、输出解读、macOS 注意事项 |
-| [Windows 主窗口与托盘](./docs/windows.md) | 安装、七页主窗口、课表/成绩/十项全能缓存刷新与空教室查询、托盘行为、轮询与告警规则、设置 |
 | [Android App](./docs/android.md) | 安装、缓存优先与触发策略、四 tab 功能（含教务课程成绩 / 空教室 / 十项全能） |
+| [Windows 主窗口与托盘](./docs/windows.md) | 安装、七页主窗口、课表/成绩/十项全能缓存刷新与空教室查询、托盘行为、轮询与告警规则、设置 |
+| [CLI 手册](./docs/cli.md) | 安装、配置、命令、输出解读、macOS 注意事项 |
 | [对外契约参考](./docs/contract.md) | 命名、CLI 命令与退出码、JSON 信封、门面 `op`、DTO、错误码 |
 | [架构设计](./docs/architecture.md) | 分层、端口、用例、gomobile 复用、依赖约束 |
 | [构建与发布](./docs/release.md) | 版本号、产物清单、签名、CI |
@@ -81,7 +81,7 @@ Portal   ──探测 302──► 判态 ──► 登录 / 下线 / 重登（W
 
 ## 安全与隐私
 
-只查本人数据，不做批量、代查与对外服务化；个人隐私不进仓库，凭据只进平台加密存储（CLI `0600` / Windows DPAPI / Android Keystore）。完整规则见 [隐私与合规](./docs/privacy.md)。
+只查本人数据，不做批量、代查与对外服务化；个人隐私不进仓库，凭据只进平台加密存储（Android Keystore / Windows DPAPI / CLI `0600`）。完整规则见 [隐私与合规](./docs/privacy.md)。
 
 > [!WARNING]
 > 发现敏感信息被误提交时，**不要公开引用原文**，按 [SECURITY.md](./SECURITY.md) 走私有渠道报告。学校系统自身的漏洞不属于本项目范围，请直接联系学校信息化部门。

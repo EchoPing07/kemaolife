@@ -1,35 +1,34 @@
-// v0.8.0 Release 仍沿用旧资产名（kemaolife_0.8.0_...）；升级到更高版本时同步改用 kemaolife-mobile_ / kemaolife-cli_（含 index.html）。
-const RELEASE_BASE = 'https://github.com/EchoPing07/kemaolife/releases/download/v0.8.0/';
+const RELEASE_BASE = 'https://github.com/EchoPing07/kemaolife/releases/download/v0.9.0/';
 
 const OS_CONFIG = {
   android: {
     name: 'Android',
     navTarget: 'mobile',
     navLabel: '探索 Mobile 端特性',
-    hint: '适用于 Android 7.0 及以上设备，支持无缝覆盖更新',
+    hint: '项目主力端 · 适用于 Android 7.0 及以上设备，支持无缝覆盖更新',
     packages: [
       {
-        edition: 'Mobile · 移动端',
+        edition: 'Mobile · 主力移动端',
         arch: 'arm64-v8a', label: 'arm64-v8a（推荐）',
-        file: 'kemaolife_0.8.0_android_arm64-v8a.apk',
+        file: 'kemaolife-mobile_0.9.0_android_arm64-v8a.apk',
         btnText: 'Mobile 移动端'
       },
       {
-        edition: 'Mobile · 移动端',
+        edition: 'Mobile · 主力移动端',
         arch: 'armeabi-v7a', label: 'armeabi-v7a（32位）',
-        file: 'kemaolife_0.8.0_android_armeabi-v7a.apk',
+        file: 'kemaolife-mobile_0.9.0_android_armeabi-v7a.apk',
         btnText: 'Mobile 移动端 (32位)'
       },
       {
-        edition: 'Mobile · 移动端',
+        edition: 'Mobile · 主力移动端',
         arch: 'x86_64', label: 'x86_64（模拟器）',
-        file: 'kemaolife_0.8.0_android_x86_64.apk',
+        file: 'kemaolife-mobile_0.9.0_android_x86_64.apk',
         btnText: 'Mobile 模拟器 (x86_64)'
       },
       {
-        edition: 'Mobile · 移动端',
+        edition: 'Mobile · 主力移动端',
         arch: 'x86', label: 'x86（模拟器）',
-        file: 'kemaolife_0.8.0_android_x86.apk',
+        file: 'kemaolife-mobile_0.9.0_android_x86.apk',
         btnText: 'Mobile 模拟器 (x86)'
       }
     ]
@@ -38,18 +37,18 @@ const OS_CONFIG = {
     name: 'Windows',
     navTarget: 'desktop',
     navLabel: '探索 Desktop 端特性',
-    hint: '解压后运行 install.bat 即可完成部署并常驻系统托盘',
+    hint: '解压后运行 install.bat 即可完成部署，支持原生主窗口与常驻系统托盘',
     packages: [
       {
         edition: 'Desktop · 桌面端',
         arch: 'amd64', label: 'amd64（推荐）',
-        file: 'kemaolife-desktop_0.8.0_windows_amd64.zip',
+        file: 'kemaolife-desktop_0.9.0_windows_amd64.zip',
         btnText: 'Desktop 桌面端'
       },
       {
         edition: 'Desktop · 桌面端',
         arch: 'arm64', label: 'arm64（ARM）',
-        file: 'kemaolife-desktop_0.8.0_windows_arm64.zip',
+        file: 'kemaolife-desktop_0.9.0_windows_arm64.zip',
         btnText: 'Desktop 桌面端 (ARM64)'
       }
     ]
@@ -63,19 +62,19 @@ const OS_CONFIG = {
       {
         edition: 'CLI · 命令行端',
         arch: 'arm64', label: 'arm64（M系列芯片）',
-        file: 'kemaolife_0.8.0_darwin_arm64.tar.gz',
+        file: 'kemaolife-cli_0.9.0_darwin_arm64.tar.gz',
         btnText: 'CLI 命令行端'
       },
       {
         edition: 'CLI · 命令行端',
         arch: 'amd64', label: 'amd64（Intel）',
-        file: 'kemaolife_0.8.0_darwin_amd64.tar.gz',
+        file: 'kemaolife-cli_0.9.0_darwin_amd64.tar.gz',
         btnText: 'CLI 命令行端'
       },
       {
         edition: 'CLI · AI Skill 扩展',
         arch: 'Skill', label: 'Agent Skill 包',
-        file: 'kemaolife-skill_0.8.0.zip',
+        file: 'kemaolife-skill_0.9.0.zip',
         btnText: 'CLI 技能包'
       }
     ]
@@ -89,25 +88,25 @@ const OS_CONFIG = {
       {
         edition: 'CLI · 命令行端',
         arch: 'amd64', label: 'amd64（推荐）',
-        file: 'kemaolife_0.8.0_linux_amd64.tar.gz',
+        file: 'kemaolife-cli_0.9.0_linux_amd64.tar.gz',
         btnText: 'CLI 命令行端'
       },
       {
         edition: 'CLI · 命令行端',
         arch: 'arm64', label: 'arm64',
-        file: 'kemaolife_0.8.0_linux_arm64.tar.gz',
+        file: 'kemaolife-cli_0.9.0_linux_arm64.tar.gz',
         btnText: 'CLI 命令行端'
       },
       {
         edition: 'CLI · 命令行端',
         arch: 'armv7', label: 'armv7',
-        file: 'kemaolife_0.8.0_linux_armv7.tar.gz',
+        file: 'kemaolife-cli_0.9.0_linux_armv7.tar.gz',
         btnText: 'CLI 命令行端'
       },
       {
         edition: 'CLI · AI Skill 扩展',
         arch: 'Skill', label: 'Agent Skill 包',
-        file: 'kemaolife-skill_0.8.0.zip',
+        file: 'kemaolife-skill_0.9.0.zip',
         btnText: 'CLI 技能包'
       }
     ]
@@ -320,7 +319,7 @@ function renderAllPackagesModal() {
     { title: 'Desktop · Windows 桌面端（2 个包）', items: OS_CONFIG.windows.packages },
     { title: 'CLI · MacOS 命令行端（2 个包）', items: OS_CONFIG.macos.packages.slice(0, 2) },
     { title: 'CLI · Linux 命令行端（3 个包）', items: OS_CONFIG.linux.packages.slice(0, 3) },
-    { title: 'CLI · AI 助手技能扩展（1 个包）', items: [{ label: '[CLI Skill] 供 AI 助手调用的技能扩展包', file: 'kemaolife-skill_0.8.0.zip' }] }
+    { title: 'CLI · AI 助手技能扩展（1 个包）', items: [{ label: '[CLI Skill] 供 AI 助手调用的技能扩展包', file: 'kemaolife-skill_0.9.0.zip' }] }
   ];
 
   const container = document.getElementById('allPackagesContainer');

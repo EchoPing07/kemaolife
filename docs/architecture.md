@@ -25,9 +25,9 @@
 
 ```
 ┌───────────────── 触发 / 呈现层（各端独有，全部原生） ─────────────────┐
-│ CLI（linux / darwin）：`kemaolife timetable` 单次进程 / stdout / 退出码│
-│ Windows：主窗口 + 开机自启 + ticker + 托盘                              │
 │ Android：Compose（四 tab / 缓存优先 / 打开联网覆盖）                   │
+│ Windows：主窗口 + 开机自启 + ticker + 托盘                              │
+│ CLI（linux / darwin）：`kemaolife timetable` 单次进程 / stdout / 退出码│
 └───────────────────────────────┬───────────────────────────────────────┘
                                 │ 调用同一组用例
 ┌───────────────────────────────▼───────────────────────────────────────┐
@@ -271,28 +271,28 @@ func ReloginCampusNetwork(ctx context.Context, d CampusDeps) error
 
 差异只体现在「谁来调、多久调、结果去哪、活多久」：
 
-| | CLI（linux / darwin） | Windows 主窗口 + 常驻托盘 | Android |
+| | Android | Windows 主窗口 + 常驻托盘 | CLI（linux / darwin） |
 |---|---|---|---|
-| `GetSchedule` / `GetWeekSchedule` | 每次进程调用一次，`RefreshFirst`：内部先刷新 | 首页 / 课表页与切周均 `CacheOnly`：只读本地快照，不联网 | 打开 / 切周，`CacheOnly`：只读本地快照 |
-| `SyncTimetable` | 显式 `sync`（只刷新不查询） | 启动读快照后后台同步一次；「刷新课表」独立触发，不与切周合并 | 打开 App（不受最小查询间隔约束）、切回课表 tab（按间隔）、手动刷新 / 设置页「测试」（不受节流） |
-| `GetGrades` | 每次进程调用一次，`RefreshFirst`：先刷新再按 `--term` / `--failed` 过滤 | 「教务 → 课程成绩」`CacheOnly`：只读本地快照，筛选不联网 | 「教务 → 课程成绩」`CacheOnly`：只读本地快照，筛选不联网 |
-| `SyncGrades` | 显式 `grades sync`（只刷新不查询） | 教务页 / 成绩页独立手动刷新 | 教务页 / 成绩页独立刷新（与课表共享教务会话） |
-| `GetClassroomMeta` / `GetClassroomBuildings` / `QueryEmptyClassrooms` | `classroom meta`（复用元数据）与 `classroom`（实时按需查，不缓存占座） | 「教务 → 空教室」复用元数据并实时查询 | 「教务 → 空教室」复用元数据并实时查询 |
-| `GetTenSkills` | 每次进程调用一次，`RefreshFirst`：先刷新再按 `--module` / `--kind` 过滤 | 「教务 → 十项全能」`CacheOnly`：只读本地快照，筛选不联网 | 「教务 → 十项全能」`CacheOnly`：只读本地快照，筛选不联网 |
-| `SyncTenSkills` | 显式 `tenskills sync`（只刷新不查询） | 「教务 → 十项全能」进入子视图 5 分钟节流同步与手动刷新 | 「教务 → 十项全能」进入子视图按间隔节流同步与手动刷新 |
-| `ExportTimetableCSV` | 不调 | 不调 | 课表页「导出课表」：只读快照，SAF 落盘 |
-| `CheckElectricity` | 显式 `kemaolife electricity` | `PollOnce` 启动立即查一次，之后 ticker 默认 4 小时；默认立即刷新保留告警；`QueryElectricity` 支持指定月份手动查询且不告警、不改退避 | 打开 App + 进入更多按间隔 + 手动刷新 |
-| `alert.Evaluate` | 不调 | 仅 `PollOnce` 电费成功后由 `desktop.Engine` 调用；月份手动查询不调 | 电费查询成功后经门面 `electricity.alert` 调用（0 请求，无后台定时） |
+| `GetSchedule` / `GetWeekSchedule` | 打开 / 切周，`CacheOnly`：只读本地快照 | 首页 / 课表页与切周均 `CacheOnly`：只读本地快照，不联网 | 每次进程调用一次，`RefreshFirst`：内部先刷新 |
+| `SyncTimetable` | 打开 App（不受最小查询间隔约束）、切回课表 tab（按间隔）、手动刷新 / 设置页「测试」（不受节流） | 启动读快照后后台同步一次；「刷新课表」独立触发，不与切周合并 | 显式 `sync`（只刷新不查询） |
+| `GetGrades` | 「教务 → 课程成绩」`CacheOnly`：只读本地快照，筛选不联网 | 「教务 → 课程成绩」`CacheOnly`：只读本地快照，筛选不联网 | 每次进程调用一次，`RefreshFirst`：先刷新再按 `--term` / `--failed` 过滤 |
+| `SyncGrades` | 教务页 / 成绩页独立刷新（与课表共享教务会话） | 教务页 / 成绩页独立手动刷新 | 显式 `grades sync`（只刷新不查询） |
+| `GetClassroomMeta` / `GetClassroomBuildings` / `QueryEmptyClassrooms` | 「教务 → 空教室」复用元数据并实时查询 | 「教务 → 空教室」复用元数据并实时查询 | `classroom meta`（复用元数据）与 `classroom`（实时按需查，不缓存占座） |
+| `GetTenSkills` | 「教务 → 十项全能」`CacheOnly`：只读本地快照，筛选不联网 | 「教务 → 十项全能」`CacheOnly`：只读本地快照，筛选不联网 | 每次进程调用一次，`RefreshFirst`：先刷新再按 `--module` / `--kind` 过滤 |
+| `SyncTenSkills` | 「教务 → 十项全能」进入子视图按间隔节流同步与手动刷新 | 「教务 → 十项全能」进入子视图 5 分钟节流同步与手动刷新 | 显式 `tenskills sync`（只刷新不查询） |
+| `ExportTimetableCSV` | 课表页「导出课表」：只读快照，SAF 落盘 | 不调 | 不调 |
+| `CheckElectricity` | 打开 App + 进入更多按间隔 + 手动刷新 | `PollOnce` 启动立即查一次，之后 ticker 默认 4 小时；默认立即刷新保留告警；`QueryElectricity` 支持指定月份手动查询且不告警、不改退避 | 显式 `kemaolife electricity` |
+| `alert.Evaluate` | 电费查询成功后经门面 `electricity.alert` 调用（0 请求，无后台定时） | 仅 `PollOnce` 电费成功后由 `desktop.Engine` 调用；月份手动查询不调 | 不调 |
 | `EnsureCampusNetwork` | 不调 | 仅自动模式，每轮电费轮询前置 | 不调 |
-| `GetCampusNetworkStatus` 等 | 不调 | 启动立即判态一次，之后独立 ticker 默认 120s；主窗口 / 托盘手动按钮用 `CampusNetwork` | 「更多」页 / 手动动作前（默认仅 WiFi 下探测） |
-| 结果去向 | stdout（`--json` 只出数据） | 七页主窗口 + 托盘状态 / 悬浮提示 + 系统通知 | Compose 四 tab |
-| 进程生命 | 秒级 | 天级（登录时 `--background` 自启仅托盘，普通启动显示主窗口，不保活） | 分钟级，随时被杀 |
+| `GetCampusNetworkStatus` 等 | 「更多」页 / 手动动作前（默认仅 WiFi 下探测） | 启动立即判态一次，之后独立 ticker 默认 120s；主窗口 / 托盘手动按钮用 `CampusNetwork` | 不调 |
+| 结果去向 | Compose 四 tab | 七页主窗口 + 托盘状态 / 悬浮提示 + 系统通知 | stdout（`--json` 只出数据） |
+| 进程生命 | 分钟级，随时被杀 | 天级（登录时 `--background` 自启仅托盘，普通启动显示主窗口，不保活） | 秒级 |
 
 CLI 不调用校园网用例。校园网用例用独立的 `app.CampusDeps`（`Clock` / `Net` / `Ready`），不挂在 `app.Deps` 下；`platform/campusnet_stub.go` 与 `notify_stub.go` 是备用实现（返回 `2001` / no-op），当前无装配点。
 
-**课表查询 = 刷新 + 计算（CLI）**：`GetSchedule` 内部先调 `SyncTimetable`，成功后用新快照计算；刷新失败则回落旧快照并置 `stale:true + syncedAt`。刷新与查询是同一个用例内的两步。
+**Android / Windows 查询走 `CacheOnly`**：课表、成绩与十项全能查询只读本地快照、0 请求、`stale` 恒 `false`；联网刷新是独立动作（Android 经 `timetable.sync` / `grades.sync` / `tenskills.sync`，Windows 直接调用 `SyncTimetable` / `SyncGrades` / `SyncTenSkills`），成功后 UI 回读缓存覆盖界面。空教室 `QueryEmptyClassrooms` 在三端均按需实时查询占座矩阵，不缓存占座结果（仅复用 `classroom/meta` 字典）。两者不合并的原因很直接：切周或本地筛选如果走「查询即刷新」，等于每次操作都白打一次接口。Windows 启动先显示已有快照，再后台同步课表；Android 各触发时机的完整规则见 [android.md](android.md)。
 
-**Windows / Android 查询走 `CacheOnly`**：课表、成绩与十项全能查询只读本地快照、0 请求、`stale` 恒 `false`；联网刷新是独立动作（Windows 直接调用 `SyncTimetable` / `SyncGrades` / `SyncTenSkills`，Android 经 `timetable.sync` / `grades.sync` / `tenskills.sync`），成功后 UI 回读缓存覆盖界面。空教室 `QueryEmptyClassrooms` 在三端均按需实时查询占座矩阵，不缓存占座结果（仅复用 `classroom/meta` 字典）。两者不合并的原因很直接：切周或本地筛选如果走「查询即刷新」，等于每次操作都白打一次接口。Windows 启动先显示已有快照，再后台同步课表；Android 各触发时机的完整规则见 [android.md](android.md)。
+**课表查询 = 刷新 + 计算（CLI）**：`GetSchedule` 内部先调 `SyncTimetable`，成功后用新快照计算；刷新失败则回落旧快照并置 `stale:true + syncedAt`。刷新与查询是同一个用例内的两步。
 
 这些优化没有一个需要改 `core`：Android「不做后台」与 Windows「常驻」只是分别调用同一组用例；告警判定走 `core/alert.Evaluate`，只写一份、只测一份。
 
