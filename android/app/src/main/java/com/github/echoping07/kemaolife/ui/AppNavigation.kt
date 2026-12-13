@@ -52,6 +52,14 @@ sealed interface AppDestination : NavKey {
         override val routeId: String = "academic/grades"
     }
 
+    data object Classroom : AppDestination {
+        override val routeId: String = "academic/classroom"
+    }
+
+    data object TenSkills : AppDestination {
+        override val routeId: String = "academic/tenskills"
+    }
+
     data class Settings(val page: SettingsPage) : AppDestination {
         override val routeId: String
             get() = page.routeId
@@ -64,6 +72,8 @@ sealed interface AppDestination : NavKey {
         fun fromId(id: String): AppDestination? = when (id) {
             Home.routeId -> Home
             Grades.routeId -> Grades
+            Classroom.routeId -> Classroom
+            TenSkills.routeId -> TenSkills
             else -> settingsById[id]?.let(AppDestination::Settings)
         }
     }

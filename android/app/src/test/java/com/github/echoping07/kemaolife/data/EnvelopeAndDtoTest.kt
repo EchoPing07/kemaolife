@@ -356,6 +356,96 @@ class EnvelopeAndDtoTest {
         assertFalse(evalRequired.passed)
     }
 
+    @Test
+    fun `classroom meta buildings query 信封投影与契约字段一致`() {
+        val metaEnv = Envelope.parse(
+            """{"ok":true,"ts":"2026-12-13T10:00:00+08:00","data":{
+               "term":"2026-2027-1","periodModeId":"default-mode",
+               "campuses":[{"id":"c1","name":"白云校区"},{"id":"c2","name":"天河校区"}],
+               "slots":[{"id":"0102","name":"第一大节"},{"id":"0304","name":"第二大节"}],
+               "updatedAt":"2026-12-13T09:00:00+08:00"}}""",
+        )
+        assertTrue(metaEnv.ok)
+        val meta = ClassroomMeta.from(metaEnv.data!!)
+        assertEquals("2026-2027-1", meta.term)
+        assertEquals("default-mode", meta.periodModeId)
+        assertEquals(2, meta.campuses.size)
+        assertEquals("白云校区", meta.campuses[0].name)
+        assertEquals("0102", meta.slots[0].id)
+
+        val bEnv = Envelope.parse(
+            """{"ok":true,"ts":"2026-12-13T10:00:01+08:00","data":{
+               "campusId":"c1","buildings":[{"id":"b1","name":"1号教学楼"}]}}""",
+        )
+        val bList = ClassroomBuildingList.from(bEnv.data!!)
+        assertEquals("c1", bList.campusId)
+        assertEquals(1, bList.buildings.size)
+        assertEquals("1号教学楼", bList.buildings[0].name)
+
+        val qEnv = Envelope.parse(
+            """{"ok":true,"ts":"2026-12-13T10:00:02+08:00","data":{
+               "term":"2026-2027-1","campusId":"c1","campusName":"白云校区",
+               "buildingId":"b1","buildingName":"1号教学楼",
+               "mode":"week","week":10,"weekday":4,
+               "slots":[{"code":"0102","name":"第一大节","startTime":"08:30","endTime":"10:00"}],
+               "totalCount":20,"freeCount":12,
+               "items":[{"id":"r1","name":"1-101","seats":"(50/50)","roomType":"多媒体教室"}],
+               "checkedAt":"2026-12-13T10:00:02+08:00"}}""",
+        )
+        val report = ClassroomReport.from(qEnv.data!!)
+        assertEquals("week", report.mode)
+        assertEquals(10, report.week)
+        assertEquals(4, report.weekday)
+        assertEquals(20, report.totalCount)
+        assertEquals(12, report.freeCount)
+        assertEquals(1, report.items.size)
+        assertEquals("1-101", report.items[0].name)
+        assertEquals("(50/50)", report.items[0].seats)
+        assertEquals("多媒体教室", report.items[0].roomType)
+    }
+
+    @Test
+    fun `tenskills sync 与 report 信封投影覆盖五级排名五育模块预警与明细`() {
+        val syncEnv = Envelope.parse(
+            """{"ok":true,"syncedAt":"2026-12-13T12:00:00+08:00","ts":"2026-12-13T12:00:01+08:00",
+               "data":{"syncedAt":"2026-12-13T12:00:00+08:00","totalScore":180.5,"baseScore":60,"metCount":5,"regularCount":10,"requiredCount":3}}""",
+        )
+        assertTrue(syncEnv.ok)
+        val syncRes = TenSkillsSyncResult.from(syncEnv.data!!)
+        assertEquals(180.5, syncRes.totalScore, 1e-9)
+        assertEquals(5, syncRes.metCount)
+        assertEquals(10, syncRes.regularCount)
+        assertEquals(3, syncRes.requiredCount)
+
+        val repEnv = Envelope.parse(
+            """{"ok":true,"stale":false,"syncedAt":"2026-12-13T12:00:00+08:00","ts":"2026-12-13T12:00:02+08:00",
+               "data":{
+                 "syncedAt":"2026-12-13T12:00:00+08:00",
+                 "summary":{
+                   "baseScore":60,"totalScore":180.5,"metCount":5,"moduleCount":5,
+                   "rank":{"school":"10/5000","college":"3/800","grade":"4/1200","major":"1/100","class":"1/40"},
+                   "modules":[{"key":"dy","name":"德育","bonus":36,"deduction":0,"total":36,"scoreLine":32,"met":true,"deficit":0,"statusText":"已达标"}]
+                 },
+                 "warning":{
+                   "asOfDate":"2026-12-13","classCompletedCount":20,"classCompletedPercent":"50%",
+                   "stage":"大三","missingScores":[],"missingRequired":[],"summaryText":"已达标"
+                 },
+                 "moduleFilter":"德育","kindFilter":"regular","regularCount":1,"requiredCount":0,
+                 "items":[{"kind":"regular","module":"德育","subCategory":"志愿服务","direction":"加分","name":"义务献血","activity":"校园献血","level":"校级","award":"荣誉证书","note":"备注","score":4.5,"awardedAt":"2026-10-01","source":"系统"}]
+               }}""",
+        )
+        assertTrue(repEnv.ok)
+        assertFalse(repEnv.stale)
+        val report = TenSkillsReport.from(repEnv.data!!)
+        assertEquals("1/40", report.summary.rank.classRank)
+        assertEquals("10/5000", report.summary.rank.school)
+        assertEquals(1, report.summary.modules.size)
+        assertEquals("德育", report.moduleFilter)
+        assertEquals("regular", report.kindFilter)
+        assertEquals(1, report.items.size)
+        assertEquals(4.5, report.items[0].score, 1e-9)
+    }
+
     private companion object {
         /** UTF-8 BOM：用码位构造，源码里不出现不可见字符。 */
         val BOM: String = String(Character.toChars(0xFEFF))

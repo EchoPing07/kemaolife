@@ -18,13 +18,15 @@ import java.util.Locale
  * tab3 · 教务：可扩展的教务功能入口总览页（docs/android.md）。
  *
  * 采用与设置页一致的 `CollapsingScreen` + `SettingsRow` 无背景图标列表项；
- * 当前提供「课程成绩」入口，有缓存时副标题呈现 GPA / 总学分 / 所修门数摘要，同步时间仅在子页面展示。
+ * 提供「课程成绩」「空教室」「十项全能」三项分组入口，同步时间仅在各自二级页展示。
  */
 @Composable
 internal fun AcademicScreen(
     state: AppState,
     viewModel: AppViewModel,
     onOpenGrades: () -> Unit,
+    onOpenClassroom: () -> Unit,
+    onOpenTenSkills: () -> Unit,
     bottomContentPadding: Dp = PageBottomPadding,
 ) {
     LaunchedEffect(Unit) { viewModel.onEnterAcademic() }
@@ -44,8 +46,20 @@ internal fun AcademicScreen(
 
         GradesEntryRow(
             state = state,
-            position = GroupPosition.ONLY,
+            position = GroupPosition.FIRST,
             onClick = onOpenGrades,
+        )
+        GroupGap()
+        ClassroomEntryRow(
+            state = state,
+            position = GroupPosition.MIDDLE,
+            onClick = onOpenClassroom,
+        )
+        GroupGap()
+        TenSkillsEntryRow(
+            state = state,
+            position = GroupPosition.LAST,
+            onClick = onOpenTenSkills,
         )
     }
 }
@@ -72,6 +86,59 @@ private fun GradesEntryRow(
             )
             missingCredentials -> stringResource(R.string.academic_grades_missing_account)
             else -> stringResource(R.string.academic_grades_subtitle)
+        },
+        onClick = onClick,
+        position = position,
+    )
+}
+
+@Composable
+private fun ClassroomEntryRow(
+    state: AppState,
+    position: GroupPosition,
+    onClick: () -> Unit,
+) {
+    val missingCredentials =
+        state.credentials.studentId.isBlank() || state.credentials.eduPassword.isBlank()
+
+    SettingsRow(
+        icon = TabIcons.Building,
+        title = stringResource(R.string.academic_classroom_title),
+        supporting = if (missingCredentials) {
+            stringResource(R.string.academic_grades_missing_account)
+        } else {
+            stringResource(R.string.academic_classroom_subtitle)
+        },
+        onClick = onClick,
+        position = position,
+    )
+}
+
+@Composable
+private fun TenSkillsEntryRow(
+    state: AppState,
+    position: GroupPosition,
+    onClick: () -> Unit,
+) {
+    val report = state.tenSkills
+    val missingCredentials =
+        state.credentials.studentId.isBlank() || state.credentials.eduPassword.isBlank()
+
+    SettingsRow(
+        icon = TabIcons.Trophy,
+        title = stringResource(R.string.academic_tenskills_title),
+        supporting = when {
+            report != null -> {
+                val totalModules = if (report.summary.moduleCount > 0) report.summary.moduleCount else 5
+                stringResource(
+                    R.string.academic_tenskills_summary_inline,
+                    formatTenSkillsScore(report.summary.totalScore),
+                    report.summary.metCount,
+                    totalModules,
+                )
+            }
+            missingCredentials -> stringResource(R.string.academic_grades_missing_account)
+            else -> stringResource(R.string.academic_tenskills_subtitle)
         },
         onClick = onClick,
         position = position,

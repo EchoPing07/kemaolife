@@ -2,6 +2,7 @@ package com.github.echoping07.kemaolife.data
 
 import android.content.Context
 import com.github.echoping07.kemaolife.bridge.kemaolife.Kemaolife
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -110,6 +111,46 @@ class Bridge(private val context: Context) {
             )
         }
     }
+
+    /** `classroom.meta`：获取当前学期、默认节次模式、校区与大节字典。 */
+    fun classroomMeta(forceRefresh: Boolean = false): Envelope =
+        call("classroom.meta", "forceRefresh" to forceRefresh)
+
+    /** `classroom.buildings`：按校区获取教学楼列表。 */
+    fun classroomBuildings(campusId: String, forceRefresh: Boolean = false): Envelope =
+        call(
+            "classroom.buildings",
+            "campusId" to campusId,
+            "forceRefresh" to forceRefresh,
+        )
+
+    /** `classroom.query`：实时查询空教室（按周与按日期互斥）。 */
+    fun classroomQuery(query: ClassroomQuery): Envelope {
+        val params = ArrayList<Pair<String, Any>>(8)
+        if (query.term.isNotBlank()) params.add("term" to query.term)
+        if (query.campusId.isNotBlank()) params.add("campusId" to query.campusId)
+        if (query.buildingId.isNotBlank()) params.add("buildingId" to query.buildingId)
+        if (query.date.isNotBlank()) {
+            params.add("date" to query.date)
+        } else {
+            if (query.week > 0) params.add("week" to query.week)
+            if (query.weekday > 0) params.add("weekday" to query.weekday)
+        }
+        if (query.slots.isNotEmpty()) params.add("slots" to JSONArray(query.slots))
+        if (query.keyword.isNotBlank()) params.add("keyword" to query.keyword)
+        return call("classroom.query", *params.toTypedArray())
+    }
+
+    /** `tenskills.sync`：联网刷新十项全能快照。 */
+    fun tenskillsSync(): Envelope = call("tenskills.sync")
+
+    /** `tenskills.report`：纯读本地十项全能快照（CacheOnly，0 请求）。 */
+    fun tenskillsReport(module: String = "", kind: String = "all"): Envelope =
+        call(
+            "tenskills.report",
+            "module" to module,
+            "kind" to kind,
+        )
 
     /**
      * 快照存放目录：应用私有目录，不申请外部存储权限。

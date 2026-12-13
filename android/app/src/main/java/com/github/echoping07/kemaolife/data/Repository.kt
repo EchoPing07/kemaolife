@@ -87,6 +87,40 @@ class Repository(private val bridge: Bridge) {
                 )
             }
 
+    // ---- 空教室 -----------------------------------------------------------
+
+    /** `classroom.meta`：获取当前学期、默认节次模式、校区与大节字典（Go 侧自带 7 天缓存）。 */
+    fun classroomMeta(forceRefresh: Boolean = false): Result<ClassroomMeta> =
+        bridge.classroomMeta(forceRefresh).toResult { ClassroomMeta.from(it) }
+
+    /** `classroom.buildings`：按校区获取教学楼列表。 */
+    fun classroomBuildings(campusId: String, forceRefresh: Boolean = false): Result<ClassroomBuildingList> =
+        bridge.classroomBuildings(campusId, forceRefresh).toResult { ClassroomBuildingList.from(it) }
+
+    /** `classroom.query`：实时查询空教室，不落盘离线占座结果。 */
+    fun queryClassrooms(query: ClassroomQuery): Result<ClassroomReport> =
+        bridge.classroomQuery(query).toResult { ClassroomReport.from(it) }
+
+    // ---- 十项全能 ---------------------------------------------------------
+
+    /** `tenskills.sync`：联网刷新十项全能快照并返回摘要。 */
+    fun syncTenSkills(): Result<TenSkillsSyncResult> =
+        bridge.tenskillsSync().toResult { TenSkillsSyncResult.from(it) }
+
+    /** `tenskills.report`：纯读本地十项全能快照（CacheOnly，0 请求），按五育模块与类别筛选。 */
+    fun tenSkills(
+        module: String = "",
+        kind: String = "all",
+    ): Result<TenSkillsView> =
+        bridge.tenskillsReport(module = module, kind = kind).toResult { env, data ->
+            val report = TenSkillsReport.from(data)
+            val syncedAt = env.syncedAt.ifBlank { report.syncedAt }
+            TenSkillsView(
+                report = if (report.syncedAt.isBlank()) report.copy(syncedAt = syncedAt) else report,
+                syncedAt = syncedAt,
+            )
+        }
+
     // ---- 电费 -------------------------------------------------------------
 
     /** `electricity.report`：一次拿余额 + 每日用量，任一失败整体报错。 */
@@ -197,6 +231,12 @@ data class WeekView(
 /** 成绩查询响应：DTO + 快照同步时间（`CacheOnly`，0 请求）。 */
 data class GradesView(
     val report: GradeReport,
+    val syncedAt: String,
+)
+
+/** 十项全能查询响应：DTO + 快照同步时间（`CacheOnly`，0 请求）。 */
+data class TenSkillsView(
+    val report: TenSkillsReport,
     val syncedAt: String,
 )
 

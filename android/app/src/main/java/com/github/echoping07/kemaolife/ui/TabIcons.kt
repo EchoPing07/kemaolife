@@ -446,4 +446,51 @@ internal object TabIcons {
             "M14 3.458c1.32 .354 2.558 .902 3.685 1.612",
         ))
     }
+
+    // Tabler outline/building.svg：教务「空教室」入口与教学楼选择图标。
+    val Building: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("Building", listOf(
+            "M3 21l18 0",
+            "M9 8l1 0", "M9 12l1 0", "M9 16l1 0",
+            "M14 8l1 0", "M14 12l1 0", "M14 16l1 0",
+            "M5 21v-16a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v16",
+        ))
+    }
+
+    // Tabler outline/trophy.svg：教务「十项全能」入口图标。
+    val Trophy: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("Trophy", listOf(
+            "M8 21l8 0",
+            "M12 17l0 4",
+            "M7 4l10 0",
+            "M17 4v8a5 5 0 0 1 -10 0v-8",
+            "M5 9m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+            "M19 9m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+        ))
+    }
+
+    // Tabler outline/search.svg：空教室关键字搜索框前置图标。
+    val Search: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("Search", listOf(
+            "M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0",
+            "M21 21l-6 -6",
+        ))
+    }
+
+    // Tabler outline/map-pin.svg：空教室校区选择器图标。
+    val MapPin: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("MapPin", listOf(
+            "M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0",
+            "M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0z",
+        ))
+    }
+
+    // Tabler outline/alert-triangle.svg：十项全能缺分与必修预警卡片图标。
+    val AlertTriangle: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("AlertTriangle", listOf(
+            "M12 9v4",
+            "M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z",
+            "M12 16h.01",
+        ))
+    }
 }

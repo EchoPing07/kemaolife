@@ -526,3 +526,304 @@ data class GradeSyncResult(
         )
     }
 }
+
+// ---- 空教室（docs/contract.md §7.6） --------------------------------------
+
+/** 空教室通用下拉选项（校区 / 教学楼 / 默认大节）。 */
+data class ClassroomOption(
+    val id: String,
+    val name: String,
+) {
+    companion object {
+        fun from(obj: JSONObject): ClassroomOption = ClassroomOption(
+            id = obj.optString("id"),
+            name = obj.optString("name"),
+        )
+    }
+}
+
+/** 空教室查询返回的时间槽（大节）。 */
+data class ClassroomSlot(
+    val code: String,
+    val name: String,
+    val startTime: String = "",
+    val endTime: String = "",
+) {
+    companion object {
+        fun from(obj: JSONObject): ClassroomSlot = ClassroomSlot(
+            code = obj.optString("code"),
+            name = obj.optString("name"),
+            startTime = obj.optString("startTime"),
+            endTime = obj.optString("endTime"),
+        )
+    }
+}
+
+/** `classroom.meta` 的 `data`（当前学期、节次模式、校区与大节字典）。 */
+data class ClassroomMeta(
+    val term: String = "",
+    val periodModeId: String = "",
+    val campuses: List<ClassroomOption> = emptyList(),
+    val slots: List<ClassroomOption> = emptyList(),
+    val updatedAt: String = "",
+) {
+    companion object {
+        fun from(obj: JSONObject): ClassroomMeta = ClassroomMeta(
+            term = obj.optString("term"),
+            periodModeId = obj.optString("periodModeId"),
+            campuses = obj.optJSONArray("campuses").mapObjects { ClassroomOption.from(it) },
+            slots = obj.optJSONArray("slots").mapObjects { ClassroomOption.from(it) },
+            updatedAt = obj.optString("updatedAt"),
+        )
+    }
+}
+
+/** `classroom.buildings` 的 `data`（所属校区与教学楼列表）。 */
+data class ClassroomBuildingList(
+    val campusId: String = "",
+    val buildings: List<ClassroomOption> = emptyList(),
+) {
+    companion object {
+        fun from(obj: JSONObject): ClassroomBuildingList = ClassroomBuildingList(
+            campusId = obj.optString("campusId"),
+            buildings = obj.optJSONArray("buildings").mapObjects { ClassroomOption.from(it) },
+        )
+    }
+}
+
+/** `classroom.query` 的请求入参（按周 `week`+`weekday` 与按日期 `date` 互斥）。 */
+data class ClassroomQuery(
+    val term: String = "",
+    val campusId: String = "",
+    val buildingId: String = "",
+    val week: Int = 0,
+    val weekday: Int = 0,
+    val date: String = "",
+    val slots: List<String> = emptyList(),
+    val keyword: String = "",
+)
+
+/** 单间空闲教室条目。 */
+data class ClassroomItem(
+    val id: String,
+    val name: String,
+    val seats: String = "",
+    val roomType: String = "",
+) {
+    companion object {
+        fun from(obj: JSONObject): ClassroomItem = ClassroomItem(
+            id = obj.optString("id"),
+            name = obj.optString("name"),
+            seats = obj.optString("seats"),
+            roomType = obj.optString("roomType"),
+        )
+    }
+}
+
+/** `classroom.query` 的 `data`（实时空教室报告，不落盘占座缓存）。 */
+data class ClassroomReport(
+    val term: String = "",
+    val campusId: String = "",
+    val campusName: String = "",
+    val buildingId: String = "",
+    val buildingName: String = "",
+    val mode: String = "",
+    val week: Int = 0,
+    val weekday: Int = 0,
+    val date: String = "",
+    val slots: List<ClassroomSlot> = emptyList(),
+    val totalCount: Int = 0,
+    val freeCount: Int = 0,
+    val items: List<ClassroomItem> = emptyList(),
+    val checkedAt: String = "",
+) {
+    companion object {
+        fun from(obj: JSONObject): ClassroomReport = ClassroomReport(
+            term = obj.optString("term"),
+            campusId = obj.optString("campusId"),
+            campusName = obj.optString("campusName"),
+            buildingId = obj.optString("buildingId"),
+            buildingName = obj.optString("buildingName"),
+            mode = obj.optString("mode"),
+            week = obj.optInt("week", 0),
+            weekday = obj.optInt("weekday", 0),
+            date = obj.optString("date"),
+            slots = obj.optJSONArray("slots").mapObjects { ClassroomSlot.from(it) },
+            totalCount = obj.optInt("totalCount", 0),
+            freeCount = obj.optInt("freeCount", 0),
+            items = obj.optJSONArray("items").mapObjects { ClassroomItem.from(it) },
+            checkedAt = obj.optString("checkedAt"),
+        )
+    }
+}
+
+// ---- 十项全能（docs/contract.md §7.7） ------------------------------------
+
+/** 五级排名概况（全校 / 学院 / 年级 / 专业 / 班级）。 */
+data class TenSkillsRank(
+    val school: String = "",
+    val college: String = "",
+    val grade: String = "",
+    val major: String = "",
+    val classRank: String = "",
+) {
+    companion object {
+        fun from(obj: JSONObject): TenSkillsRank = TenSkillsRank(
+            school = obj.optString("school"),
+            college = obj.optString("college"),
+            grade = obj.optString("grade"),
+            major = obj.optString("major"),
+            classRank = obj.optString("class"),
+        )
+    }
+}
+
+/** 五育单个模块（德育 / 智育 / 体育 / 美育 / 劳育）的积分与达标进度。 */
+data class TenSkillsModule(
+    val key: String = "",
+    val name: String = "",
+    val bonus: Double = 0.0,
+    val deduction: Double = 0.0,
+    val total: Double = 0.0,
+    val scoreLine: Double = 0.0,
+    val met: Boolean = false,
+    val deficit: Double = 0.0,
+    val statusText: String = "",
+) {
+    companion object {
+        fun from(obj: JSONObject): TenSkillsModule = TenSkillsModule(
+            key = obj.optString("key"),
+            name = obj.optString("name"),
+            bonus = obj.optDouble("bonus", 0.0),
+            deduction = obj.optDouble("deduction", 0.0),
+            total = obj.optDouble("total", 0.0),
+            scoreLine = obj.optDouble("scoreLine", 0.0),
+            met = obj.optBoolean("met", false),
+            deficit = obj.optDouble("deficit", 0.0),
+            statusText = obj.optString("statusText"),
+        )
+    }
+}
+
+/** 学分置换缺分与未修必修预警（Go 侧已清洗 HTML 与个人隐私）。 */
+data class TenSkillsWarning(
+    val asOfDate: String = "",
+    val classCompletedCount: Int = 0,
+    val classCompletedPercent: String = "",
+    val stage: String = "",
+    val missingScores: List<String> = emptyList(),
+    val missingRequired: List<String> = emptyList(),
+    val summaryText: String = "",
+) {
+    companion object {
+        fun from(obj: JSONObject): TenSkillsWarning = TenSkillsWarning(
+            asOfDate = obj.optString("asOfDate"),
+            classCompletedCount = obj.optInt("classCompletedCount", 0),
+            classCompletedPercent = obj.optString("classCompletedPercent"),
+            stage = obj.optString("stage"),
+            missingScores = obj.optJSONArray("missingScores").toStringList(),
+            missingRequired = obj.optJSONArray("missingRequired").toStringList(),
+            summaryText = obj.optString("summaryText"),
+        )
+    }
+}
+
+/** 单条十项全能积分明细（常规五育加扣分或必修项目）。 */
+data class TenSkillsItem(
+    val kind: String = "",
+    val module: String = "",
+    val subCategory: String = "",
+    val direction: String = "",
+    val name: String = "",
+    val activity: String = "",
+    val level: String = "",
+    val award: String = "",
+    val note: String = "",
+    val score: Double = 0.0,
+    val awardedAt: String = "",
+    val source: String = "",
+) {
+    companion object {
+        fun from(obj: JSONObject): TenSkillsItem = TenSkillsItem(
+            kind = obj.optString("kind"),
+            module = obj.optString("module"),
+            subCategory = obj.optString("subCategory"),
+            direction = obj.optString("direction"),
+            name = obj.optString("name"),
+            activity = obj.optString("activity"),
+            level = obj.optString("level"),
+            award = obj.optString("award"),
+            note = obj.optString("note"),
+            score = obj.optDouble("score", 0.0),
+            awardedAt = obj.optString("awardedAt"),
+            source = obj.optString("source"),
+        )
+    }
+}
+
+/** 第二课堂五育总览与五级排名。 */
+data class TenSkillsSummary(
+    val baseScore: Double = 0.0,
+    val totalScore: Double = 0.0,
+    val metCount: Int = 0,
+    val moduleCount: Int = 5,
+    val rank: TenSkillsRank = TenSkillsRank(),
+    val modules: List<TenSkillsModule> = emptyList(),
+) {
+    companion object {
+        fun from(obj: JSONObject): TenSkillsSummary = TenSkillsSummary(
+            baseScore = obj.optDouble("baseScore", 0.0),
+            totalScore = obj.optDouble("totalScore", 0.0),
+            metCount = obj.optInt("metCount", 0),
+            moduleCount = obj.optInt("moduleCount", 5),
+            rank = TenSkillsRank.from(obj.optJSONObject("rank") ?: JSONObject()),
+            modules = obj.optJSONArray("modules").mapObjects { TenSkillsModule.from(it) },
+        )
+    }
+}
+
+/** `tenskills.report` 的 `data`（不含 Cookie 与学生隐私标识）。 */
+data class TenSkillsReport(
+    val syncedAt: String = "",
+    val summary: TenSkillsSummary = TenSkillsSummary(),
+    val warning: TenSkillsWarning = TenSkillsWarning(),
+    val moduleFilter: String = "",
+    val kindFilter: String = "all",
+    val regularCount: Int = 0,
+    val requiredCount: Int = 0,
+    val items: List<TenSkillsItem> = emptyList(),
+) {
+    companion object {
+        fun from(obj: JSONObject): TenSkillsReport = TenSkillsReport(
+            syncedAt = obj.optString("syncedAt"),
+            summary = TenSkillsSummary.from(obj.optJSONObject("summary") ?: JSONObject()),
+            warning = TenSkillsWarning.from(obj.optJSONObject("warning") ?: JSONObject()),
+            moduleFilter = obj.optString("moduleFilter"),
+            kindFilter = obj.optString("kindFilter", "all").ifBlank { "all" },
+            regularCount = obj.optInt("regularCount", 0),
+            requiredCount = obj.optInt("requiredCount", 0),
+            items = obj.optJSONArray("items").mapObjects { TenSkillsItem.from(it) },
+        )
+    }
+}
+
+/** `tenskills.sync` 的 `data`：同步摘要（不含 Cookie 与个人隐私）。 */
+data class TenSkillsSyncResult(
+    val syncedAt: String = "",
+    val totalScore: Double = 0.0,
+    val baseScore: Double = 0.0,
+    val metCount: Int = 0,
+    val regularCount: Int = 0,
+    val requiredCount: Int = 0,
+) {
+    companion object {
+        fun from(obj: JSONObject): TenSkillsSyncResult = TenSkillsSyncResult(
+            syncedAt = obj.optString("syncedAt"),
+            totalScore = obj.optDouble("totalScore", 0.0),
+            baseScore = obj.optDouble("baseScore", 0.0),
+            metCount = obj.optInt("metCount", 0),
+            regularCount = obj.optInt("regularCount", 0),
+            requiredCount = obj.optInt("requiredCount", 0),
+        )
+    }
+}

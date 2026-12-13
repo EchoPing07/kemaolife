@@ -68,6 +68,7 @@ import com.github.echoping07.kemaolife.ui.AppNavTransitions
 import com.github.echoping07.kemaolife.ui.AppOpenGate
 import com.github.echoping07.kemaolife.ui.AppState
 import com.github.echoping07.kemaolife.ui.AppViewModel
+import com.github.echoping07.kemaolife.ui.ClassroomScreen
 import com.github.echoping07.kemaolife.ui.DockedNavBar
 import com.github.echoping07.kemaolife.ui.DockedNavBarMetrics
 import com.github.echoping07.kemaolife.ui.FloatingNavBar
@@ -83,6 +84,7 @@ import com.github.echoping07.kemaolife.ui.SettingsChildScreen
 import com.github.echoping07.kemaolife.ui.SettingsOverviewScreen
 import com.github.echoping07.kemaolife.ui.SettingsPage
 import com.github.echoping07.kemaolife.ui.TabIcons
+import com.github.echoping07.kemaolife.ui.TenSkillsScreen
 import com.github.echoping07.kemaolife.ui.TimetableScreen
 import com.github.echoping07.kemaolife.ui.UpdateCheckSheet
 import com.github.echoping07.kemaolife.ui.XiaomiPredictiveBackFix
@@ -315,6 +317,14 @@ private fun AppRoot(
         remember(backStack) {
             { AppBackStackOps.push(backStack, AppDestination.Grades) }
         }
+    val onOpenClassroom: () -> Unit =
+        remember(backStack) {
+            { AppBackStackOps.push(backStack, AppDestination.Classroom) }
+        }
+    val onOpenTenSkills: () -> Unit =
+        remember(backStack) {
+            { AppBackStackOps.push(backStack, AppDestination.TenSkills) }
+        }
     val onBack: () -> Unit =
         remember(backStack) {
             { AppBackStackOps.pop(backStack) }
@@ -377,12 +387,32 @@ private fun AppRoot(
                                     motionEnabled = motionEnabled,
                                     onSelectTab = onSelectTab,
                                     onOpenGrades = onOpenGrades,
+                                    onOpenClassroom = onOpenClassroom,
+                                    onOpenTenSkills = onOpenTenSkills,
                                     onOpenSettings = onOpenSettings,
                                 )
                             }
 
                             AppDestination.Grades -> {
                                 GradesScreen(
+                                    state = state,
+                                    viewModel = viewModel,
+                                    onBack = onBack,
+                                    onOpenEducationSettings = { onOpenSettings(SettingsPage.EDUCATION) },
+                                )
+                            }
+
+                            AppDestination.Classroom -> {
+                                ClassroomScreen(
+                                    state = state,
+                                    viewModel = viewModel,
+                                    onBack = onBack,
+                                    onOpenEducationSettings = { onOpenSettings(SettingsPage.EDUCATION) },
+                                )
+                            }
+
+                            AppDestination.TenSkills -> {
+                                TenSkillsScreen(
                                     state = state,
                                     viewModel = viewModel,
                                     onBack = onBack,
@@ -423,6 +453,8 @@ private fun HomeShell(
     motionEnabled: Boolean,
     onSelectTab: (Tab) -> Unit,
     onOpenGrades: () -> Unit,
+    onOpenClassroom: () -> Unit,
+    onOpenTenSkills: () -> Unit,
     onOpenSettings: (SettingsPage) -> Unit,
 ) {
     val timetableLabel = stringResource(R.string.tab_timetable)
@@ -524,6 +556,8 @@ private fun HomeShell(
                                 state = state,
                                 viewModel = viewModel,
                                 onOpenGrades = onOpenGrades,
+                                onOpenClassroom = onOpenClassroom,
+                                onOpenTenSkills = onOpenTenSkills,
                                 bottomContentPadding = pageBottomPadding,
                             )
                         }

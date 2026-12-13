@@ -26,6 +26,7 @@ class AppPreferences(context: Context) {
     private val timetableCacheFile = File(context.filesDir, TIMETABLE_CACHE_FILE)
     private val electricityCacheFile = File(context.filesDir, ELECTRICITY_CACHE_FILE)
     private val gradesCacheFile = File(context.filesDir, GRADES_CACHE_FILE)
+    private val tenskillsCacheFile = File(context.filesDir, TENSKILLS_CACHE_FILE)
     private val cacheFileLock = Any()
 
     /**
@@ -228,6 +229,32 @@ class AppPreferences(context: Context) {
         set(value) = prefs.editCommit { putLong(KEY_LAST_GRADES_SYNC, value) }
 
     /**
+     * 上次十项全能同步**尝试**时刻（单调时钟，独立于课表与成绩）。
+     * 复用「设置 → 教务 → 高级」的最小查询间隔值，三者各自独立节流。
+     */
+    var lastTenSkillsSyncAt: Long
+        get() = prefs.getLong(KEY_LAST_TENSKILLS_SYNC, 0L)
+        set(value) = prefs.editCommit { putLong(KEY_LAST_TENSKILLS_SYNC, value) }
+
+    /** 空教室上次选择的校区 ID（仅存学校字典 ID，不含个人隐私；空串表示未选择）。 */
+    var classroomCampusId: String
+        get() = prefs.getString(KEY_CLASSROOM_CAMPUS_ID, "").orEmpty()
+        set(value) = prefs.editCommit { putString(KEY_CLASSROOM_CAMPUS_ID, value.trim()) }
+
+    /** 空教室上次选择的教学楼 ID（仅存学校字典 ID，不含个人隐私；空串表示全部楼栋）。 */
+    var classroomBuildingId: String
+        get() = prefs.getString(KEY_CLASSROOM_BUILDING_ID, "").orEmpty()
+        set(value) = prefs.editCommit { putString(KEY_CLASSROOM_BUILDING_ID, value.trim()) }
+
+    /** 原子保存空教室上次选择的校区与教学楼 ID。 */
+    fun setClassroomSelection(campusId: String, buildingId: String) {
+        prefs.editCommit {
+            putString(KEY_CLASSROOM_CAMPUS_ID, campusId.trim())
+            putString(KEY_CLASSROOM_BUILDING_ID, buildingId.trim())
+        }
+    }
+
+    /**
      * 上一次电费结果（UI 必需字段的 JSON，由 [ElectricityCache] 编解码）。
      *
      * 为什么要落盘：电费页冷启动时也要「先出缓存再联网」（docs/android.md）。
@@ -307,6 +334,29 @@ class AppPreferences(context: Context) {
             deleteCacheFile(gradesCacheFile)
             prefs.editCommit {
                 putLong(KEY_LAST_GRADES_SYNC, 0L)
+            }
+        }
+    }
+
+    /** 十项全能全量展示镜像（[TenSkillsCache] 编码），落在 `filesDir/tenskills_cache.json`。 */
+    var tenskillsCacheJson: String
+        get() = synchronized(cacheFileLock) {
+            readCacheFile(
+                file = tenskillsCacheFile,
+                readLegacy = { null },
+                removeLegacy = {},
+            )
+        }
+        set(value) = synchronized(cacheFileLock) {
+            writeCacheFile(tenskillsCacheFile, value)
+        }
+
+    /** 换账号或凭据身份变更时清空十项全能展示镜像与独立节流时刻。 */
+    fun clearTenSkillsCache() {
+        synchronized(cacheFileLock) {
+            deleteCacheFile(tenskillsCacheFile)
+            prefs.editCommit {
+                putLong(KEY_LAST_TENSKILLS_SYNC, 0L)
             }
         }
     }
@@ -517,6 +567,7 @@ class AppPreferences(context: Context) {
         private const val TIMETABLE_CACHE_FILE = "timetable_cache.json"
         private const val ELECTRICITY_CACHE_FILE = "electricity_cache.json"
         private const val GRADES_CACHE_FILE = "grades_cache.json"
+        private const val TENSKILLS_CACHE_FILE = "tenskills_cache.json"
 
         private const val KEY_TIMETABLE_INTERVAL = "timetable_interval_minutes"
         private const val KEY_ELECTRICITY_INTERVAL = "electricity_interval_minutes"
@@ -536,6 +587,9 @@ class AppPreferences(context: Context) {
         private const val KEY_LAST_TIMETABLE_SYNC = "last_timetable_sync_at"
         private const val KEY_LAST_ELECTRICITY = "last_electricity_at"
         private const val KEY_LAST_GRADES_SYNC = "last_grades_sync_at"
+        private const val KEY_LAST_TENSKILLS_SYNC = "last_tenskills_sync_at"
+        private const val KEY_CLASSROOM_CAMPUS_ID = "classroom_campus_id"
+        private const val KEY_CLASSROOM_BUILDING_ID = "classroom_building_id"
         private const val KEY_ELECTRICITY_CACHE = "electricity_cache_json"
         private const val KEY_TIMETABLE_CACHE = "timetable_cache_json"
         private const val KEY_AUTO_UPDATE_CHECK_ENABLED = "auto_update_check_enabled"

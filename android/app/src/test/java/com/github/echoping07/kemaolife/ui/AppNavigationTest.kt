@@ -42,14 +42,20 @@ class AppNavigationTest {
     }
 
     @Test
-    fun `encode and decode round-trip home, grades, and every settings page`() {
+    fun `encode and decode round-trip home, grades, classroom, tenskills, and every settings page`() {
         val allDestinations =
-            listOf(AppDestination.Home, AppDestination.Grades) +
-                SettingsPage.entries.map(AppDestination::Settings)
+            listOf(
+                AppDestination.Home,
+                AppDestination.Grades,
+                AppDestination.Classroom,
+                AppDestination.TenSkills,
+            ) + SettingsPage.entries.map(AppDestination::Settings)
         val encoded = AppBackStackOps.encode(allDestinations)
         assertEquals(allDestinations.size, encoded.toSet().size)
         assertEquals(allDestinations, AppBackStackOps.decode(encoded))
         assertEquals(AppDestination.Grades, AppDestination.fromId("academic/grades"))
+        assertEquals(AppDestination.Classroom, AppDestination.fromId("academic/classroom"))
+        assertEquals(AppDestination.TenSkills, AppDestination.fromId("academic/tenskills"))
     }
 
     @Test

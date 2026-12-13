@@ -11,6 +11,10 @@ import com.github.echoping07.kemaolife.data.AppPreferences
 import com.github.echoping07.kemaolife.data.Bridge
 import com.github.echoping07.kemaolife.data.CampusState
 import com.github.echoping07.kemaolife.data.CampusStatus
+import com.github.echoping07.kemaolife.data.ClassroomMeta
+import com.github.echoping07.kemaolife.data.ClassroomOption
+import com.github.echoping07.kemaolife.data.ClassroomQuery
+import com.github.echoping07.kemaolife.data.ClassroomReport
 import com.github.echoping07.kemaolife.data.CredentialStore
 import com.github.echoping07.kemaolife.data.Credentials
 import com.github.echoping07.kemaolife.data.DaySchedule
@@ -25,6 +29,8 @@ import com.github.echoping07.kemaolife.data.NetworkState
 import com.github.echoping07.kemaolife.data.ProbeResult
 import com.github.echoping07.kemaolife.data.Repository
 import com.github.echoping07.kemaolife.data.THEME_COLOR_CUSTOM
+import com.github.echoping07.kemaolife.data.TenSkillsCache
+import com.github.echoping07.kemaolife.data.TenSkillsReport
 import com.github.echoping07.kemaolife.data.ThemePreferences
 import com.github.echoping07.kemaolife.data.ThemeSettings
 import com.github.echoping07.kemaolife.data.TimetableCache
@@ -57,6 +63,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.reflect.KMutableProperty0
@@ -94,6 +101,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var syncJob: Job? = null
     private var gradesSyncJob: Job? = null
     private var gradesLoadJob: Job? = null
+    private var classroomMetaJob: Job? = null
+    private var classroomBuildingsJob: Job? = null
+    private var classroomQueryJob: Job? = null
+    private var tenSkillsSyncJob: Job? = null
+    private var tenSkillsLoadJob: Job? = null
     private var electricityJob: Job? = null
     private var campusJob: Job? = null
     private var campusActionJob: Job? = null
@@ -108,6 +120,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // 图标结果态只跟随显式手动点击；自动查询共用 Job，但不能反复闪成功提示。
     internal val timetableFeedback = ActionFeedbackController(viewModelScope)
     internal val gradesFeedback = ActionFeedbackController(viewModelScope)
+    internal val classroomFeedback = ActionFeedbackController(viewModelScope)
+    internal val tenSkillsFeedback = ActionFeedbackController(viewModelScope)
     internal val electricityFeedback = ActionFeedbackController(viewModelScope)
     internal val campusFeedback = ActionFeedbackController(viewModelScope)
 
@@ -118,6 +132,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // 成绩读取代次：筛选 / 同步回读都可能并发，只允许最新一次写 state。
     @Volatile
     private var gradesSeq = 0L
+
+    // 空教室查询 / 楼栋拉取代次：避免旧校区楼栋或旧查询条件回写最新表单状态。
+    @Volatile
+    private var classroomBuildingsSeq = 0L
+
+    @Volatile
+    private var classroomQuerySeq = 0L
+
+    // 十项全能读取代次：筛选 / 同步回读都可能并发，只允许最新一次写 state。
+    @Volatile
+    private var tenSkillsSeq = 0L
 
     // 预取只保留一个在途 Job：滑得快时不需要为每个中间周都排队读一次。
     private var prefetchJob: Job? = null
@@ -140,6 +165,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     @Volatile
     private var lastGradesSyncAt: Long
+
+    @Volatile
+    private var lastTenSkillsSyncAt: Long
 
     @Volatile
     private var lastElectricityAt: Long
@@ -176,6 +204,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile
     private var pendingGradesOpen = false
 
+    /** Init 未就绪时进入「空教室」二级页的挂起标记，Init 完成后补跑字典拉取。 */
+    @Volatile
+    private var pendingClassroomOpen = false
+
+    /** Init 未就绪时进入「十项全能」二级页的挂起标记，Init 完成后补跑一次自动查询。 */
+    @Volatile
+    private var pendingTenSkillsOpen = false
+
+    /** 空教室表单是否已按本次会话初始时段预填过，避免往返页面时覆写用户正在调的条件。 */
+    @Volatile
+    private var classroomDraftInitialized = false
+
     private val _themeSettings: MutableStateFlow<ThemeSettings>
     val themeSettings: StateFlow<ThemeSettings>
 
@@ -190,12 +230,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val cachedWeek = TimetableCache.decode(rawTimetableCache)
         val rawGradesCache = preferences.gradesCacheJson
         val cachedGrades = GradesCache.decode(rawGradesCache)
+        val rawTenSkillsCache = preferences.tenskillsCacheJson
+        val cachedTenSkills = TenSkillsCache.decode(rawTenSkillsCache)
         val cachedElectricity = ElectricityCache.decode(preferences.electricityCacheJson)
+        val savedClassroomCampusId = preferences.classroomCampusId
+        val savedClassroomBuildingId = preferences.classroomBuildingId
         val credentials = store.load()
         val initialTheme = themePreferences.loadSettings()
         val initialRequestLog = preferences.requestLogEnabled
         lastTimetableSyncAt = preferences.lastTimetableSyncAt
         lastGradesSyncAt = preferences.lastGradesSyncAt
+        lastTenSkillsSyncAt = preferences.lastTenSkillsSyncAt
         lastElectricityAt = preferences.lastElectricityAt
         notificationPermissionAsked = preferences.notificationPermissionAsked
         val initialAutoUpdateCheck = preferences.autoUpdateCheckEnabled
@@ -235,6 +280,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 weekSyncedAt = cachedWeek?.syncedAt.orEmpty(),
                 grades = cachedGrades,
                 gradesSyncedAt = cachedGrades?.syncedAt.orEmpty(),
+                classroomCampusId = savedClassroomCampusId,
+                classroomBuildingId = savedClassroomBuildingId,
+                classroomDate = today,
+                tenSkills = cachedTenSkills,
+                tenSkillsSyncedAt = cachedTenSkills?.syncedAt.orEmpty(),
                 electricity = cachedElectricity,
                 credentials = credentials,
                 timetableInterval = preferences.timetableIntervalMinutes,
@@ -277,6 +327,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (cachedGrades == null && rawGradesCache.isNotEmpty()) {
             persistPrefs { preferences.clearGradesCache() }
         }
+        if (cachedTenSkills == null && rawTenSkillsCache.isNotEmpty()) {
+            persistPrefs { preferences.clearTenSkillsCache() }
+        }
         // 老版本用 wall-clock 存时间戳，升到单调时钟后那些值全部失效，重查一次即可。
         migrateClockBase()
 
@@ -292,6 +345,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             pendingOpen = true
             replayPendingOpen()
             replayPendingGradesOpen()
+            replayPendingClassroomOpen()
+            replayPendingTenSkillsOpen()
         }
     }
 
@@ -334,14 +389,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val now = preferences.nowElapsed()
         val resetTimetable = lastTimetableSyncAt > now
         val resetGrades = lastGradesSyncAt > now
+        val resetTenSkills = lastTenSkillsSyncAt > now
         val resetElectricity = lastElectricityAt > now
-        if (!resetTimetable && !resetGrades && !resetElectricity) return
+        if (!resetTimetable && !resetGrades && !resetTenSkills && !resetElectricity) return
         if (resetTimetable) lastTimetableSyncAt = 0L
         if (resetGrades) lastGradesSyncAt = 0L
+        if (resetTenSkills) lastTenSkillsSyncAt = 0L
         if (resetElectricity) lastElectricityAt = 0L
         persistPrefs {
             if (resetTimetable) preferences.lastTimetableSyncAt = 0L
             if (resetGrades) preferences.lastGradesSyncAt = 0L
+            if (resetTenSkills) preferences.lastTenSkillsSyncAt = 0L
             if (resetElectricity) preferences.lastElectricityAt = 0L
         }
     }
@@ -381,10 +439,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (s.campus == null || s.campusSkipped) refreshCampusStatus(manual = false)
     }
 
-    /** 进入「教务」页：纯读一次本地成绩缓存用于入口卡片摘要（0 请求）。 */
+    /** 进入「教务」页：纯读一次本地成绩与十项全能缓存用于入口卡片摘要（0 请求）。 */
     fun onEnterAcademic() {
-        if (_state.value.grades == null && repo.isReady()) {
+        if (!repo.isReady()) return
+        if (_state.value.grades == null) {
             loadCachedGrades(silentOnAbsent = true)
+        }
+        if (_state.value.tenSkills == null) {
+            loadCachedTenSkills(silentOnAbsent = true)
         }
     }
 
@@ -573,6 +635,512 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { s ->
                 if (s.gradesSyncing || s.gradesLoading) {
                     s.copy(gradesSyncing = false, gradesLoading = false)
+                } else {
+                    s
+                }
+            }
+        }
+    }
+
+    // ---- 空教室 -----------------------------------------------------------
+
+    /**
+     * 进入「空教室」二级页：
+     * - 首次进入时按本地课表当周周次 + 今天星期（无课表或非学期内则按日期模式今天）+ 当前/下一大节预填表单；
+     * - 拉取 `classroom.meta`（Go 侧自带 7 天缓存），并按上次持久化的校区 ID 加载 `classroom.buildings`；
+     * - 实时按需查询，不落盘离线占座结果。
+     */
+    fun onEnterClassroom() {
+        ensureClassroomDraftInitialized()
+        if (!repo.isReady()) {
+            pendingClassroomOpen = true
+            return
+        }
+        val c = _state.value.credentials
+        if (c.studentId.isBlank() || c.eduPassword.isBlank()) return
+        loadClassroomMeta(forceRefresh = false)
+    }
+
+    fun onExitClassroom() {
+        pendingClassroomOpen = false
+    }
+
+    private fun replayPendingClassroomOpen() {
+        if (repo.isReady() && pendingClassroomOpen) {
+            pendingClassroomOpen = false
+            onEnterClassroom()
+        }
+    }
+
+    private fun ensureClassroomDraftInitialized() {
+        if (classroomDraftInitialized) return
+        val s = _state.value
+        val cal = Calendar.getInstance()
+        val calDay = cal.get(Calendar.DAY_OF_WEEK)
+        val todayWeekday = if (calDay == Calendar.SUNDAY) 7 else calDay - Calendar.SUNDAY
+        val draft = resolveClassroomInitialDraft(
+            todayDay = s.todayDay,
+            currentWeek = s.currentWeek,
+            todayDate = s.todayDate.ifBlank { today },
+            todayWeekday = todayWeekday,
+            hour = cal.get(Calendar.HOUR_OF_DAY),
+            minute = cal.get(Calendar.MINUTE),
+        )
+        classroomDraftInitialized = true
+        _state.update {
+            it.copy(
+                classroomMode = draft.mode,
+                classroomWeek = draft.week,
+                classroomWeekday = draft.weekday,
+                classroomDate = draft.date,
+                classroomSlots = draft.slots,
+            )
+        }
+    }
+
+    /** 刷新空教室字典（校区、当前学期与当前校区教学楼），手动点击不受限。 */
+    fun refreshClassroomMeta() {
+        val c = _state.value.credentials
+        if (c.studentId.isBlank() || c.eduPassword.isBlank()) {
+            classroomFeedback.show(ActionFeedback.UNAVAILABLE)
+            return
+        }
+        loadClassroomMeta(forceRefresh = true, feedbackId = classroomFeedback.begin())
+    }
+
+    private fun loadClassroomMeta(forceRefresh: Boolean, feedbackId: Long? = null) {
+        if (!repo.isReady()) {
+            feedbackId?.let { classroomFeedback.complete(it, ActionFeedback.UNAVAILABLE) }
+            return
+        }
+        launchReplacing(::classroomMetaJob) {
+            try {
+                _state.update { it.copy(classroomMetaLoading = true, classroomError = null) }
+                val result = withContext(Dispatchers.IO) { repo.classroomMeta(forceRefresh = forceRefresh) }
+                result.fold(
+                    onSuccess = { meta ->
+                        val savedCampus = _state.value.classroomCampusId
+                        val validCampus = when {
+                            savedCampus.isNotBlank() && meta.campuses.any { it.id == savedCampus } -> savedCampus
+                            savedCampus.isNotBlank() -> ""
+                            else -> ""
+                        }
+                        val validBuilding = if (validCampus == savedCampus) _state.value.classroomBuildingId else ""
+                        if (validCampus != savedCampus || validBuilding != _state.value.classroomBuildingId) {
+                            persistPrefs { preferences.setClassroomSelection(validCampus, validBuilding) }
+                        }
+                        _state.update {
+                            it.copy(
+                                classroomMeta = meta,
+                                classroomCampusId = validCampus,
+                                classroomBuildingId = validBuilding,
+                                classroomBuildings = if (validCampus.isBlank()) emptyList() else it.classroomBuildings,
+                                classroomMetaLoading = false,
+                                classroomError = null,
+                            )
+                        }
+                        if (validCampus.isNotBlank()) {
+                            loadClassroomBuildings(validCampus, forceRefresh = forceRefresh, queryAfterLoad = false)
+                        }
+                        feedbackId?.let { classroomFeedback.complete(it, ActionFeedback.SUCCESS) }
+                    },
+                    onFailure = { ex ->
+                        feedbackId?.let { classroomFeedback.complete(it, actionFeedbackFor(ex)) }
+                        _state.update {
+                            it.copy(
+                                classroomMetaLoading = false,
+                                classroomError = (ex as? AppException)?.displayMessage ?: "空教室字典加载失败",
+                            )
+                        }
+                    },
+                )
+            } finally {
+                _state.update { s -> if (s.classroomMetaLoading) s.copy(classroomMetaLoading = false) else s }
+            }
+        }
+    }
+
+    private fun loadClassroomBuildings(
+        campusId: String,
+        forceRefresh: Boolean = false,
+        queryAfterLoad: Boolean = false,
+    ) {
+        if (campusId.isBlank() || !repo.isReady()) {
+            _state.update { it.copy(classroomBuildings = emptyList(), classroomBuildingsLoading = false) }
+            if (queryAfterLoad) queryClassrooms(manual = false)
+            return
+        }
+        val seq = ++classroomBuildingsSeq
+        launchReplacing(::classroomBuildingsJob) {
+            try {
+                _state.update { it.copy(classroomBuildingsLoading = true) }
+                val result = withContext(Dispatchers.IO) {
+                    repo.classroomBuildings(campusId = campusId, forceRefresh = forceRefresh)
+                }
+                if (seq != classroomBuildingsSeq) return@launchReplacing
+                result.fold(
+                    onSuccess = { list ->
+                        val currentBuilding = _state.value.classroomBuildingId
+                        val validBuilding =
+                            if (currentBuilding.isNotBlank() && list.buildings.any { it.id == currentBuilding }) {
+                                currentBuilding
+                            } else {
+                                ""
+                            }
+                        if (validBuilding != currentBuilding) {
+                            persistPrefs { preferences.setClassroomSelection(campusId, validBuilding) }
+                        }
+                        _state.update {
+                            it.copy(
+                                classroomBuildings = list.buildings,
+                                classroomBuildingId = validBuilding,
+                                classroomBuildingsLoading = false,
+                            )
+                        }
+                        if (queryAfterLoad) queryClassrooms(manual = false)
+                    },
+                    onFailure = { ex ->
+                        _state.update {
+                            it.copy(
+                                classroomBuildings = emptyList(),
+                                classroomBuildingsLoading = false,
+                                classroomError = (ex as? AppException)?.displayMessage ?: "教学楼列表加载失败",
+                            )
+                        }
+                    },
+                )
+            } finally {
+                _state.update { s -> if (s.classroomBuildingsLoading) s.copy(classroomBuildingsLoading = false) else s }
+            }
+        }
+    }
+
+    fun selectClassroomCampus(campusId: String) {
+        val trimmed = campusId.trim()
+        if (_state.value.classroomCampusId == trimmed) return
+        _state.update {
+            it.copy(
+                classroomCampusId = trimmed,
+                classroomBuildingId = "",
+                classroomBuildings = emptyList(),
+                classroomError = null,
+            )
+        }
+        persistPrefs { preferences.setClassroomSelection(trimmed, "") }
+        if (trimmed.isNotBlank()) {
+            loadClassroomBuildings(trimmed, forceRefresh = false, queryAfterLoad = true)
+        } else {
+            queryClassrooms(manual = false)
+        }
+    }
+
+    fun selectClassroomBuilding(buildingId: String) {
+        val trimmed = buildingId.trim()
+        if (_state.value.classroomBuildingId == trimmed) return
+        val campusId = _state.value.classroomCampusId
+        _state.update { it.copy(classroomBuildingId = trimmed, classroomError = null) }
+        persistPrefs { preferences.setClassroomSelection(campusId, trimmed) }
+        queryClassrooms(manual = false)
+    }
+
+    fun setClassroomMode(mode: ClassroomQueryMode) {
+        if (_state.value.classroomMode == mode) return
+        _state.update { it.copy(classroomMode = mode, classroomError = null) }
+        if (mode == ClassroomQueryMode.WEEK || isValidIsoDate(_state.value.classroomDate)) {
+            queryClassrooms(manual = false)
+        }
+    }
+
+    fun setClassroomWeek(week: Int) {
+        val clamped = week.coerceIn(1, 30)
+        if (_state.value.classroomWeek == clamped) return
+        _state.update { it.copy(classroomWeek = clamped, classroomError = null) }
+        queryClassrooms(manual = false)
+    }
+
+    fun setClassroomWeekday(weekday: Int) {
+        val clamped = weekday.coerceIn(1, 7)
+        if (_state.value.classroomWeekday == clamped) return
+        _state.update { it.copy(classroomWeekday = clamped, classroomError = null) }
+        queryClassrooms(manual = false)
+    }
+
+    fun setClassroomDate(date: String) {
+        _state.update { it.copy(classroomDate = date, classroomError = null) }
+    }
+
+    fun toggleClassroomSlot(code: String) {
+        val next = toggleClassroomSlot(_state.value.classroomSlots, code)
+        _state.update { it.copy(classroomSlots = next, classroomError = null) }
+        if (next.isNotEmpty()) {
+            queryClassrooms(manual = false)
+        }
+    }
+
+    fun setClassroomKeyword(keyword: String) {
+        _state.update { it.copy(classroomKeyword = keyword) }
+    }
+
+    /** 实时按需查询空教室（不落盘缓存占座结果）。 */
+    fun queryClassrooms(manual: Boolean = true) {
+        val s = _state.value
+        val c = s.credentials
+        if (c.studentId.isBlank() || c.eduPassword.isBlank()) {
+            if (manual) classroomFeedback.show(ActionFeedback.UNAVAILABLE)
+            return
+        }
+        if (!repo.isReady()) {
+            if (manual) classroomFeedback.show(ActionFeedback.UNAVAILABLE)
+            return
+        }
+        if (s.classroomMode == ClassroomQueryMode.DATE && !isValidIsoDate(s.classroomDate)) {
+            _state.update { it.copy(classroomError = "日期格式应为 YYYY-MM-DD") }
+            return
+        }
+        val query = ClassroomQuery(
+            term = s.classroomMeta?.term.orEmpty(),
+            campusId = s.classroomCampusId,
+            buildingId = s.classroomBuildingId,
+            week = if (s.classroomMode == ClassroomQueryMode.WEEK) s.classroomWeek else 0,
+            weekday = if (s.classroomMode == ClassroomQueryMode.WEEK) s.classroomWeekday else 0,
+            date = if (s.classroomMode == ClassroomQueryMode.DATE) s.classroomDate.trim() else "",
+            slots = s.classroomSlots,
+            keyword = s.classroomKeyword.trim(),
+        )
+        val seq = ++classroomQuerySeq
+        val feedbackId = if (manual) classroomFeedback.begin() else null
+        launchReplacing(::classroomQueryJob) {
+            try {
+                _state.update { it.copy(classroomLoading = true, classroomError = null) }
+                val result = withContext(Dispatchers.IO) { repo.queryClassrooms(query) }
+                if (seq != classroomQuerySeq) return@launchReplacing
+                result.fold(
+                    onSuccess = { report ->
+                        feedbackId?.let { classroomFeedback.complete(it, ActionFeedback.SUCCESS) }
+                        _state.update { state ->
+                            if (seq != classroomQuerySeq) return@update state
+                            val syncedSlots =
+                                if (state.classroomSlots.isEmpty() && report.slots.isNotEmpty()) {
+                                    report.slots.map { it.code }
+                                } else {
+                                    state.classroomSlots
+                                }
+                            state.copy(
+                                classroomReport = report,
+                                classroomSlots = syncedSlots,
+                                classroomLoading = false,
+                                classroomError = null,
+                            )
+                        }
+                    },
+                    onFailure = { ex ->
+                        feedbackId?.let { classroomFeedback.complete(it, actionFeedbackFor(ex)) }
+                        _state.update { state ->
+                            if (seq != classroomQuerySeq) return@update state
+                            state.copy(
+                                classroomLoading = false,
+                                classroomError = (ex as? AppException)?.displayMessage ?: "空教室查询失败",
+                            )
+                        }
+                    },
+                )
+            } finally {
+                _state.update { state ->
+                    if (seq == classroomQuerySeq && state.classroomLoading) {
+                        state.copy(classroomLoading = false)
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- 十项全能 ---------------------------------------------------------
+
+    /**
+     * 进入「十项全能」二级页：
+     * 先立即展示本地缓存（`tenskills.report` `CacheOnly` / Kotlin 展示镜像，0 请求），
+     * 同时复用「设置 → 教务 → 高级」最小查询间隔，以独立于课表与成绩的单调时钟上次尝试时刻节流
+     * 自动触发一次 `tenskills.sync` + 回读覆盖。
+     */
+    fun onEnterTenSkills() {
+        if (!repo.isReady()) {
+            pendingTenSkillsOpen = true
+            return
+        }
+        loadCachedTenSkills(silentOnAbsent = true)
+        maybeAutoSyncTenSkills()
+    }
+
+    fun onExitTenSkills() {
+        pendingTenSkillsOpen = false
+    }
+
+    private fun replayPendingTenSkillsOpen() {
+        if (repo.isReady() && pendingTenSkillsOpen) {
+            pendingTenSkillsOpen = false
+            onEnterTenSkills()
+        }
+    }
+
+    /** 复用「设置 → 教务 → 高级」最小查询间隔，独立于课表与成绩节流自动同步十项全能。 */
+    fun maybeAutoSyncTenSkills() {
+        if (!repo.isReady() || tenSkillsSyncJob?.isActive == true) return
+        if (!preferences.isDue(lastTenSkillsSyncAt, _state.value.timetableInterval)) return
+        val c = _state.value.credentials
+        if (c.studentId.isBlank() || c.eduPassword.isBlank()) return
+        syncTenSkills()
+    }
+
+    /** 十项全能页右上角手动刷新：永不受最小查询间隔约束。 */
+    fun refreshTenSkills() {
+        if (tenSkillsSyncJob?.isActive == true) return
+        val c = _state.value.credentials
+        if (c.studentId.isBlank() || c.eduPassword.isBlank()) {
+            tenSkillsFeedback.show(ActionFeedback.UNAVAILABLE)
+            return
+        }
+        syncTenSkills(tenSkillsFeedback.begin())
+    }
+
+    /** 切五育模块筛选（空串 = 全部；纯本地 `CacheOnly`，0 请求）。 */
+    fun selectTenSkillsModule(module: String) {
+        if (_state.value.tenSkillsModuleFilter == module) return
+        _state.update { it.copy(tenSkillsModuleFilter = module) }
+        loadCachedTenSkills()
+    }
+
+    /** 切类别筛选（全部 / 五育 / 必修；纯本地 `CacheOnly`，0 请求）。 */
+    fun setTenSkillsKindFilter(kind: TenSkillsKindFilter) {
+        if (_state.value.tenSkillsKindFilter == kind) return
+        _state.update { it.copy(tenSkillsKindFilter = kind) }
+        loadCachedTenSkills()
+    }
+
+    private fun loadCachedTenSkills(
+        module: String = _state.value.tenSkillsModuleFilter,
+        kind: TenSkillsKindFilter = _state.value.tenSkillsKindFilter,
+        silentOnAbsent: Boolean = false,
+    ) {
+        if (!repo.isReady()) return
+        launchReplacing(::tenSkillsLoadJob) {
+            fetchTenSkills(
+                module = module,
+                kind = kind,
+                fromSync = false,
+                silentOnAbsent = silentOnAbsent,
+            )
+        }
+    }
+
+    private suspend fun fetchTenSkills(
+        module: String,
+        kind: TenSkillsKindFilter,
+        fromSync: Boolean,
+        silentOnAbsent: Boolean,
+    ): Boolean {
+        val seq = ++tenSkillsSeq
+        if (!repo.isReady()) return false
+        _state.update { it.copy(tenSkillsLoading = true) }
+        val result = withContext(Dispatchers.IO) {
+            repo.tenSkills(module = module, kind = kind.wire)
+        }
+        return result.fold(
+            onSuccess = { view ->
+                if (seq != tenSkillsSeq) return false
+                if (module.isBlank() && kind == TenSkillsKindFilter.ALL) {
+                    persistPrefs {
+                        preferences.tenskillsCacheJson = TenSkillsCache.encode(view.report, view.syncedAt)
+                    }
+                } else if (fromSync) {
+                    val full = withContext(Dispatchers.IO) { repo.tenSkills("", "all") }.getOrNull()
+                    if (full != null) {
+                        persistPrefs {
+                            preferences.tenskillsCacheJson = TenSkillsCache.encode(full.report, full.syncedAt)
+                        }
+                    }
+                }
+                _state.update { s ->
+                    if (seq != tenSkillsSeq) return@update s
+                    s.copy(
+                        tenSkills = view.report,
+                        tenSkillsSyncedAt = view.syncedAt,
+                        tenSkillsStale = if (fromSync) false else s.tenSkillsStale,
+                        tenSkillsLoading = false,
+                        tenSkillsError = null,
+                    )
+                }
+                true
+            },
+            onFailure = { ex ->
+                _state.update { s ->
+                    if (seq != tenSkillsSeq) return@update s
+                    val code = (ex as? AppException)?.code
+                    val internalNotReady = !repo.isReady() && code == 2001
+                    val absent = code == 3001
+                    s.copy(
+                        tenSkillsLoading = false,
+                        tenSkillsError = when {
+                            internalNotReady -> null
+                            absent && silentOnAbsent && s.tenSkills == null -> null
+                            else -> (ex as? AppException)?.displayMessage ?: "十项全能读取失败"
+                        },
+                        tenSkillsStale = if (fromSync && s.tenSkills != null) true else s.tenSkillsStale,
+                    )
+                }
+                false
+            },
+        )
+    }
+
+    private fun syncTenSkills(feedbackId: Long? = null) = launchSingleFlight(::tenSkillsSyncJob) {
+        try {
+            _state.update { it.copy(tenSkillsSyncing = true) }
+            val result = withContext(Dispatchers.IO) { repo.syncTenSkills() }
+            val attemptedAt = preferences.nowElapsed()
+            lastTenSkillsSyncAt = attemptedAt
+            persistPrefs { preferences.lastTenSkillsSyncAt = attemptedAt }
+
+            result.fold(
+                onSuccess = {
+                    val s = _state.value
+                    val refreshed = fetchTenSkills(
+                        module = s.tenSkillsModuleFilter,
+                        kind = s.tenSkillsKindFilter,
+                        fromSync = true,
+                        silentOnAbsent = false,
+                    )
+                    feedbackId?.let {
+                        tenSkillsFeedback.complete(
+                            it,
+                            if (refreshed) ActionFeedback.SUCCESS else ActionFeedback.FAILURE,
+                        )
+                    }
+                    _state.update { it.copy(tenSkillsSyncing = false) }
+                },
+                onFailure = { ex ->
+                    feedbackId?.let { tenSkillsFeedback.complete(it, actionFeedbackFor(ex)) }
+                    _state.update { s ->
+                        s.copy(
+                            tenSkillsSyncing = false,
+                            tenSkillsStale = s.tenSkills != null,
+                            tenSkillsError = if (s.tenSkills == null) {
+                                (ex as? AppException)?.displayMessage ?: "十项全能同步失败"
+                            } else {
+                                s.tenSkillsError
+                            },
+                        )
+                    }
+                    if (feedbackId != null || _state.value.tenSkills == null) {
+                        pushError(ex)
+                    }
+                },
+            )
+        } finally {
+            _state.update { s ->
+                if (s.tenSkillsSyncing || s.tenSkillsLoading) {
+                    s.copy(tenSkillsSyncing = false, tenSkillsLoading = false)
                 } else {
                     s
                 }
@@ -1636,14 +2204,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (identityChanged) {
                     ++weekSeq
                     ++gradesSeq
+                    ++classroomBuildingsSeq
+                    ++classroomQuerySeq
+                    ++tenSkillsSeq
                     prefetchJob?.cancel()
                     prefetchJob = null
                     gradesSyncJob?.cancel()
                     gradesSyncJob = null
                     gradesLoadJob?.cancel()
                     gradesLoadJob = null
+                    classroomMetaJob?.cancel()
+                    classroomMetaJob = null
+                    classroomBuildingsJob?.cancel()
+                    classroomBuildingsJob = null
+                    classroomQueryJob?.cancel()
+                    classroomQueryJob = null
+                    tenSkillsSyncJob?.cancel()
+                    tenSkillsSyncJob = null
+                    tenSkillsLoadJob?.cancel()
+                    tenSkillsLoadJob = null
+                    classroomDraftInitialized = false
                     lastElectricityAt = 0L
                     lastGradesSyncAt = 0L
+                    lastTenSkillsSyncAt = 0L
                     _state.update {
                         it.copy(
                             electricity = null,
@@ -1663,6 +2246,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             gradesError = null,
                             gradesTerm = "",
                             gradesPassFilter = GradePassFilter.ALL,
+                            classroomMeta = null,
+                            classroomBuildings = emptyList(),
+                            classroomKeyword = "",
+                            classroomReport = null,
+                            classroomMetaLoading = false,
+                            classroomBuildingsLoading = false,
+                            classroomLoading = false,
+                            classroomError = null,
+                            tenSkills = null,
+                            tenSkillsSyncedAt = "",
+                            tenSkillsStale = false,
+                            tenSkillsSyncing = false,
+                            tenSkillsLoading = false,
+                            tenSkillsError = null,
+                            tenSkillsModuleFilter = "",
+                            tenSkillsKindFilter = TenSkillsKindFilter.ALL,
                         )
                     }
                     withPrefsIO {
@@ -1670,6 +2269,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         preferences.clearElectricityAlertState()
                         preferences.clearTimetableCache()
                         preferences.clearGradesCache()
+                        preferences.clearTenSkillsCache()
                         WidgetUpdater.refreshTimetableWidgets(getApplication())
                     }
                 }
@@ -1698,6 +2298,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // 冷启动 Init 失败时挂起的那一轮打开，在设置页保存成功后补跑。
                 replayPendingOpen()
                 replayPendingGradesOpen()
+                replayPendingClassroomOpen()
+                replayPendingTenSkillsOpen()
                 fetchWeek(_state.value.week?.week ?: 0)
                 // 首次配置 / 换账号后立刻取一次，不必再让用户手动点刷新。
                 if (identityChanged || _state.value.week == null) maybeAutoSync(force = true)
@@ -1981,6 +2583,31 @@ data class AppState(
     val gradesError: String? = null,
     val gradesTerm: String = "",
     val gradesPassFilter: GradePassFilter = GradePassFilter.ALL,
+
+    val classroomMeta: ClassroomMeta? = null,
+    val classroomBuildings: List<ClassroomOption> = emptyList(),
+    val classroomCampusId: String = "",
+    val classroomBuildingId: String = "",
+    val classroomMode: ClassroomQueryMode = ClassroomQueryMode.WEEK,
+    val classroomWeek: Int = 1,
+    val classroomWeekday: Int = 1,
+    val classroomDate: String = "",
+    val classroomSlots: List<String> = emptyList(),
+    val classroomKeyword: String = "",
+    val classroomReport: ClassroomReport? = null,
+    val classroomMetaLoading: Boolean = false,
+    val classroomBuildingsLoading: Boolean = false,
+    val classroomLoading: Boolean = false,
+    val classroomError: String? = null,
+
+    val tenSkills: TenSkillsReport? = null,
+    val tenSkillsSyncedAt: String = "",
+    val tenSkillsStale: Boolean = false,
+    val tenSkillsSyncing: Boolean = false,
+    val tenSkillsLoading: Boolean = false,
+    val tenSkillsError: String? = null,
+    val tenSkillsModuleFilter: String = "",
+    val tenSkillsKindFilter: TenSkillsKindFilter = TenSkillsKindFilter.ALL,
 
     val electricity: ElectricityReport? = null,
     val electricityLoading: Boolean = false,

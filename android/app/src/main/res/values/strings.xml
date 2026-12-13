@@ -308,6 +308,79 @@
     <string name="grades_passed">及格</string>
     <string name="grades_failed">不及格 / 未通过</string>
 
+    <!-- 教务页新增入口：空教室与十项全能。 -->
+    <string name="academic_classroom_title">空教室</string>
+    <string name="academic_classroom_subtitle">按校区与节次查询空闲教室</string>
+    <string name="academic_tenskills_title">十项全能</string>
+    <string name="academic_tenskills_subtitle">第二课堂五育积分与达标进度</string>
+    <string name="academic_tenskills_summary_inline">总分 %1$s · 达标 %2$d/%3$d</string>
+
+    <!-- 空教室二级页。 -->
+    <string name="classroom_missing_credentials">配置教务学号与密码后，即可按校区与节次实时查询空闲教室</string>
+    <string name="classroom_filter_campus">校区</string>
+    <string name="classroom_filter_building">教学楼</string>
+    <string name="classroom_all_campuses">全部校区</string>
+    <string name="classroom_all_buildings">全部楼栋</string>
+    <string name="classroom_pick_campus">选择校区</string>
+    <string name="classroom_pick_building">选择教学楼</string>
+    <string name="classroom_pick_week">选择周次</string>
+    <string name="classroom_pick_weekday">选择星期</string>
+    <string name="classroom_mode_week">按周次</string>
+    <string name="classroom_mode_date">按日期</string>
+    <string name="classroom_date_label">查询日期（YYYY-MM-DD）</string>
+    <string name="classroom_date_invalid">请输入 YYYY-MM-DD 格式日期</string>
+    <string name="classroom_slots_label">查询大节（可多选）</string>
+    <string name="classroom_keyword_label">筛选教室名称或类型（可选）</string>
+    <string name="classroom_query_action">查询空教室</string>
+    <string name="classroom_querying">正在查询…</string>
+    <string name="classroom_refresh_meta">刷新字典</string>
+    <string name="classroom_stats_summary">空闲 %1$d / 共 %2$d 间</string>
+    <string name="classroom_stats_filtered">筛选后 %1$d 间</string>
+    <string name="classroom_checked_at">查于 %1$s</string>
+    <string name="classroom_empty_result">该时段暂无符合条件的空闲教室</string>
+    <string name="classroom_idle_hint">选择校区、时段与节次后，点击上方按钮实时查询空闲教室</string>
+    <string name="classroom_seats_label">座位 %1$s</string>
+
+    <!-- 十项全能二级页。 -->
+    <string name="tenskills_missing_credentials">配置教务学号与密码后，即可同步并查看十项全能五育积分与达标进度</string>
+    <string name="tenskills_empty_cache">本机还没有十项全能缓存，点击刷新从平台获取</string>
+    <string name="tenskills_empty_filtered">当前筛选条件下没有积分明细</string>
+    <string name="tenskills_hero_title">五育总览</string>
+    <string name="tenskills_total_score_label">总分</string>
+    <string name="tenskills_base_score_inline">基础分 %1$s</string>
+    <string name="tenskills_met_label">达标 %1$d/%2$d</string>
+    <string name="tenskills_met_a11y">十项全能总分 %1$s，五育达标 %2$d/%3$d</string>
+    <string name="tenskills_warning_title">置换学分预警</string>
+    <string name="tenskills_warning_all_met_title">已满足五育置换要求</string>
+    <string name="tenskills_warning_all_met_body">当前五育积分与必修项目均已达标</string>
+    <string name="tenskills_warning_as_of">截至 %1$s</string>
+    <string name="tenskills_warning_class_progress">同班已完成 %1$d 人（%2$s）</string>
+    <string name="tenskills_warning_missing_scores">缺分模块</string>
+    <string name="tenskills_warning_missing_required">未修必修项目</string>
+    <string name="tenskills_modules_title">五育进度</string>
+    <string name="tenskills_module_met">已达标</string>
+    <string name="tenskills_module_deficit">差 %1$s 分</string>
+    <string name="tenskills_module_bonus_deduction">加 %1$s · 扣 %2$s</string>
+    <string name="tenskills_details_title">积分明细</string>
+    <string name="tenskills_kind_all">全部</string>
+    <string name="tenskills_kind_regular">五育</string>
+    <string name="tenskills_kind_required">必修</string>
+    <string name="tenskills_item_kind_regular">五育积分</string>
+    <string name="tenskills_item_kind_required">必修项目</string>
+    <string name="tenskills_sheet_section_basic">项目信息</string>
+    <string name="tenskills_sheet_section_extra">补充说明</string>
+    <string name="tenskills_detail_module">所属五育</string>
+    <string name="tenskills_detail_subcategory">十项子项</string>
+    <string name="tenskills_detail_kind">项目类别</string>
+    <string name="tenskills_detail_direction">加扣方向</string>
+    <string name="tenskills_detail_score">分值</string>
+    <string name="tenskills_detail_awarded_at">获得时间</string>
+    <string name="tenskills_detail_activity">活动名称</string>
+    <string name="tenskills_detail_level">级别</string>
+    <string name="tenskills_detail_award">奖项</string>
+    <string name="tenskills_detail_source">数据来源</string>
+    <string name="tenskills_detail_note">备注说明</string>
+
     <!-- 课表空态：不把内部初始化状态摊到课表位，只给可操作的引导。 -->
     <string name="timetable_cache_missing">本机还没有课表，点「同步」获取一次</string>
 
