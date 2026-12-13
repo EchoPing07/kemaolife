@@ -17,9 +17,11 @@ import (
 	"time"
 
 	"github.com/EchoPing07/kemaolife/internal/core"
+	"github.com/EchoPing07/kemaolife/internal/core/classroom"
 	"github.com/EchoPing07/kemaolife/internal/core/grades"
 	"github.com/EchoPing07/kemaolife/internal/core/jwauth"
 	"github.com/EchoPing07/kemaolife/internal/core/model"
+	"github.com/EchoPing07/kemaolife/internal/core/tenskills"
 	"github.com/EchoPing07/kemaolife/internal/core/timetable"
 )
 
@@ -1211,5 +1213,322 @@ func TestGenerationStoreRejectsStaleGradesWrite(t *testing.T) {
 	}
 	if err := old.deps.Store.Put(jwauth.SessionStoreKey, []byte("stale")); err == nil {
 		t.Fatal("旧会话仍能写共享教务会话")
+	}
+	if err := old.deps.Store.Put(classroom.MetaStoreKey, []byte("stale")); err == nil {
+		t.Fatal("旧会话仍能写空教室元数据")
+	}
+	if err := old.deps.Store.Put(tenskills.SnapshotStoreKey, []byte("stale")); err == nil {
+		t.Fatal("旧会话仍能写十项全能快照")
+	}
+	if err := old.deps.Store.Put(tenskills.SessionStoreKey, []byte("stale")); err == nil {
+		t.Fatal("旧会话仍能写十项全能会话")
+	}
+}
+
+// classroom.meta / classroom.buildings / classroom.query 三个门面 op 完整覆盖。
+func TestClassroomOpsViaMobileBridge(t *testing.T) {
+	var cas, jsb *httptest.Server
+	var metaHits, buildingHits, queryHits atomic.Int32
+
+	jsb = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("ticket") != "" {
+			http.SetCookie(w, &http.Cookie{Name: jwauth.SessionCookie, Value: "sess-cr1"})
+			http.SetCookie(w, &http.Cookie{Name: jwauth.ServerCookie, Value: "srv-cr1"})
+			http.Redirect(w, r, "/jsxsd/framework/xsMainV.htmlx", http.StatusFound)
+			return
+		}
+		if !hasLocalSession(r) {
+			fmt.Fprint(w, `<title>统一身份认证平台</title>`)
+			return
+		}
+		switch r.URL.Path {
+		case classroom.QueryPagePath:
+			metaHits.Add(1)
+			fmt.Fprint(w, `<html><body>
+<select id="xnxqh"><option value="2026-2027-1" selected>2026-2027-1</option></select>
+<select id="kbjcmsid"><option value="MODE_M1" selected>标准</option></select>
+<select id="xqbh">
+  <option value="23500000000000001">白云校区</option>
+  <option value="24590000000001602">清远校区</option>
+</select></body></html>`)
+		case classroom.ProcessAjaxPath:
+			buildingHits.Add(1)
+			fmt.Fprint(w, `[{"dm":"QY-01","dmmc":"清远教学楼"},{"dm":"QY-02","dmmc":"清远实训楼"}]`)
+		case classroom.QueryMatrixPath:
+			queryHits.Add(1)
+			fmt.Fprint(w, `[
+				[{"djdymc":"第一大节","jcb1":"01","jcb2":"02","kssj":"08:30","jssj":"10:00"}],
+				1,
+				7,
+				["一","星期一","星期二","星期三","星期四","星期五","星期六","星期日"],
+				[
+					["清远教学楼101", null, "R01", "(50/50)", "多媒体"],
+					["清远教学楼102", "<iconpark-icon name=\"shangke\"></iconpark-icon>", "R02", "(60/60)", "多媒体"]
+				],
+				1,
+				[""],
+				"1"
+			]`)
+		default:
+			fmt.Fprint(w, `<html>教务首页</html>`)
+		}
+	}))
+	defer jsb.Close()
+
+	cas = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			if strings.Contains(r.URL.Path, "logout") {
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+			fmt.Fprint(w, `<title>统一身份认证平台</title><input name="signupInputUserName" />`)
+			return
+		}
+		http.Redirect(w, r, jsb.URL+"/jsxsd/?ticket=ST-CR1", http.StatusFound)
+	}))
+	defer cas.Close()
+
+	s := testSession(t, initConfig{StudentID: "<学号>", EduPassword: "<密码>"})
+	s.deps.CASBaseURL = cas.URL
+	s.deps.JSBBaseURL = jsb.URL
+	s.deps.HTTP = localHTTPDoer{}
+
+	// 1. classroom.meta 首次拉取 + 二次命中缓存 + forceRefresh 强刷。
+	metaEnv := decode(t, Call(`{"op":"classroom.meta"}`))
+	if metaEnv["ok"] != true {
+		t.Fatalf("classroom.meta 失败: %v", metaEnv)
+	}
+	metaData := metaEnv["data"].(map[string]any)
+	if metaData["term"] != "2026-2027-1" || metaData["periodModeId"] != "MODE_M1" {
+		t.Errorf("metaData = %v", metaData)
+	}
+	if metaHits.Load() != 1 {
+		t.Fatalf("metaHits = %d, want 1", metaHits.Load())
+	}
+
+	_ = decode(t, Call(`{"op":"classroom.meta"}`))
+	if metaHits.Load() != 1 {
+		t.Errorf("二次 classroom.meta 应命中缓存: hits=%d", metaHits.Load())
+	}
+
+	_ = decode(t, Call(`{"op":"classroom.meta","forceRefresh":true}`))
+	if metaHits.Load() != 2 {
+		t.Errorf("forceRefresh 应重拉 meta: hits=%d", metaHits.Load())
+	}
+
+	// 2. classroom.buildings 缺参 2001 + 正常拉取与缓存命中。
+	badB := decode(t, Call(`{"op":"classroom.buildings"}`))
+	if badB["ok"] != false || int(badB["error"].(map[string]any)["code"].(float64)) != 2001 {
+		t.Errorf("缺 campusId 应回 2001: %v", badB)
+	}
+	bEnv := decode(t, Call(`{"op":"classroom.buildings","campusId":"24590000000001602"}`))
+	if bEnv["ok"] != true {
+		t.Fatalf("classroom.buildings 失败: %v", bEnv)
+	}
+	bData := bEnv["data"].(map[string]any)
+	if bData["campusId"] != "24590000000001602" || len(bData["buildings"].([]any)) != 2 {
+		t.Errorf("buildings data = %v", bData)
+	}
+	_ = decode(t, Call(`{"op":"classroom.buildings","campusId":"24590000000001602"}`))
+	if buildingHits.Load() != 1 {
+		t.Errorf("二次 classroom.buildings 应命中缓存: hits=%d", buildingHits.Load())
+	}
+
+	// 3. classroom.query 实时查询（含名称解析与 keyword 过滤）。
+	qEnv := decode(t, Call(`{
+		"op":"classroom.query",
+		"campusId":"清远",
+		"buildingId":"清远教学楼",
+		"date":"2026-11-05",
+		"slots":["0102"],
+		"keyword":"101"
+	}`))
+	if qEnv["ok"] != true {
+		t.Fatalf("classroom.query 失败: %v", qEnv)
+	}
+	qData := qEnv["data"].(map[string]any)
+	if qData["campusName"] != "清远校区" || qData["buildingName"] != "清远教学楼" || qData["mode"] != "date" {
+		t.Errorf("query data = %v", qData)
+	}
+	if int(qData["freeCount"].(float64)) != 1 || len(qData["items"].([]any)) != 1 {
+		t.Errorf("query items = %v", qData)
+	}
+	if queryHits.Load() != 1 {
+		t.Errorf("queryHits = %d, want 1", queryHits.Load())
+	}
+}
+
+// tenskills.sync / tenskills.report 两个门面 op 完整覆盖（含 CacheOnly 0 请求与 3001/3003/2001 错码）。
+func TestTenSkillsSyncAndReportViaMobileBridge(t *testing.T) {
+	var srv *httptest.Server
+	var httpHits atomic.Int64
+
+	mux := http.NewServeMux()
+	mux.HandleFunc(tenskills.CASLogoutPath, func(w http.ResponseWriter, r *http.Request) {
+		httpHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.HandleFunc(tenskills.CASLoginPath, func(w http.ResponseWriter, r *http.Request) {
+		httpHits.Add(1)
+		if r.Method == http.MethodGet {
+			fmt.Fprint(w, `<form><input id="__VIEWSTATE" value="vs"/><input name="signupInputUserName"/><input name="signupInputPassword"/></form>`)
+			return
+		}
+		http.Redirect(w, r, "/cas_server/AicLogin?ticket=ST-M1", http.StatusFound)
+	})
+	mux.HandleFunc("/cas_server/AicLogin", func(w http.ResponseWriter, r *http.Request) {
+		httpHits.Add(1)
+		http.SetCookie(w, &http.Cookie{Name: tenskills.PortalSessionCookie, Value: "p-m1", Path: "/"})
+		http.Redirect(w, r, tenskills.PortalHomePath, http.StatusFound)
+	})
+	mux.HandleFunc(tenskills.PortalHomePath, func(w http.ResponseWriter, r *http.Request) {
+		httpHits.Add(1)
+		fmt.Fprint(w, `<html><body>门户</body></html>`)
+	})
+	mux.HandleFunc("/xsgl/xs/index/ilogin/slogin.aspx", func(w http.ResponseWriter, r *http.Request) {
+		httpHits.Add(1)
+		fmt.Fprintf(w, `<html><head><meta http-equiv="refresh" content="0;URL=%s/SXQN1/api/login/Page_Load?ticket=TK-M1"/></head></html>`, srv.URL)
+	})
+	mux.HandleFunc("/SXQN1/api/login/Page_Load", func(w http.ResponseWriter, r *http.Request) {
+		httpHits.Add(1)
+		http.SetCookie(w, &http.Cookie{Name: tenskills.SessionCookie, Value: "sxqn-m1", Path: "/"})
+		http.Redirect(w, r, "../../studentSide/index.html", http.StatusFound)
+	})
+	mux.HandleFunc("/SXQN1/studentSide/index.html", func(w http.ResponseWriter, r *http.Request) {
+		httpHits.Add(1)
+		fmt.Fprint(w, `<html>ok</html>`)
+	})
+	mux.HandleFunc(tenskills.UserMsgPath, func(w http.ResponseWriter, r *http.Request) {
+		httpHits.Add(1)
+		fmt.Fprint(w, `{"code":"200","data":{"cardNum":"<学号>"}}`)
+	})
+	mux.HandleFunc(tenskills.SchoolReportDetailPath, func(w http.ResponseWriter, r *http.Request) {
+		httpHits.Add(1)
+		fmt.Fprint(w, `{
+			"code":200,
+			"data":{
+				"baseScore":100,"totalScore":145,"schoolSort":"100/5000",
+				"dy":{"bonus":35,"deduction":0,"total":35,"scoreLine":32,"sxqnDetails":[{"type":"德育","boOrde":"加分","name":"志愿服务","score":5}]},
+				"zy":{"bonus":28,"deduction":0,"total":28,"scoreLine":32,"sxqnDetails":[{"type":"智育","boOrde":"加分","name":"竞赛获奖","score":8}]},
+				"ty":{"bonus":32,"deduction":0,"total":32,"scoreLine":32,"sxqnDetails":[]},
+				"my":{"bonus":20,"deduction":0,"total":20,"scoreLine":32,"sxqnDetails":[]},
+				"ly":{"bonus":30,"deduction":0,"total":30,"scoreLine":32,"sxqnDetails":[]}
+			}
+		}`)
+	})
+	mux.HandleFunc(tenskills.WarningMsgPath, func(w http.ResponseWriter, r *http.Request) {
+		httpHits.Add(1)
+		fmt.Fprint(w, `{"code":200,"data":{"msg":"截止<b>2026-12-10</b>，同班级已完成<b>12</b>人（<b>40%</b>）。"}}`)
+	})
+	mux.HandleFunc(tenskills.BxDetailPath, func(w http.ResponseWriter, r *http.Request) {
+		httpHits.Add(1)
+		fmt.Fprint(w, `{"code":"200","count":1,"data":[{"类型":"德育","五育十项":"一次奉献","明细":"达标","分值":4}]}`)
+	})
+	srv = httptest.NewServer(mux)
+	defer srv.Close()
+
+	s := testSession(t, initConfig{StudentID: "<学号>", EduPassword: "<密码>"})
+	s.deps.CASBaseURL = srv.URL
+	s.deps.HTTP = localHTTPDoer{}
+
+	// 1. 同步前 tenskills.report 回 3001 且不出现 stale。
+	absent := decode(t, Call(`{"op":"tenskills.report"}`))
+	if absent["ok"] != false || int(absent["error"].(map[string]any)["code"].(float64)) != 3001 {
+		t.Fatalf("无快照应回 3001: %v", absent)
+	}
+	if _, has := absent["stale"]; has {
+		t.Error("失败信封不应出现 stale")
+	}
+
+	// 2. tenskills.sync 成功，信封带 syncedAt。
+	syncEnv := decode(t, Call(`{"op":"tenskills.sync"}`))
+	if syncEnv["ok"] != true {
+		t.Fatalf("tenskills.sync 失败: %v", syncEnv)
+	}
+	if syncEnv["syncedAt"] == "" || syncEnv["ts"] == "" {
+		t.Errorf("tenskills.sync 缺 syncedAt / ts: %v", syncEnv)
+	}
+	syncData := syncEnv["data"].(map[string]any)
+	if syncData["totalScore"] != 145.0 || int(syncData["regularCount"].(float64)) != 2 || int(syncData["requiredCount"].(float64)) != 1 {
+		t.Errorf("syncData = %v", syncData)
+	}
+
+	// 3. tenskills.report 走 CacheOnly（0 请求），信封带 stale:false + syncedAt，支持 module/kind 筛选。
+	hitsBefore := httpHits.Load()
+	repEnv := decode(t, Call(`{"op":"tenskills.report","module":"德育","kind":"required"}`))
+	if httpHits.Load() != hitsBefore {
+		t.Fatalf("tenskills.report 不得发请求: before=%d after=%d", hitsBefore, httpHits.Load())
+	}
+	if repEnv["ok"] != true || repEnv["stale"] != false || repEnv["syncedAt"] == "" {
+		t.Fatalf("tenskills.report 信封异常: %v", repEnv)
+	}
+	repData := repEnv["data"].(map[string]any)
+	if repData["moduleFilter"] != "德育" || repData["kindFilter"] != "required" ||
+		int(repData["requiredCount"].(float64)) != 1 || int(repData["regularCount"].(float64)) != 0 {
+		t.Errorf("repData = %v", repData)
+	}
+
+	// 4. 非法筛选参数 -> 2001；损坏快照 -> 3003。
+	badFilter := decode(t, Call(`{"op":"tenskills.report","module":"错误模块"}`))
+	if badFilter["ok"] != false || int(badFilter["error"].(map[string]any)["code"].(float64)) != 2001 {
+		t.Errorf("非法 module 应回 2001: %v", badFilter)
+	}
+	if err := s.deps.Store.Put(tenskills.SnapshotStoreKey, []byte(`{"version":999}`)); err != nil {
+		t.Fatal(err)
+	}
+	corrupt := decode(t, Call(`{"op":"tenskills.report"}`))
+	if corrupt["ok"] != false || int(corrupt["error"].(map[string]any)["code"].(float64)) != 3003 {
+		t.Errorf("损坏快照应回 3003: %v", corrupt)
+	}
+}
+
+// resetSnapshot=true 必须同步清理 classroom/meta、tenskills/snapshot 与 sxqn/session。
+func TestInitResetSnapshotClearsClassroomAndTenSkills(t *testing.T) {
+	dir := filepath.ToSlash(t.TempDir())
+	resetTimeZoneForTest()
+	first, _ := json.Marshal(initConfig{CacheDir: dir})
+	if env := decode(t, Init(string(first))); env["ok"] != true {
+		t.Fatalf("Init 失败: %v", env)
+	}
+	s := currentSession()
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.Local)
+	if err := classroom.SaveMeta(s.deps.Store, &classroom.MetaCache{
+		Version:      classroom.MetaVersion,
+		Term:         "2026-2027-1",
+		PeriodModeID: classroom.DefaultPeriodModeID,
+		Campuses:     classroom.FallbackCampuses(),
+		UpdatedAt:    now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tenskills.SaveSnapshot(s.deps.Store, &tenskills.Snapshot{
+		Version:  tenskills.SnapshotVersion,
+		SyncedAt: now,
+		Summary:  model.TenSkillsSummary{Modules: []model.TenSkillsModule{}},
+		Items:    []model.TenSkillsItem{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tenskills.SaveSession(s.deps.Store, now, map[string]string{
+		tenskills.SessionCookie: "old-sxqn",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	second, _ := json.Marshal(initConfig{CacheDir: dir, ResetSnapshot: true})
+	if env := decode(t, Init(string(second))); env["ok"] != true {
+		t.Fatalf("带 resetSnapshot 的 Init 失败: %v", env)
+	}
+	s2 := currentSession()
+
+	if _, err := classroom.LoadMeta(s2.deps.Store); !errors.Is(err, classroom.ErrMetaAbsent) {
+		t.Errorf("classroom/meta 应已清除, got err=%v", err)
+	}
+	repEnv := decode(t, Call(`{"op":"tenskills.report"}`))
+	if repEnv["ok"] != false || int(repEnv["error"].(map[string]any)["code"].(float64)) != 3001 {
+		t.Errorf("tenskills/snapshot 应已清除并回 3001: %v", repEnv)
+	}
+	if _, err := tenskills.LoadSession(s2.deps.Store); !errors.Is(err, core.ErrKeyNotFound) {
+		t.Errorf("sxqn/session 应已清除, got err=%v", err)
 	}
 }

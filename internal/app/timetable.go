@@ -89,7 +89,9 @@ func runJWSync[T any](
 	}
 
 	if !hasSession {
-		if err := client.Login(ctx, cfg.StudentID, cfg.EduPassword); err != nil {
+		if err := withCASLoginLock(ctx, func() error {
+			return client.Login(ctx, cfg.StudentID, cfg.EduPassword)
+		}); err != nil {
 			return zero, err
 		}
 	}
@@ -102,8 +104,10 @@ func runJWSync[T any](
 		return zero, err
 	}
 
-	// 会话在同步途中失效：重登一次。
-	if loginErr := client.Login(ctx, cfg.StudentID, cfg.EduPassword); loginErr != nil {
+	// 会话在同步途中失效：在 CAS 互斥锁保护下重登一次。
+	if loginErr := withCASLoginLock(ctx, func() error {
+		return client.Login(ctx, cfg.StudentID, cfg.EduPassword)
+	}); loginErr != nil {
 		return zero, loginErr
 	}
 	if res, err = syncFn(); err == nil {

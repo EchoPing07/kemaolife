@@ -263,6 +263,12 @@ func Init(configJSON string) string {
 		if err := app.ClearGradesData(s.deps.Store); err != nil {
 			return failure(model.WrapError(model.CodeNetworkDown, "清理旧成绩快照失败", err))
 		}
+		if err := app.ClearClassroomMeta(s.deps.Store); err != nil {
+			return failure(model.WrapError(model.CodeNetworkDown, "清理旧空教室元数据失败", err))
+		}
+		if err := app.ClearTenSkillsData(s.deps.Store); err != nil {
+			return failure(model.WrapError(model.CodeNetworkDown, "清理旧十项全能数据失败", err))
+		}
 	}
 
 	return success(clock.Now(), map[string]any{
@@ -367,10 +373,20 @@ type callRequest struct {
 	Enabled bool `json:"enabled"`
 	// OptimizeLocation 给 `timetable.export` 用，缺省 false（导出原始课室名）。
 	OptimizeLocation bool `json:"optimizeLocation"`
-	// Term / OnlyFailed / OnlyPassed 给 `grades.list` 用，其余 op 忽略。
+	// Term / OnlyFailed / OnlyPassed 给 `grades.list`（及 `classroom.query` 的 term）用，其余 op 忽略。
 	Term       string `json:"term"`
 	OnlyFailed bool   `json:"onlyFailed"`
 	OnlyPassed bool   `json:"onlyPassed"`
+	// 以下字段给 `classroom.*` 用，其余 op 忽略。
+	ForceRefresh bool     `json:"forceRefresh"`
+	CampusID     string   `json:"campusId"`
+	BuildingID   string   `json:"buildingId"`
+	Weekday      int      `json:"weekday"`
+	Slots        []string `json:"slots"`
+	Keyword      string   `json:"keyword"`
+	// Module / Kind 给 `tenskills.report` 用，其余 op 忽略。
+	Module string `json:"module"`
+	Kind   string `json:"kind"`
 	// 以下五个字段仅给 `electricity.alert` 用（纯本地判定，0 请求；docs/contract.md §6）。
 	AlertStatus      *model.ElectricityStatus `json:"status"`
 	AlertMode        string                   `json:"mode"`
@@ -423,6 +439,16 @@ func Call(reqJSON string) string {
 		return s.gradesSync()
 	case "grades.list":
 		return s.gradesList(req.Term, req.OnlyFailed, req.OnlyPassed)
+	case "classroom.meta":
+		return s.classroomMeta(req.ForceRefresh)
+	case "classroom.buildings":
+		return s.classroomBuildings(req.CampusID, req.ForceRefresh)
+	case "classroom.query":
+		return s.classroomQuery(req)
+	case "tenskills.sync":
+		return s.tenskillsSync()
+	case "tenskills.report":
+		return s.tenskillsReport(req.Module, req.Kind)
 	case "electricity.report":
 		return s.electricityReport(req.Month)
 	case "electricity.probe":
@@ -589,6 +615,66 @@ func (s *session) gradesList(term string, onlyFailed, onlyPassed bool) string {
 		Term:       strings.TrimSpace(term),
 		OnlyFailed: onlyFailed,
 		OnlyPassed: onlyPassed,
+	}, app.CacheOnly)
+	if err != nil {
+		return failure(err)
+	}
+	return envelopeWithStale(s.clock.Now(), res.Report, false, res.SyncedAt)
+}
+
+// classroomMeta 对应 `classroom.meta`：获取空教室查询元数据（支持复用/强刷 classroom/meta）。
+func (s *session) classroomMeta(forceRefresh bool) string {
+	meta, err := app.GetClassroomMeta(s.ctx, s.deps, s.cfg, forceRefresh)
+	if err != nil {
+		return failure(err)
+	}
+	return success(s.clock.Now(), meta)
+}
+
+// classroomBuildings 对应 `classroom.buildings`：按校区获取教学楼列表。
+func (s *session) classroomBuildings(campusID string, forceRefresh bool) string {
+	list, err := app.GetClassroomBuildings(s.ctx, s.deps, s.cfg, campusID, forceRefresh)
+	if err != nil {
+		return failure(err)
+	}
+	return success(s.clock.Now(), list)
+}
+
+// classroomQuery 对应 `classroom.query`：实时查询空教室（不缓存占座结果）。
+func (s *session) classroomQuery(req callRequest) string {
+	report, err := app.QueryEmptyClassrooms(s.ctx, s.deps, s.cfg, model.ClassroomQuery{
+		Term:       req.Term,
+		CampusID:   req.CampusID,
+		BuildingID: req.BuildingID,
+		Week:       req.Week,
+		Weekday:    req.Weekday,
+		Date:       req.Date,
+		Slots:      req.Slots,
+		Keyword:    req.Keyword,
+	})
+	if err != nil {
+		return failure(err)
+	}
+	return success(s.clock.Now(), report)
+}
+
+// tenskillsSync 对应 `tenskills.sync`：联网刷新十项全能快照并返回摘要，信封带 syncedAt（docs/contract.md §5 / §6）。
+func (s *session) tenskillsSync() string {
+	result, err := app.SyncTenSkills(s.ctx, s.deps, s.cfg)
+	if err != nil {
+		return failure(err)
+	}
+	env := model.Success(s.clock.Now(), result)
+	env.SyncedAt = result.SyncedAt
+	return encode(env)
+}
+
+// tenskillsReport 对应 `tenskills.report`：纯读本地十项全能快照（CacheOnly，0 请求，stale 恒 false；docs/contract.md §6）。
+// 无快照映射 3001，损坏 / 版本不匹配保留 3003，均由 app.GetTenSkills 保证。
+func (s *session) tenskillsReport(module, kind string) string {
+	res, err := app.GetTenSkills(s.ctx, s.deps, s.cfg, app.TenSkillsFilter{
+		Module: strings.TrimSpace(module),
+		Kind:   strings.TrimSpace(kind),
 	}, app.CacheOnly)
 	if err != nil {
 		return failure(err)
