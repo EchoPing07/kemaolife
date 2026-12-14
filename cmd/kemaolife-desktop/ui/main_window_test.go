@@ -109,6 +109,7 @@ func TestSettingsBackgroundUpdateKeepsDraft(t *testing.T) {
 func TestSettingsSuccessfulSaveClearsPasswords(t *testing.T) {
 	w := testMainWindow(mainPageSettings)
 	w.settings.EduPassword = "<密码>"
+	w.settings.LibraryPassword = "<图书馆密码>"
 	w.settings.CampusPassword = "<校园网密码>"
 	w.settingsDirty = true
 	form := w.state.SettingsForm
@@ -120,7 +121,7 @@ func TestSettingsSuccessfulSaveClearsPasswords(t *testing.T) {
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
 	}
-	if w.settings.EduPassword != "" || w.settings.CampusPassword != "" {
+	if w.settings.EduPassword != "" || w.settings.LibraryPassword != "" || w.settings.CampusPassword != "" {
 		t.Fatal("保存成功后不得继续回显密码")
 	}
 	if w.settings.PollSeconds != "600" || w.settingsDirty {
@@ -129,7 +130,7 @@ func TestSettingsSuccessfulSaveClearsPasswords(t *testing.T) {
 }
 
 func TestCloneMainStateDoesNotAliasSlices(t *testing.T) {
-	avg, days, score := 2.5, 4, 88.0
+	avg, days, score, remainDays := 2.5, 4, 88.0, 12
 	s := MainWindowState{
 		Today: model.DaySchedule{Entries: []model.Entry{{Name: "A"}}},
 		Days:  []model.DaySchedule{{Entries: []model.Entry{{Name: "B"}}}},
@@ -156,6 +157,21 @@ func TestCloneMainStateDoesNotAliasSlices(t *testing.T) {
 			},
 			Items: []model.TenSkillsItem{{Kind: "regular", Module: "德育", Name: "志愿活动"}},
 		},
+		LibraryBranches:    []model.LibraryBranchOption{{ID: "B1", Name: "主馆"}},
+		LibraryHotKeywords: []model.LibraryHotKeyword{{Keyword: "Go", Count: 50}},
+		LibrarySearchResult: model.LibrarySearchResult{
+			Items: []model.LibraryBookSummary{{Refcode: "1001", Title: "示例书"}},
+		},
+		LibraryDetail: model.LibraryBookDetail{
+			Holdings: []model.LibraryHolding{{Barcode: "<条码>", BranchName: "主馆"}},
+		},
+		LibraryLoansReport: model.LibraryLoansReport{
+			Loans:   []model.LibraryLoan{{Title: "在借书", DaysRemaining: &remainDays}},
+			History: []model.LibraryBorrowHistoryItem{{Title: "历史书"}},
+		},
+		LibraryShelvesReport: model.LibraryShelvesReport{
+			Shelves: []model.LibraryShelf{{ID: "S1", Name: "书架一", Items: []model.LibraryShelfItem{{ItemID: "I1", Title: "收藏书"}}}},
+		},
 		Report: model.ElectricityReport{Status: model.ElectricityStatus{
 			DailyAvg: &avg, EstimatedDays: &days,
 		}, Usage: model.ElectricityUsage{Days: []model.DayUsage{{Use: 1}}}},
@@ -174,8 +190,15 @@ func TestCloneMainStateDoesNotAliasSlices(t *testing.T) {
 	s.TenSkillsReport.Warning.MissingScores[0] = "changed"
 	s.TenSkillsReport.Warning.MissingRequired[0] = "changed"
 	s.TenSkillsReport.Items[0].Name = "changed"
+	s.LibraryBranches[0].Name = "changed"
+	s.LibraryHotKeywords[0].Keyword = "changed"
+	s.LibrarySearchResult.Items[0].Title = "changed"
+	s.LibraryDetail.Holdings[0].BranchName = "changed"
+	s.LibraryLoansReport.Loans[0].Title = "changed"
+	s.LibraryLoansReport.History[0].Title = "changed"
+	s.LibraryShelvesReport.Shelves[0].Items[0].Title = "changed"
 	s.Report.Usage.Days[0].Use = 99
-	avg, days, score = 0, 0, 0
+	avg, days, score, remainDays = 0, 0, 0, 0
 	if clone.Today.Entries[0].Name != "A" || clone.Days[0].Entries[0].Name != "B" ||
 		clone.GradesReport.Terms[0] != "2025-2026-1" || clone.GradesReport.Items[0].CourseName != "示例课程" ||
 		*clone.GradesReport.Items[0].Score != 88.0 ||
@@ -188,6 +211,14 @@ func TestCloneMainStateDoesNotAliasSlices(t *testing.T) {
 		clone.TenSkillsReport.Warning.MissingScores[0] != "体育缺 2 分" ||
 		clone.TenSkillsReport.Warning.MissingRequired[0] != "安全教育" ||
 		clone.TenSkillsReport.Items[0].Name != "志愿活动" ||
+		clone.LibraryBranches[0].Name != "主馆" ||
+		clone.LibraryHotKeywords[0].Keyword != "Go" ||
+		clone.LibrarySearchResult.Items[0].Title != "示例书" ||
+		clone.LibraryDetail.Holdings[0].BranchName != "主馆" ||
+		clone.LibraryLoansReport.Loans[0].Title != "在借书" ||
+		*clone.LibraryLoansReport.Loans[0].DaysRemaining != 12 ||
+		clone.LibraryLoansReport.History[0].Title != "历史书" ||
+		clone.LibraryShelvesReport.Shelves[0].Items[0].Title != "收藏书" ||
 		clone.Report.Usage.Days[0].Use != 1 || *clone.Report.Status.DailyAvg != 2.5 ||
 		*clone.Report.Status.EstimatedDays != 4 {
 		t.Fatal("MainWindowState 必须持有 DTO 切片与可选值的副本")
@@ -195,7 +226,7 @@ func TestCloneMainStateDoesNotAliasSlices(t *testing.T) {
 }
 
 func TestDarkThemePagesRender(t *testing.T) {
-	for _, page := range []int{mainPageHome, mainPageTimetable, mainPageAcademic, mainPageElectricity, mainPageCampus, mainPageSettings, mainPageAbout} {
+	for _, page := range []int{mainPageHome, mainPageTimetable, mainPageAcademic, mainPageLibrary, mainPageElectricity, mainPageCampus, mainPageSettings, mainPageAbout} {
 		w := testMainWindow(page)
 		tt := myui.NewTester(w.view, 960, 640)
 		tt.SetDark(true)
@@ -425,7 +456,7 @@ func TestTimetableGridDisplaysTeacher(t *testing.T) {
 }
 
 func TestSidebarCompactToggleAndTimetableRender(t *testing.T) {
-	for _, page := range []int{mainPageHome, mainPageTimetable, mainPageAcademic, mainPageElectricity, mainPageCampus, mainPageSettings, mainPageAbout} {
+	for _, page := range []int{mainPageHome, mainPageTimetable, mainPageAcademic, mainPageLibrary, mainPageElectricity, mainPageCampus, mainPageSettings, mainPageAbout} {
 		w := testMainWindow(page)
 		w.sidebarCompact = true
 		tt := myui.NewTester(w.view, 960, 640)
@@ -492,7 +523,7 @@ func TestAboutPageRendersAndChecksUpdate(t *testing.T) {
 
 func TestAllPagesRenderAcrossWindowSizes(t *testing.T) {
 	sizes := [][2]int{{960, 640}, {1180, 760}, {1440, 900}}
-	pages := []int{mainPageHome, mainPageTimetable, mainPageAcademic, mainPageElectricity, mainPageCampus, mainPageSettings, mainPageAbout}
+	pages := []int{mainPageHome, mainPageTimetable, mainPageAcademic, mainPageLibrary, mainPageElectricity, mainPageCampus, mainPageSettings, mainPageAbout}
 	for _, sz := range sizes {
 		for _, compact := range []bool{false, true} {
 			for _, page := range pages {
@@ -580,14 +611,17 @@ func sampleGradeReport() model.GradeReport {
 	}
 }
 
-func TestSidebarSevenPagesAndHomeUnchanged(t *testing.T) {
+func TestSidebarEightPagesAndHomeUnchanged(t *testing.T) {
 	w := testMainWindow(mainPageHome)
 	w.state.HasGrades = true
 	w.state.GradesSyncedAt = "2026-12-10 10:00"
 	w.state.GradesReport = sampleGradeReport()
 
+	libEntered := 0
+	w.handler.OnLibraryEnter = func() { libEntered++ }
+
 	tt := myui.NewTester(w.view, 1180, 760)
-	for _, nav := range []string{"首页", "课表", "教务", "电费", "校园网", "设置", "关于"} {
+	for _, nav := range []string{"首页", "课表", "教务", "图书馆", "电费", "校园网", "设置", "关于"} {
 		if !tt.HasText(nav) {
 			t.Fatalf("导航栏缺少 %q；当前文本：%q", nav, tt.Texts())
 		}
@@ -601,6 +635,13 @@ func TestSidebarSevenPagesAndHomeUnchanged(t *testing.T) {
 	}
 	if w.page != mainPageAcademic || w.academicSubPage != academicSubOverview {
 		t.Fatalf("点击教务应进入教务功能入口页: page=%d sub=%d", w.page, w.academicSubPage)
+	}
+
+	if err := tt.Click("图书馆"); err != nil {
+		t.Fatal(err)
+	}
+	if w.page != mainPageLibrary || libEntered != 1 {
+		t.Fatalf("点击图书馆应进入图书馆一级页并触发 OnLibraryEnter: page=%d entered=%d", w.page, libEntered)
 	}
 }
 
@@ -1095,5 +1136,276 @@ func TestTenSkillsSubviewWarningProgressFilterDialogAndDarkTheme(t *testing.T) {
 	ttDark.SetDark(true)
 	if !ttDark.HasText("十项全能服务暂时不可用") || !ttDark.HasText("88.5") || ttDark.Image() == nil {
 		t.Fatal("深色主题十项全能子视图渲染失败")
+	}
+}
+
+func TestLibrarySearchDetailAndCollectFlow(t *testing.T) {
+	w := testMainWindow(mainPageLibrary)
+	w.state.LibraryConfigured = true
+	w.state.LibraryBranches = []model.LibraryBranchOption{
+		{ID: "B01", Name: "白云校区主馆"},
+		{ID: "B02", Name: "天河校区馆"},
+	}
+	w.state.LibraryHotKeywords = []model.LibraryHotKeyword{
+		{Keyword: "Python", Count: 120},
+		{Keyword: "算法", Count: 80},
+	}
+	w.state.HasLibrarySearch = true
+	w.state.LibrarySearchResult = model.LibrarySearchResult{
+		Keyword:    "Python",
+		Field:      "title",
+		Page:       1,
+		TotalPages: 2,
+		PageSize:   20,
+		Items: []model.LibraryBookSummary{
+			{
+				Refcode:         "900141479",
+				DocType:         "中文图书",
+				Title:           "Python编程示例",
+				CallNo:          "TP311.56/100",
+				Author:          "示例作者",
+				Publisher:       "示例出版社",
+				PubYear:         "2025",
+				ISBN:            "978-7-000-00001-1",
+				TotalCopies:     3,
+				AvailableCopies: 2,
+			},
+		},
+	}
+	w.state.HasLibraryShelves = true
+	w.state.LibraryShelvesReport = model.LibraryShelvesReport{
+		SyncedAt:   "2026-12-14T10:00:00+08:00",
+		ShelfCount: 1,
+		Shelves: []model.LibraryShelf{
+			{ID: "SH1", Name: "专业必读", BookCount: 0},
+		},
+	}
+
+	var searchedReq LibrarySearchRequest
+	var detailRef, detailISBN string
+	var collectShelf, collectBook string
+	w.handler.OnLibrarySearch = func(req LibrarySearchRequest) { searchedReq = req }
+	w.handler.OnLibraryDetail = func(refcode, isbn string) {
+		detailRef, detailISBN = refcode, isbn
+		w.state.HasLibraryDetail = true
+		w.state.LibraryDetail = model.LibraryBookDetail{
+			Refcode:         refcode,
+			DocType:         "中文图书",
+			Title:           "Python编程示例",
+			Author:          "示例作者",
+			Publisher:       "示例出版社",
+			PubYear:         "2025",
+			ISBN:            isbn,
+			CallNo:          "TP311.56/100",
+			TotalCopies:     3,
+			AvailableCopies: 2,
+			Holdings: []model.LibraryHolding{
+				{Barcode: "<条码1>", CallNo: "TP311.56/100", BranchName: "白云校区主馆", State: "可借", Circulation: "在馆", Available: true},
+				{Barcode: "<条码2>", CallNo: "TP311.56/100", BranchName: "天河校区馆", State: "借出", Circulation: "已借出", Available: false},
+			},
+		}
+	}
+	w.handler.OnLibraryAddShelfBook = func(shelfID, bookRefcode string) {
+		collectShelf, collectBook = shelfID, bookRefcode
+	}
+
+	tt := myui.NewTester(w.view, 1180, 760)
+	for _, want := range []string{"图书馆", "找书", "借阅", "书架", "热门检索", "算法", "Python编程示例", "可借 2 / 馆藏 3", "第 1 / 2 页"} {
+		if !tt.HasText(want) {
+			t.Fatalf("找书页缺少 %q；当前文本：%q", want, tt.Texts())
+		}
+	}
+	if tt.HasText("我的图书馆") {
+		t.Fatalf("不得出现「我的图书馆」二级包装；当前文本：%q", tt.Texts())
+	}
+
+	// 点击热门检索词立即发起搜索。
+	if err := tt.Click("算法"); err != nil {
+		t.Fatal(err)
+	}
+	if searchedReq.Keyword != "算法" || searchedReq.Page != 1 {
+		t.Fatalf("点击热门词未触发检索: %+v", searchedReq)
+	}
+
+	// 点击书目卡片打开详情并收藏到书架。
+	if err := tt.Click("Python编程示例"); err != nil {
+		t.Fatal(err)
+	}
+	if !w.libraryDetailOpen || detailRef != "900141479" || detailISBN != "978-7-000-00001-1" {
+		t.Fatalf("点击图书未打开详情: open=%v ref=%q isbn=%q", w.libraryDetailOpen, detailRef, detailISBN)
+	}
+	ttDetail := myui.NewTester(w.view, 1180, 760)
+	for _, want := range []string{"馆藏复本", "白云校区主馆", "天河校区馆", "收藏到书架", "关闭"} {
+		if !ttDetail.HasText(want) {
+			t.Fatalf("书目详情弹窗缺少 %q；当前文本：%q", want, ttDetail.Texts())
+		}
+	}
+	if err := ttDetail.Click("收藏到书架"); err != nil {
+		t.Fatal(err)
+	}
+	if collectShelf != "SH1" || collectBook != "900141479" {
+		t.Fatalf("点击收藏到书架参数异常: shelf=%q book=%q", collectShelf, collectBook)
+	}
+}
+
+func TestLibraryLoansRenewHistoryAndShelvesCRUDFlow(t *testing.T) {
+	daysLeft := 3
+	overdueDays := -2
+	w := testMainWindow(mainPageLibrary)
+	w.state.LibraryConfigured = true
+	w.state.LibrarySyncedAt = "2026-12-14 10:00"
+	w.state.HasLibraryLoans = true
+	w.state.LibraryLoansReport = model.LibraryLoansReport{
+		SyncedAt:     "2026-12-14T10:00:00+08:00",
+		LoanCount:    2,
+		HistoryCount: 2,
+		Loans: []model.LibraryLoan{
+			{RenewRefcode: "RN1", BookRefcode: "B1", Barcode: "<条码A>", Title: "数据结构示例", Author: "作者甲", BorrowDate: "2026-11-20", DueDate: "2026-12-17", RenewCount: 0, Renewable: true, DaysRemaining: &daysLeft},
+			{RenewRefcode: "", BookRefcode: "B2", Barcode: "<条码B>", Title: "操作系统示例", Author: "作者乙", BorrowDate: "2026-10-01", DueDate: "2026-12-12", RenewCount: 1, Renewable: false, DaysRemaining: &overdueDays, Overdue: true},
+		},
+		History: []model.LibraryBorrowHistoryItem{
+			{BookRefcode: "H1", Barcode: "<历史1>", Title: "编译原理示例", Author: "作者丙", BorrowDate: "2026-09-01", ReturnDate: "2026-09-20", BranchName: "白云校区主馆"},
+			{BookRefcode: "H2", Barcode: "<历史2>", Title: "计算机网络示例", Author: "作者丁", BorrowDate: "2026-08-01", ReturnDate: "2026-08-18", BranchName: "天河校区馆"},
+		},
+	}
+	w.state.HasLibraryShelves = true
+	w.state.LibraryShelvesReport = model.LibraryShelvesReport{
+		SyncedAt:   "2026-12-14T10:00:00+08:00",
+		ShelfCount: 1,
+		Shelves: []model.LibraryShelf{
+			{
+				ID: "SH1", Name: "专业必读", BookCount: 1, CreatedAt: "2026-10-01", Remark: "期末复习",
+				Items: []model.LibraryShelfItem{
+					{ItemID: "IT1", BookRefcode: "B1", Title: "数据结构示例", Author: "作者甲", CallNo: "TP311/1"},
+				},
+			},
+		},
+	}
+
+	var acctEnters int
+	var renewedRef, createdName, createdRemark, deletedShelf, removedShelf, removedItem, detailRef string
+	w.handler.OnLibraryAccountTabEnter = func() { acctEnters++ }
+	w.handler.OnLibraryRenew = func(ref string) { renewedRef = ref }
+	w.handler.OnLibraryCreateShelf = func(name, remark string) { createdName, createdRemark = name, remark }
+	w.handler.OnLibraryDeleteShelf = func(id string) { deletedShelf = id }
+	w.handler.OnLibraryRemoveShelfBook = func(sid, iid string) { removedShelf, removedItem = sid, iid }
+	w.handler.OnLibraryDetail = func(ref, _ string) { detailRef = ref }
+
+	// 1. 切到「借阅」并续借（需确认弹窗）。
+	tt := myui.NewTester(w.view, 1180, 760)
+	if err := tt.Click("借阅"); err != nil {
+		t.Fatal(err)
+	}
+	if w.libraryTabIdx != libraryTabLoans || acctEnters != 1 {
+		t.Fatalf("切换借阅页签异常: tab=%d enters=%d", w.libraryTabIdx, acctEnters)
+	}
+	ttLoans := myui.NewTester(w.view, 1180, 760)
+	for _, want := range []string{"数据结构示例", "剩余 3 天", "已逾期 2 天", "续借", "不可续借"} {
+		if !ttLoans.HasText(want) {
+			t.Fatalf("在借列表缺少 %q；当前文本：%q", want, ttLoans.Texts())
+		}
+	}
+	if err := ttLoans.Click("续借"); err != nil {
+		t.Fatal(err)
+	}
+	if !w.libraryConfirmOpen {
+		t.Fatal("点击续借应弹出确认框")
+	}
+	ttConfirm := myui.NewTester(w.view, 1180, 760)
+	if err := ttConfirm.Click("确认续借"); err != nil {
+		t.Fatal(err)
+	}
+	if renewedRef != "RN1" {
+		t.Fatalf("确认续借未调用 OnLibraryRenew: got %q", renewedRef)
+	}
+
+	// 2. 切到「借阅历史」做本地过滤并点击进入详情。
+	if err := ttConfirm.Click("借阅历史"); err != nil {
+		t.Fatal(err)
+	}
+	w.libraryHistoryKeyword = "编译"
+	ttHist := myui.NewTester(w.view, 1180, 760)
+	if !ttHist.HasText("编译原理示例") || ttHist.HasText("计算机网络示例") {
+		t.Fatalf("借阅历史本地过滤异常；当前文本：%q", ttHist.Texts())
+	}
+	if err := ttHist.Click("编译原理示例"); err != nil {
+		t.Fatal(err)
+	}
+	if detailRef != "H1" || !w.libraryDetailOpen {
+		t.Fatalf("点击历史图书应打开详情: ref=%q open=%v", detailRef, w.libraryDetailOpen)
+	}
+	w.libraryDetailOpen = false
+
+	// 3. 切到「书架」：移出单书、新建书架、删除书架确认。
+	w.libraryTabIdx = libraryTabShelves
+	ttShelf := myui.NewTester(w.view, 1180, 760)
+	for _, want := range []string{"专业必读", "期末复习", "数据结构示例", "移出", "新建书架"} {
+		if !ttShelf.HasText(want) {
+			t.Fatalf("书架页签缺少 %q；当前文本：%q", want, ttShelf.Texts())
+		}
+	}
+	if err := ttShelf.Click("移出"); err != nil {
+		t.Fatal(err)
+	}
+	if removedShelf != "SH1" || removedItem != "IT1" {
+		t.Fatalf("点击移出参数异常: shelf=%q item=%q", removedShelf, removedItem)
+	}
+
+	if err := ttShelf.Click("新建书架"); err != nil {
+		t.Fatal(err)
+	}
+	w.libraryShelfNameInput = "算法合集"
+	w.libraryShelfRemarkInput = "备考"
+	ttCreate := myui.NewTester(w.view, 1180, 760)
+	if err := ttCreate.Click("创建"); err != nil {
+		t.Fatal(err)
+	}
+	if createdName != "算法合集" || createdRemark != "备考" {
+		t.Fatalf("新建书架回调异常: name=%q remark=%q", createdName, createdRemark)
+	}
+
+	if err := ttCreate.Click("删除书架"); err != nil {
+		t.Fatal(err)
+	}
+	ttDel := myui.NewTester(w.view, 1180, 760)
+	if err := ttDel.Click("确认删除"); err != nil {
+		t.Fatal(err)
+	}
+	if deletedShelf != "SH1" {
+		t.Fatalf("确认删除书架回调异常: got %q", deletedShelf)
+	}
+}
+
+func TestLibraryNotConfiguredGuideAndSettingsProbe(t *testing.T) {
+	w := testMainWindow(mainPageLibrary)
+	w.libraryTabIdx = libraryTabLoans
+	w.state.LibraryConfigured = false
+	tt := myui.NewTester(w.view, 1180, 760)
+	if !tt.HasText("尚未配置图书馆账号") || !tt.HasText("前往设置") {
+		t.Fatalf("未配置图书馆账号时应引导前往设置；当前文本：%q", tt.Texts())
+	}
+	if err := tt.Click("前往设置"); err != nil {
+		t.Fatal(err)
+	}
+	if w.page != mainPageSettings {
+		t.Fatalf("点击前往设置应跳转到设置页, got page=%d", w.page)
+	}
+
+	// 设置页「图书馆」分组与测试连接。
+	w.settings.LibraryUser = "<图书馆账号>"
+	w.settings.LibraryPassword = "<图书馆密码>"
+	var probeUser, probePass string
+	w.handler.OnLibraryProbe = func(u, p string) { probeUser, probePass = u, p }
+	ttSet := myui.NewTester(w.view, 1180, 760)
+	for _, want := range []string{"图书馆账号", "图书馆密码", "一般为学号，初始密码通常为身份证后 6 位", "测试连接"} {
+		if !ttSet.HasText(want) {
+			t.Fatalf("设置页缺少图书馆字段 %q；当前文本：%q", want, ttSet.Texts())
+		}
+	}
+	if err := ttSet.Click("测试连接"); err != nil {
+		t.Fatal(err)
+	}
+	if probeUser != "<图书馆账号>" || probePass != "<图书馆密码>" {
+		t.Fatalf("点击测试连接回调参数异常: user=%q pass=%q", probeUser, probePass)
 	}
 }

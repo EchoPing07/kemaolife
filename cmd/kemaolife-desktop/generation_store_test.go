@@ -10,6 +10,7 @@ import (
 	"github.com/EchoPing07/kemaolife/internal/core/classroom"
 	"github.com/EchoPing07/kemaolife/internal/core/grades"
 	"github.com/EchoPing07/kemaolife/internal/core/jwauth"
+	"github.com/EchoPing07/kemaolife/internal/core/library"
 	"github.com/EchoPing07/kemaolife/internal/core/porttest"
 	"github.com/EchoPing07/kemaolife/internal/core/tenskills"
 	"github.com/EchoPing07/kemaolife/internal/core/timetable"
@@ -141,5 +142,33 @@ func TestGenerationSnapshotStoreGuardsGradesAndSharedSession(t *testing.T) {
 		if err != nil || string(got) != "new" {
 			t.Fatalf("%s 内容被旧代次破坏: got=%q err=%v", key, got, err)
 		}
+	}
+}
+
+// 图书馆快照与会话使用独立代次守卫，与教务键完全隔离。
+func TestLibraryGenerationStoreGuardsLibraryKeysAndIsolatesEdu(t *testing.T) {
+	inner := porttest.NewMemStore()
+	gens := &snapshotGeneration{}
+	stale := libraryGenerationStore{inner: inner, gens: gens, gen: gens.next()}
+	current := libraryGenerationStore{inner: inner, gens: gens, gen: gens.next()}
+
+	for _, key := range []string{library.SnapshotStoreKey, library.SessionStoreKey} {
+		if err := current.Put(key, []byte("new-lib")); err != nil {
+			t.Fatalf("当前代次写入 %s 失败: %v", key, err)
+		}
+		if err := stale.Put(key, []byte("old-lib")); !errors.Is(err, errGenerationSuperseded) {
+			t.Fatalf("旧代次写入 %s 应被拦截, got %v", key, err)
+		}
+		if err := stale.Delete(key); !errors.Is(err, errGenerationSuperseded) {
+			t.Fatalf("旧代次删除 %s 应被拦截, got %v", key, err)
+		}
+		got, err := stale.Get(key)
+		if err != nil || string(got) != "new-lib" {
+			t.Fatalf("读路径应放行且内容未被旧代次破坏: got=%q err=%v", got, err)
+		}
+	}
+	// 非图书馆键不受图书馆代次拦截。
+	if err := stale.Put(timetable.SnapshotStoreKey, []byte("edu-ok")); err != nil {
+		t.Fatalf("教务键不应被图书馆代次拦截: %v", err)
 	}
 }

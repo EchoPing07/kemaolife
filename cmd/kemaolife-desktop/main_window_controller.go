@@ -36,6 +36,20 @@ func (a *desktopApp) openMainReady() {
 		OnTenSkillsEnter:          a.enterTenSkillsSubview,
 		OnTenSkillsRefresh:        a.refreshTenSkills,
 		OnTenSkillsFilter:         a.filterTenSkills,
+		OnLibraryEnter:            a.enterLibraryPage,
+		OnLibrarySearch:           a.searchLibraryBooks,
+		OnLibraryDetail:           a.openLibraryBookDetail,
+		OnLibraryAccountTabEnter:  a.enterLibraryAccountTab,
+		OnLibraryRefresh:          a.refreshLibrary,
+		OnLibraryRenew:            a.renewLibraryLoan,
+		OnLibraryCreateShelf:      a.createLibraryShelf,
+		OnLibraryUpdateShelf:      a.updateLibraryShelf,
+		OnLibraryDeleteShelf:      a.deleteLibraryShelf,
+		OnLibraryAddShelfBook:     a.addBookToLibraryShelf,
+		OnLibraryRemoveShelfBook:  a.removeBookFromLibraryShelf,
+		OnLibraryClearActionMsg:   a.clearLibraryActionFeedback,
+		OnLibraryProbe:            a.probeLibrary,
+		LookupLibraryCover:        a.lookupLibraryCover,
 		OnElectricityMonth:        a.startElectricityQuery,
 		OnElectricityPoll:         a.startElectricityPoll,
 		OnCampusAction:            a.startCampusAction,
@@ -62,6 +76,16 @@ func (a *desktopApp) mainState() ui.MainWindowState {
 	state.ClassroomBuildings = append([]model.ClassroomOption(nil), a.view.ClassroomBuildings...)
 	state.ClassroomReport = cloneClassroomReport(a.view.ClassroomReport)
 	state.TenSkillsReport = cloneTenSkillsReport(a.view.TenSkillsReport)
+	state.LibraryAccountEpoch = a.libraryAccountEpoch
+	state.LibraryBranches = append([]model.LibraryBranchOption(nil), a.view.LibraryBranches...)
+	if len(state.LibraryBranches) == 0 {
+		state.LibraryBranches = app.ListLibraryBranches()
+	}
+	state.LibraryHotKeywords = append([]model.LibraryHotKeyword(nil), a.view.LibraryHotKeywords...)
+	state.LibrarySearchResult = cloneLibrarySearchResult(a.view.LibrarySearchResult)
+	state.LibraryDetail = cloneLibraryBookDetail(a.view.LibraryDetail)
+	state.LibraryLoansReport = cloneLibraryLoansReport(a.view.LibraryLoansReport)
+	state.LibraryShelvesReport = cloneLibraryShelvesReport(a.view.LibraryShelvesReport)
 	electricityErr, campusErr := a.electricityErr, a.campusErr
 	a.viewMu.Unlock()
 
@@ -82,6 +106,7 @@ func (a *desktopApp) mainState() ui.MainWindowState {
 	}
 	settings := a.currentSettings()
 	state.AutoMode = settings.AutoMode
+	state.LibraryConfigured = strings.TrimSpace(settings.LibraryUser) != "" && settings.LibraryPassword != ""
 	state.SettingsForm = desktop.ToSettingsForm(settings)
 	if state.ClassroomSavedCampusID == "" {
 		state.ClassroomSavedCampusID = settings.ClassroomCampusID

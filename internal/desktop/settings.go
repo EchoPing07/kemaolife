@@ -33,6 +33,10 @@ type Settings struct {
 	// 教务：可选；留空时仍能使用电费与校园网功能。
 	EduPassword string `json:"eduPassword,omitempty"`
 
+	// 图书馆：独立凭据，不复用教务密码或校园网密码（docs/windows.md §3.7）。
+	LibraryUser     string `json:"libraryUser,omitempty"`
+	LibraryPassword string `json:"libraryPassword,omitempty"`
+
 	// 校园网：独立凭据，不复用教务 / 电费账号。
 	CampusUser        string `json:"campusUser"`
 	CampusPassword    string `json:"campusPassword"`
@@ -199,6 +203,14 @@ func (s Settings) TimetableConfig() model.Config {
 		StudentID:    s.StudentID,
 		EduPassword:  s.EduPassword,
 		CustomerCode: s.CustomerCode,
+	}
+}
+
+// LibraryConfig 转成 app 图书馆用例需要的 model.Config。
+func (s Settings) LibraryConfig() model.Config {
+	return model.Config{
+		LibraryUser:     s.LibraryUser,
+		LibraryPassword: s.LibraryPassword,
 	}
 }
 

@@ -34,11 +34,12 @@ func FormatStatus(s Status) string {
 }
 
 // ToSettingsForm 把持久化设置转成 UI 表单初始值。
-// 两类密码恒为空：留空即「保留已保存密码」，表单不回显明文凭据（P5）。
+// 三类密码恒为空：留空即「保留已保存密码」，表单不回显明文凭据（P5）。
 func ToSettingsForm(s Settings) SettingsForm {
 	return SettingsForm{
 		StudentID:               s.StudentID,
 		CustomerCode:            s.CustomerCode,
+		LibraryUser:             s.LibraryUser,
 		CampusUser:              s.CampusUser,
 		CampusFingerprint:       s.CampusFingerprint,
 		AutoMode:                s.AutoMode,
@@ -70,6 +71,13 @@ func ParseSettingsResult(res SettingsResult, base Settings) (Settings, error) {
 	// 回传空字符串，因此必须保留 base 中的密码，不能意外清空。
 	if res.EduPassword != "" {
 		next.EduPassword = res.EduPassword
+	}
+	next.LibraryUser = strings.TrimSpace(res.LibraryUser)
+	if res.LibraryPassword != "" {
+		next.LibraryPassword = res.LibraryPassword
+	} else if next.LibraryUser == "" && strings.TrimSpace(base.LibraryUser) != "" {
+		// 显式清空图书馆账号时同步清除旧密码，避免残留孤立凭据。
+		next.LibraryPassword = ""
 	}
 	next.CampusUser = strings.TrimSpace(res.CampusUser)
 	if res.CampusPassword != "" {
@@ -154,6 +162,8 @@ type SettingsForm struct {
 	StudentID               string
 	CustomerCode            string
 	EduPassword             string
+	LibraryUser             string
+	LibraryPassword         string
 	CampusUser              string
 	CampusPassword          string
 	CampusFingerprint       string
@@ -178,6 +188,8 @@ type SettingsResult struct {
 	StudentID               string
 	CustomerCode            string
 	EduPassword             string
+	LibraryUser             string
+	LibraryPassword         string
 	CampusUser              string
 	CampusPassword          string
 	CampusFingerprint       string

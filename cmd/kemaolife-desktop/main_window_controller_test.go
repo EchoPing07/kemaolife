@@ -3,9 +3,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/color"
+	"image/png"
 	"net/http"
+	"net/http/httptest"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -16,6 +21,7 @@ import (
 	"github.com/EchoPing07/kemaolife/internal/core/classroom"
 	"github.com/EchoPing07/kemaolife/internal/core/grades"
 	"github.com/EchoPing07/kemaolife/internal/core/jwauth"
+	"github.com/EchoPing07/kemaolife/internal/core/library"
 	"github.com/EchoPing07/kemaolife/internal/core/model"
 	"github.com/EchoPing07/kemaolife/internal/core/porttest"
 	"github.com/EchoPing07/kemaolife/internal/core/tenskills"
@@ -29,6 +35,8 @@ func TestMainStateWiresSettingsForm(t *testing.T) {
 	settings := desktop.DefaultSettings()
 	settings.StudentID = "<学号>"
 	settings.EduPassword = "<教务密码>"
+	settings.LibraryUser = "<图书馆账号>"
+	settings.LibraryPassword = "<图书馆密码>"
 	settings.CampusPassword = "<校园网密码>"
 	settings.PollSeconds = 900
 	settings.CampusWiredOnly = true
@@ -41,14 +49,17 @@ func TestMainStateWiresSettingsForm(t *testing.T) {
 
 	state := a.mainState()
 	form := state.SettingsForm
-	if form.StudentID != settings.StudentID || form.PollSeconds != settings.PollSeconds {
+	if form.StudentID != settings.StudentID || form.LibraryUser != settings.LibraryUser || form.PollSeconds != settings.PollSeconds {
 		t.Errorf("设置页未回显生效配置: %+v", form)
+	}
+	if !state.LibraryConfigured {
+		t.Error("配置了图书馆账号密码时 LibraryConfigured 应为 true")
 	}
 	if !form.WiredOnly {
 		t.Error("设置页应回显「仅有线自动认证」开关")
 	}
-	if form.EduPassword != "" || form.CampusPassword != "" {
-		t.Errorf("设置表单不得回显明文密码: edu=%q campus=%q", form.EduPassword, form.CampusPassword)
+	if form.EduPassword != "" || form.LibraryPassword != "" || form.CampusPassword != "" {
+		t.Errorf("设置表单不得回显明文密码: edu=%q lib=%q campus=%q", form.EduPassword, form.LibraryPassword, form.CampusPassword)
 	}
 }
 
@@ -618,4 +629,264 @@ func TestHandleEduAccountChangeClearsClassroomAndTenSkills(t *testing.T) {
 			t.Fatal("改密码后应重置十项全能节流器")
 		}
 	})
+}
+
+func TestLibraryCacheOnlyThrottleRefreshAndFailurePreservation(t *testing.T) {
+	store := porttest.NewMemStore()
+	clock := &testStepClock{t: time.Date(2026, 12, 14, 10, 0, 0, 0, time.Local)}
+	if err := library.SaveSnapshot(store, &library.Snapshot{
+		Version:  library.SnapshotVersion,
+		SyncedAt: clock.Now(),
+		Loans: []model.LibraryLoan{
+			{RenewRefcode: "R1", BookRefcode: "9001", Barcode: "<条码号>", Title: "示例图书", BorrowDate: "2026-12-01", DueDate: "2026-12-25", Renewable: true},
+		},
+		History: []model.LibraryBorrowHistoryItem{
+			{BookRefcode: "9002", Barcode: "<历史条码>", Title: "历史示例书", BorrowDate: "2026-10-01", ReturnDate: "2026-10-20"},
+		},
+		Shelves: []model.LibraryShelf{
+			{ID: "S1", Name: "专业书架", BookCount: 1, Items: []model.LibraryShelfItem{{ItemID: "I1", BookRefcode: "9001", Title: "示例图书"}}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	doer := &countingFailDoer{}
+	settings := desktop.DefaultSettings()
+	settings.LibraryUser = "<图书馆账号>"
+	settings.LibraryPassword = "<图书馆密码>"
+	a := &desktopApp{
+		settings:    settings,
+		secure:      store,
+		activeJobs:  map[string]bool{},
+		librarySync: desktop.NewLibrarySyncTracker(clock, desktop.DefaultLibrarySyncInterval),
+	}
+	a.engine = desktop.NewEngine(app.Deps{
+		Clock:          clock,
+		Store:          store,
+		HTTP:           doer,
+		LibraryBaseURL: "http://127.0.0.1:1",
+	}, app.CampusDeps{}, nil, a.currentSettings, nil)
+
+	// 1. 启动只读预加载：0 请求。
+	a.loadCachedLibrarySnapshot()
+	if got := doer.calls.Load(); got != 0 {
+		t.Fatalf("启动缓存预加载不应发网络请求, got %d", got)
+	}
+	if !a.view.HasLibraryLoans || !a.view.HasLibraryShelves || a.view.LibraryLoansReport.LoanCount != 1 {
+		t.Fatalf("启动缓存预加载未填充借阅与书架: %+v", a.view)
+	}
+
+	// 2. 首次进入借阅/书架页签：立即保留缓存，异步触发 1 次同步；失败保留旧缓存并置脱敏错误。
+	a.enterLibraryAccountTab()
+	waitUntil(t, func() bool {
+		return doer.calls.Load() > 0 && !a.ensureLibrarySync().InFlight()
+	}, "首次进入应异步触发一次图书馆同步并结束")
+	firstCalls := doer.calls.Load()
+
+	a.viewMu.RLock()
+	hasLoans := a.view.HasLibraryLoans
+	hasShelves := a.view.HasLibraryShelves
+	syncErr := a.view.LibrarySyncError
+	a.viewMu.RUnlock()
+	if !hasLoans || !hasShelves || syncErr == "" {
+		t.Fatalf("同步失败应保留旧缓存并展示错误: loans=%v shelves=%v err=%q", hasLoans, hasShelves, syncErr)
+	}
+
+	// 3. 5 分钟内再次进入受节流，不发请求。
+	clock.Advance(3 * time.Minute)
+	a.enterLibraryAccountTab()
+	time.Sleep(30 * time.Millisecond)
+	if got := doer.calls.Load(); got != firstCalls {
+		t.Fatalf("5 分钟内再次进入应被节流: got=%d want=%d", got, firstCalls)
+	}
+
+	// 4. 手动刷新绕过 5 分钟节流。
+	a.refreshLibrary()
+	waitUntil(t, func() bool {
+		return doer.calls.Load() > firstCalls && !a.ensureLibrarySync().InFlight()
+	}, "手动刷新应绕过节流触发同步")
+}
+
+func TestLibraryAndEduAccountChangeMutualIsolation(t *testing.T) {
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.Local)
+	clock := &testStepClock{t: now}
+
+	t.Run("edu student ID change preserves library cache and view state", func(t *testing.T) {
+		store := porttest.NewMemStore()
+		_ = library.SaveSnapshot(store, &library.Snapshot{
+			Version: library.SnapshotVersion, SyncedAt: now,
+			Loans: []model.LibraryLoan{{Title: "保留图书"}}, History: []model.LibraryBorrowHistoryItem{}, Shelves: []model.LibraryShelf{},
+		})
+		_ = library.SaveSession(store, now, map[string]string{library.SessionCookie: "keep-lib"})
+
+		prev := desktop.DefaultSettings()
+		prev.StudentID = "<旧学号>"
+		prev.LibraryUser = "<图书馆账号>"
+		prev.LibraryPassword = "<图书馆密码>"
+		next := prev
+		next.StudentID = "<新学号>"
+
+		a := &desktopApp{
+			settings:    next,
+			secure:      store,
+			activeJobs:  map[string]bool{},
+			librarySync: desktop.NewLibrarySyncTracker(clock, desktop.DefaultLibrarySyncInterval),
+			view: ui.MainWindowState{
+				HasLibraryLoans:   true,
+				HasLibraryShelves: true,
+				LibrarySyncedAt:   "2026-12-14 10:00",
+				LibraryLoansReport: model.LibraryLoansReport{
+					LoanCount: 1,
+					Loans:     []model.LibraryLoan{{Title: "保留图书"}},
+				},
+			},
+		}
+		a.engine = desktop.NewEngine(app.Deps{Clock: clock, Store: store}, app.CampusDeps{}, nil, a.currentSettings, nil)
+
+		a.handleEduAccountChange(prev, next)
+
+		if _, err := store.Get(library.SnapshotStoreKey); err != nil {
+			t.Fatalf("换教务学号不得删除图书馆快照: %v", err)
+		}
+		if _, err := store.Get(library.SessionStoreKey); err != nil {
+			t.Fatalf("换教务学号不得删除图书馆会话: %v", err)
+		}
+		if !a.view.HasLibraryLoans || len(a.view.LibraryLoansReport.Loans) != 1 {
+			t.Fatalf("换教务学号不得清空内存图书馆视图状态: %+v", a.view)
+		}
+	})
+
+	t.Run("library user change clears library state without touching edu caches", func(t *testing.T) {
+		store := porttest.NewMemStore()
+		_ = timetable.SaveSnapshot(store, &timetable.Snapshot{
+			Version: timetable.SnapshotVersion, SyncedAt: now,
+			Week1Monday: model.Date{Year: 2026, Month: 9, Day: 7}, SlotTimes: timetable.SlotTimes, LastWeek: 18,
+		})
+		_ = jwauth.SaveSession(store, now, map[string]string{jwauth.SessionCookie: "keep-jw"})
+		_ = library.SaveSnapshot(store, &library.Snapshot{
+			Version: library.SnapshotVersion, SyncedAt: now,
+			Loans: []model.LibraryLoan{}, History: []model.LibraryBorrowHistoryItem{}, Shelves: []model.LibraryShelf{},
+		})
+		_ = library.SaveSession(store, now, map[string]string{library.SessionCookie: "old-lib"})
+
+		prev := desktop.DefaultSettings()
+		prev.StudentID = "<学号>"
+		prev.LibraryUser = "<旧图书馆账号>"
+		next := prev
+		next.LibraryUser = "<新图书馆账号>"
+
+		a := &desktopApp{
+			settings:    next,
+			secure:      store,
+			activeJobs:  map[string]bool{},
+			librarySync: desktop.NewLibrarySyncTracker(clock, desktop.DefaultLibrarySyncInterval),
+			view: ui.MainWindowState{
+				HasToday:          true,
+				HasLibraryLoans:   true,
+				HasLibraryShelves: true,
+				LibrarySyncedAt:   "2026-12-14 10:00",
+			},
+		}
+		a.engine = desktop.NewEngine(app.Deps{Clock: clock, Store: store}, app.CampusDeps{}, nil, a.currentSettings, nil)
+		_, _ = a.librarySync.TryBeginManual()
+
+		a.handleLibraryAccountChange(prev, next)
+
+		if _, err := store.Get(library.SnapshotStoreKey); err == nil {
+			t.Fatal("换图书馆账号应删除 library/snapshot")
+		}
+		if _, err := store.Get(library.SessionStoreKey); err == nil {
+			t.Fatal("换图书馆账号应删除 library/session")
+		}
+		if _, err := store.Get(timetable.SnapshotStoreKey); err != nil {
+			t.Fatalf("换图书馆账号不得删除课表快照: %v", err)
+		}
+		if _, err := store.Get(jwauth.SessionStoreKey); err != nil {
+			t.Fatalf("换图书馆账号不得删除教务会话: %v", err)
+		}
+		if !a.view.HasToday || a.view.HasLibraryLoans || a.view.HasLibraryShelves || a.libraryAccountEpoch == 0 {
+			t.Fatalf("换图书馆账号视图状态异常: today=%v loans=%v epoch=%d", a.view.HasToday, a.view.HasLibraryLoans, a.libraryAccountEpoch)
+		}
+		if _, attempted := a.librarySync.LastAttempt(); attempted {
+			t.Fatal("换图书馆账号应重置图书馆节流器")
+		}
+	})
+}
+
+type localNoRedirectDoer struct {
+	client  *http.Client
+	noRedir *http.Client
+}
+
+func newLocalNoRedirectDoer(c *http.Client) *localNoRedirectDoer {
+	nr := *c
+	nr.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	return &localNoRedirectDoer{client: c, noRedir: &nr}
+}
+
+func (d *localNoRedirectDoer) Do(req *http.Request) (*http.Response, error) {
+	return d.client.Do(req)
+}
+
+func (d *localNoRedirectDoer) DoNoRedirect(req *http.Request) (*http.Response, error) {
+	return d.noRedir.Do(req)
+}
+
+func TestLibraryCoverCacheFetchDecodeAndFallbackInterception(t *testing.T) {
+	var pngBuf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 8, 12))
+	img.Set(0, 0, color.RGBA{R: 20, G: 100, B: 200, A: 255})
+	if err := png.Encode(&pngBuf, img); err != nil {
+		t.Fatal(err)
+	}
+
+	var fallbackHits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/cover":
+			switch r.URL.Query().Get("isbn") {
+			case "978-7-000-00001-1":
+				http.Redirect(w, r, "/img/ok.png", http.StatusFound)
+			default:
+				http.Redirect(w, r, "/images/fengmian/index.jpg", http.StatusFound)
+			}
+		case "/img/ok.png":
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(pngBuf.Bytes())
+		case "/images/fengmian/index.jpg":
+			fallbackHits.Add(1)
+			w.WriteHeader(http.StatusOK)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	a := &desktopApp{
+		activeJobs:       map[string]bool{},
+		libraryCovers:    newLibraryCoverCache(8),
+		libraryCoverBase: srv.URL + "/cover",
+	}
+	a.engine = desktop.NewEngine(app.Deps{
+		Clock: porttest.NewFakeClock(time.Date(2026, 12, 14, 10, 0, 0, 0, time.Local)),
+		HTTP:  newLocalNoRedirectDoer(srv.Client()),
+	}, app.CampusDeps{}, nil, a.currentSettings, nil)
+
+	a.requestLibraryCover("978-7-000-00001-1")
+	a.requestLibraryCover("000-0-000-00000-0")
+
+	waitUntil(t, func() bool {
+		bmp1, loading1 := a.lookupLibraryCover("978-7-000-00001-1")
+		_, loading2 := a.lookupLibraryCover("000-0-000-00000-0")
+		return !loading1 && bmp1 != nil && !loading2
+	}, "有效封面应解码为 Bitmap 且无封面应结束加载")
+
+	if bmp2, loading2 := a.lookupLibraryCover("000-0-000-00000-0"); bmp2 != nil || loading2 {
+		t.Fatalf("fengmian/index.jpg 占位图应回落原生封面: bmp=%v loading=%v", bmp2 != nil, loading2)
+	}
+	if fallbackHits.Load() != 0 {
+		t.Fatalf("命中 fengmian/index.jpg 后不得跟随请求占位图, hits=%d", fallbackHits.Load())
+	}
 }

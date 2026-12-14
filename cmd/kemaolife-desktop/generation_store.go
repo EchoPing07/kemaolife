@@ -10,6 +10,7 @@ import (
 	"github.com/EchoPing07/kemaolife/internal/core/classroom"
 	"github.com/EchoPing07/kemaolife/internal/core/grades"
 	"github.com/EchoPing07/kemaolife/internal/core/jwauth"
+	"github.com/EchoPing07/kemaolife/internal/core/library"
 	"github.com/EchoPing07/kemaolife/internal/core/tenskills"
 	"github.com/EchoPing07/kemaolife/internal/core/timetable"
 )
@@ -76,6 +77,34 @@ func (s generationSnapshotStore) Put(key string, value []byte) error {
 
 func (s generationSnapshotStore) Delete(key string) error {
 	if isGuardedSnapshotKey(key) {
+		return s.gens.withCurrent(s.gen, func() error { return s.inner.Delete(key) })
+	}
+	return s.inner.Delete(key)
+}
+
+// libraryGenerationStore 独立守卫图书馆快照与会话，与教务账号代次完全隔离，
+// 换教务学号不会阻断图书馆写入，换图书馆账号可拦截旧代次写回。
+type libraryGenerationStore struct {
+	inner core.KVStore
+	gens  *snapshotGeneration
+	gen   uint64
+}
+
+func isGuardedLibraryKey(key string) bool {
+	return key == library.SnapshotStoreKey || key == library.SessionStoreKey
+}
+
+func (s libraryGenerationStore) Get(key string) ([]byte, error) { return s.inner.Get(key) }
+
+func (s libraryGenerationStore) Put(key string, value []byte) error {
+	if isGuardedLibraryKey(key) {
+		return s.gens.withCurrent(s.gen, func() error { return s.inner.Put(key, value) })
+	}
+	return s.inner.Put(key, value)
+}
+
+func (s libraryGenerationStore) Delete(key string) error {
+	if isGuardedLibraryKey(key) {
 		return s.gens.withCurrent(s.gen, func() error { return s.inner.Delete(key) })
 	}
 	return s.inner.Delete(key)

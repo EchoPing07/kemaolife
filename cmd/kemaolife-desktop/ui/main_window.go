@@ -56,6 +56,35 @@ type MainWindowState struct {
 	TenSkillsLoading  bool
 	TenSkillsError    string
 
+	LibraryAccountEpoch  uint64
+	LibraryConfigured    bool
+	LibraryBranches      []model.LibraryBranchOption
+	LibraryHotKeywords   []model.LibraryHotKeyword
+	LibraryHotLoading    bool
+	LibrarySearchResult  model.LibrarySearchResult
+	HasLibrarySearch     bool
+	LibrarySearchLoading bool
+	LibrarySearchError   string
+	LibraryDetailRefcode string
+	LibraryDetail        model.LibraryBookDetail
+	HasLibraryDetail     bool
+	LibraryDetailLoading bool
+	LibraryDetailError   string
+	LibraryLoansReport   model.LibraryLoansReport
+	HasLibraryLoans      bool
+	LibraryShelvesReport model.LibraryShelvesReport
+	HasLibraryShelves    bool
+	LibrarySyncedAt      string
+	LibrarySyncLoading   bool
+	LibrarySyncError     string
+	LibraryActionLoading bool
+	LibraryActionMessage string
+	LibraryActionError   string
+	LibraryProbeLoading  bool
+	LibraryProbeOK       bool
+	LibraryProbeHint     string
+	LibraryCoverVersion  uint64
+
 	Report             model.ElectricityReport
 	HasReport          bool
 	ElectricityLoading bool
@@ -74,6 +103,15 @@ type MainWindowState struct {
 	Refreshing        bool
 }
 
+// LibrarySearchRequest 是「找书」页签回传给控制器的检索参数。
+type LibrarySearchRequest struct {
+	Keyword       string
+	Field         string
+	AvailableOnly bool
+	BranchID      string
+	Page          int
+}
+
 // MainWindowHandler 是 main 注入的命令出口。网络动作由控制器在后台执行。
 type MainWindowHandler struct {
 	OnRefreshAll              func()
@@ -90,6 +128,20 @@ type MainWindowHandler struct {
 	OnTenSkillsEnter          func(module, kind string)
 	OnTenSkillsRefresh        func(module, kind string)
 	OnTenSkillsFilter         func(module, kind string)
+	OnLibraryEnter            func()
+	OnLibrarySearch           func(LibrarySearchRequest)
+	OnLibraryDetail           func(refcode, isbn string)
+	OnLibraryAccountTabEnter  func()
+	OnLibraryRefresh          func()
+	OnLibraryRenew            func(renewRefcode string)
+	OnLibraryCreateShelf      func(name, remark string)
+	OnLibraryUpdateShelf      func(shelfID, name, remark string)
+	OnLibraryDeleteShelf      func(shelfID string)
+	OnLibraryAddShelfBook     func(shelfID, bookRefcode string)
+	OnLibraryRemoveShelfBook  func(shelfID, itemID string)
+	OnLibraryClearActionMsg   func()
+	OnLibraryProbe            func(user, password string)
+	LookupLibraryCover        func(isbn string) (*myui.Bitmap, bool)
 	OnElectricityMonth        func(string)
 	OnElectricityPoll         func()
 	OnCampusAction            func(string)
@@ -103,6 +155,7 @@ const (
 	mainPageHome = iota
 	mainPageTimetable
 	mainPageAcademic
+	mainPageLibrary
 	mainPageElectricity
 	mainPageCampus
 	mainPageSettings
@@ -112,6 +165,7 @@ const (
 const (
 	MainPageHome     = mainPageHome
 	MainPageAcademic = mainPageAcademic
+	MainPageLibrary  = mainPageLibrary
 	MainPageSettings = mainPageSettings
 	MainPageAbout    = mainPageAbout
 )
@@ -176,6 +230,35 @@ type mainWindow struct {
 	tenSkillsScroll     myui.ScrollState
 	tenSkillsDialogOpen bool
 	tenSkillsDialogItem model.TenSkillsItem
+
+	libraryAccountEpoch     uint64
+	libraryTabIdx           int
+	librarySearchKeyword    string
+	librarySearchField      string
+	librarySearchAvailOnly  bool
+	librarySearchBranchID   string
+	librarySearchScroll     myui.ScrollState
+	libraryLoansSubIdx      int
+	libraryHistoryKeyword   string
+	libraryLoansScroll      myui.ScrollState
+	librarySelectedShelfID  string
+	libraryShelfListScroll  myui.ScrollState
+	libraryShelfBooksScroll myui.ScrollState
+	libraryDetailOpen       bool
+	libraryDetailTitle      string
+	libraryDetailISBN       string
+	libraryDetailShelfID    string
+	libraryDetailScroll     myui.ScrollState
+	libraryShelfDialogOpen  bool
+	libraryShelfEditID      string
+	libraryShelfNameInput   string
+	libraryShelfRemarkInput string
+	libraryShelfFormErr     string
+	libraryConfirmOpen      bool
+	libraryConfirmTitle     string
+	libraryConfirmBody      string
+	libraryConfirmBtnLabel  string
+	libraryConfirmAction    func()
 }
 
 var (
@@ -213,6 +296,7 @@ func OpenMainWindow(owner, icon uintptr, state MainWindowState, h MainWindowHand
 		w.academicSubPage = academicSubOverview
 		w.gradeDialogOpen = false
 		w.tenSkillsDialogOpen = false
+		w.closeLibraryDialogs()
 		w.syncStateForView()
 		mainMu.Unlock()
 		w.native.Update(func() {})
@@ -272,6 +356,10 @@ func OpenMainPage(page int) {
 		w.courseDialogOpen = false
 		w.gradeDialogOpen = false
 		w.tenSkillsDialogOpen = false
+		w.closeLibraryDialogs()
+		if page == mainPageLibrary {
+			w.onEnterLibraryPage()
+		}
 	})
 	w.native.Show()
 	w.native.Focus()
@@ -347,6 +435,7 @@ func (w *mainWindow) syncStateForView() {
 		w.tenSkillsKindIdx = 0
 		w.tenSkillsDialogOpen = false
 	}
+	w.syncLibraryViewState()
 	if !w.settingsDirty && w.state.SettingsForm != w.settingsBase {
 		w.setSettingsForm(w.state.SettingsForm)
 	}
@@ -402,6 +491,40 @@ func cloneMainState(s MainWindowState) MainWindowState {
 	}
 	if s.TenSkillsReport.Items != nil {
 		out.TenSkillsReport.Items = append([]model.TenSkillsItem(nil), s.TenSkillsReport.Items...)
+	}
+	if s.LibraryBranches != nil {
+		out.LibraryBranches = append([]model.LibraryBranchOption(nil), s.LibraryBranches...)
+	}
+	if s.LibraryHotKeywords != nil {
+		out.LibraryHotKeywords = append([]model.LibraryHotKeyword(nil), s.LibraryHotKeywords...)
+	}
+	if s.LibrarySearchResult.Items != nil {
+		out.LibrarySearchResult.Items = append([]model.LibraryBookSummary(nil), s.LibrarySearchResult.Items...)
+	}
+	if s.LibraryDetail.Holdings != nil {
+		out.LibraryDetail.Holdings = append([]model.LibraryHolding(nil), s.LibraryDetail.Holdings...)
+	}
+	if s.LibraryLoansReport.Loans != nil {
+		out.LibraryLoansReport.Loans = make([]model.LibraryLoan, len(s.LibraryLoansReport.Loans))
+		for i, l := range s.LibraryLoansReport.Loans {
+			out.LibraryLoansReport.Loans[i] = l
+			if l.DaysRemaining != nil {
+				v := *l.DaysRemaining
+				out.LibraryLoansReport.Loans[i].DaysRemaining = &v
+			}
+		}
+	}
+	if s.LibraryLoansReport.History != nil {
+		out.LibraryLoansReport.History = append([]model.LibraryBorrowHistoryItem(nil), s.LibraryLoansReport.History...)
+	}
+	if s.LibraryShelvesReport.Shelves != nil {
+		out.LibraryShelvesReport.Shelves = make([]model.LibraryShelf, len(s.LibraryShelvesReport.Shelves))
+		for i, sh := range s.LibraryShelvesReport.Shelves {
+			out.LibraryShelvesReport.Shelves[i] = sh
+			if sh.Items != nil {
+				out.LibraryShelvesReport.Shelves[i].Items = append([]model.LibraryShelfItem(nil), sh.Items...)
+			}
+		}
 	}
 	out.Report.Usage.Days = append([]model.DayUsage(nil), s.Report.Usage.Days...)
 	if s.Report.Status.DailyAvg != nil {
@@ -491,6 +614,8 @@ func (w *mainWindow) view(c *myui.Context) {
 						w.paintTimetable(c)
 					case mainPageAcademic:
 						w.paintAcademic(c)
+					case mainPageLibrary:
+						w.paintLibrary(c)
 					case mainPageElectricity:
 						w.paintElectricity(c)
 					case mainPageCampus:
@@ -508,6 +633,7 @@ func (w *mainWindow) view(c *myui.Context) {
 	w.paintCourseDialog(c)
 	w.paintGradeDialog(c)
 	w.paintTenSkillsDialog(c)
+	w.paintLibraryDialogs(c)
 }
 
 type navItem struct {
@@ -522,6 +648,7 @@ func (w *mainWindow) paintSidebar(c *myui.Context) {
 		{mainPageHome, "首页", mainIcons.home},
 		{mainPageTimetable, "课表", mainIcons.calendar},
 		{mainPageAcademic, "教务", mainIcons.app},
+		{mainPageLibrary, "图书馆", mainIcons.books},
 		{mainPageElectricity, "电费", mainIcons.electricity},
 		{mainPageCampus, "校园网", mainIcons.network},
 	}
@@ -605,6 +732,10 @@ func (w *mainWindow) paintNavButton(c *myui.Context, item navItem, p mainColors)
 		w.courseDialogOpen = false
 		w.gradeDialogOpen = false
 		w.tenSkillsDialogOpen = false
+		w.closeLibraryDialogs()
+		if item.page == mainPageLibrary {
+			w.onEnterLibraryPage()
+		}
 	}
 }
 

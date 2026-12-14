@@ -27,6 +27,7 @@ func (w *mainWindow) setSettingsForm(form desktop.SettingsForm) {
 	w.settings = desktop.SettingsResult{
 		StudentID:               form.StudentID,
 		CustomerCode:            form.CustomerCode,
+		LibraryUser:             form.LibraryUser,
 		CampusUser:              form.CampusUser,
 		CampusFingerprint:       form.CampusFingerprint,
 		AutoMode:                form.AutoMode,
@@ -46,6 +47,7 @@ func (w *mainWindow) setSettingsForm(form desktop.SettingsForm) {
 	}
 	// 密码始终为空：留空表示保留已保存凭据。
 	w.settings.EduPassword = ""
+	w.settings.LibraryPassword = ""
 	w.settings.CampusPassword = ""
 	w.settingsDirty = false
 	w.settingsHint = ""
@@ -77,6 +79,30 @@ func (w *mainWindow) paintSettings(c *myui.Context) {
 					w.settingsInputRow(c, mainIcons.user, "student-id", "学号", "用于电费、课表、成绩、空教室与十项全能查询", &w.settings.StudentID, "请输入学号", false, 240)
 					w.settingsInputRow(c, mainIcons.key, "edu-password", "教务密码", "用于课表、成绩、空教室与十项全能同步，留空保持已保存密码不变", &w.settings.EduPassword, "留空保持不变", true, 240)
 					w.settingsInputRow(c, mainIcons.building, "customer-code", "学校代码", "留空使用内置默认 3126", &w.settings.CustomerCode, "默认 3126", false, 240)
+				})
+
+				settingsGroup(c, "图书馆", func() {
+					w.settingsInputRow(c, mainIcons.books, "library-user", "图书馆账号", "一般为学号，初始密码通常为身份证后 6 位；与教务账号独立", &w.settings.LibraryUser, "请输入图书馆账号", false, 240)
+					w.settingsInputRow(c, mainIcons.key, "library-password", "图书馆密码", "仅用于借阅与个人书架，留空保持已保存密码不变", &w.settings.LibraryPassword, "留空保持不变", true, 240)
+					probeDesc := "验证当前填写的图书馆账号密码是否可正常登录"
+					if strings.TrimSpace(w.state.LibraryProbeHint) != "" {
+						probeDesc = w.state.LibraryProbeHint
+					}
+					settingsRowCard(c, mainIcons.linkCheck, "账号连通性", probeDesc, func() {
+						myui.Row(c).AlignItems(myui.Center).Gap(8).Children(func() {
+							if strings.TrimSpace(w.state.LibraryProbeHint) != "" && !w.state.LibraryProbeLoading {
+								if w.state.LibraryProbeOK {
+									mainBadge(c, "连接正常", t.Success, p.successSoft, true)
+								} else {
+									mainBadge(c, "测试失败", t.Danger, p.dangerSoft, true)
+								}
+							}
+							if fluentButton(c, "library-probe-btn", "测试连接").
+								Disabled(w.state.LibraryProbeLoading).Clicked() && w.handler.OnLibraryProbe != nil {
+								w.handler.OnLibraryProbe(strings.TrimSpace(w.settings.LibraryUser), w.settings.LibraryPassword)
+							}
+						})
+					})
 				})
 
 				settingsGroup(c, "课表显示", func() {
@@ -208,6 +234,7 @@ func (w *mainWindow) saveSettings() {
 	result := w.settings
 	result.StudentID = strings.TrimSpace(result.StudentID)
 	result.CustomerCode = strings.TrimSpace(result.CustomerCode)
+	result.LibraryUser = strings.TrimSpace(result.LibraryUser)
 	result.CampusUser = strings.TrimSpace(result.CampusUser)
 	result.CampusFingerprint = strings.TrimSpace(result.CampusFingerprint)
 	result.ThemeMode = desktop.NormalizeThemeMode(result.ThemeMode)

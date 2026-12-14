@@ -73,6 +73,22 @@ type desktopApp struct {
 	classroomBuildingsCancel context.CancelFunc
 	classroomQueryInFlight   bool
 	classroomQueryCancel     context.CancelFunc
+	librarySync              *desktop.LibrarySyncTracker
+	libraryGenerations       snapshotGeneration
+	libraryAccountEpoch      uint64
+	librarySyncCancel        context.CancelFunc
+	librarySearchSeq         uint64
+	librarySearchCancel      context.CancelFunc
+	libraryHotwordsLoaded    bool
+	libraryHotwordsInFlight  bool
+	libraryDetailSeq         uint64
+	libraryDetailCancel      context.CancelFunc
+	libraryActionInFlight    bool
+	libraryActionCancel      context.CancelFunc
+	libraryProbeSeq          uint64
+	libraryProbeCancel       context.CancelFunc
+	libraryCovers            *libraryCoverCache
+	libraryCoverBase         string
 	accountEpoch             uint64
 	snapshotGenerations      snapshotGeneration
 	activeJobs               map[string]bool
@@ -152,6 +168,8 @@ func run() (err error) {
 		wnd:           trayWnd,
 		gradesSync:    desktop.NewGradesSyncTracker(platform.RealClock{}, desktop.DefaultGradesSyncInterval),
 		tenSkillsSync: desktop.NewTenSkillsSyncTracker(platform.RealClock{}, desktop.DefaultTenSkillsSyncInterval),
+		librarySync:   desktop.NewLibrarySyncTracker(platform.RealClock{}, desktop.DefaultLibrarySyncInterval),
+		libraryCovers: newLibraryCoverCache(libraryCoverCacheCapacity),
 		stop:          make(chan struct{}),
 		activeJobs:    make(map[string]bool),
 	}
@@ -241,6 +259,7 @@ func run() (err error) {
 	go a.bootstrapTimetable()
 	go a.loadCachedGradesSnapshot()
 	go a.loadCachedTenSkillsSnapshot()
+	go a.loadCachedLibrarySnapshot()
 
 	// 自动检查更新默认关闭；开启后每次启动只查一次，失败静默（docs/windows.md §3.5）。
 	if a.currentSettings().AutoUpdateCheck {
@@ -291,6 +310,7 @@ func (a *desktopApp) applySettings(res desktop.SettingsResult) error {
 
 	a.refreshTrayTip()
 	a.handleEduAccountChange(previous, next)
+	a.handleLibraryAccountChange(previous, next)
 	// 模式切换会改变按钮组，立即重建一次菜单状态。
 	ui.PostTrigger(a.wnd, ui.WM_QUERY_DONE)
 
@@ -334,9 +354,38 @@ func (a *desktopApp) handleEduAccountChange(previous, next desktop.Settings) {
 		cqCancel := a.classroomQueryCancel
 		a.classroomQueryCancel = nil
 		a.classroomQueryInFlight = false
+		prevLib := a.view
 		a.view = ui.MainWindowState{
-			AccountEpoch:   epoch,
-			TimetableError: "教务账号已更改，请重新同步课表",
+			AccountEpoch:         epoch,
+			TimetableError:       "教务账号已更改，请重新同步课表",
+			LibraryAccountEpoch:  prevLib.LibraryAccountEpoch,
+			LibraryConfigured:    prevLib.LibraryConfigured,
+			LibraryBranches:      prevLib.LibraryBranches,
+			LibraryHotKeywords:   prevLib.LibraryHotKeywords,
+			LibraryHotLoading:    prevLib.LibraryHotLoading,
+			LibrarySearchResult:  prevLib.LibrarySearchResult,
+			HasLibrarySearch:     prevLib.HasLibrarySearch,
+			LibrarySearchLoading: prevLib.LibrarySearchLoading,
+			LibrarySearchError:   prevLib.LibrarySearchError,
+			LibraryDetailRefcode: prevLib.LibraryDetailRefcode,
+			LibraryDetail:        prevLib.LibraryDetail,
+			HasLibraryDetail:     prevLib.HasLibraryDetail,
+			LibraryDetailLoading: prevLib.LibraryDetailLoading,
+			LibraryDetailError:   prevLib.LibraryDetailError,
+			LibraryLoansReport:   prevLib.LibraryLoansReport,
+			HasLibraryLoans:      prevLib.HasLibraryLoans,
+			LibraryShelvesReport: prevLib.LibraryShelvesReport,
+			HasLibraryShelves:    prevLib.HasLibraryShelves,
+			LibrarySyncedAt:      prevLib.LibrarySyncedAt,
+			LibrarySyncLoading:   prevLib.LibrarySyncLoading,
+			LibrarySyncError:     prevLib.LibrarySyncError,
+			LibraryActionLoading: prevLib.LibraryActionLoading,
+			LibraryActionMessage: prevLib.LibraryActionMessage,
+			LibraryActionError:   prevLib.LibraryActionError,
+			LibraryProbeLoading:  prevLib.LibraryProbeLoading,
+			LibraryProbeOK:       prevLib.LibraryProbeOK,
+			LibraryProbeHint:     prevLib.LibraryProbeHint,
+			LibraryCoverVersion:  prevLib.LibraryCoverVersion,
 		}
 		a.viewMu.Unlock()
 		for _, fn := range []context.CancelFunc{ttCancel, grCancel, tsCancel, cmCancel, cbCancel, cqCancel} {
