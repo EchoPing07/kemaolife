@@ -1,8 +1,8 @@
-# 取件码深链（Pickup Code Deep Links）
+# 身份码深链（Identity Code Deep Links）
 
 > **状态**：整理自开源项目 [pickup-code-launcher](https://github.com/EidenLiu/pickup-code-launcher)（`cn.pickup.launcher`）的公开实现，未在本仓库逐条实机验证
-> **更新**：2026-11-16
-> **适用**：Android 跳转第三方 App 的取件码 / 待取快递页；本仓库只采用两个取件码入口（见 §6）
+> **更新**：2026-12-14
+> **适用**：Android 跳转第三方 App 的身份码 / 取件页；本仓库只采用两个身份码入口（见 §6）
 
 **这不是查询协议：全部动作只是 `ACTION_VIEW` 隐式 Intent 跳转，不发任何网络请求、不携带凭据、不需要后端。链接均为各 App 公开注册的 scheme 与官方 H5 地址，属公开分发事实，不含个人隐私（P1）。**
 
@@ -39,7 +39,7 @@ https://market.m.taobao.com/app/cn-yz/multi-activity/authCode.html?bizEntry=ALIP
 
 **特例**：菜鸟没有公开直达链接时，先用 `getLaunchIntentForPackage` 拉起官方 App 首页并本机提示「请在 App 内查看取件码」，再走 H5 回退（参考实现的 `openAppWhenDeepLinkUnavailable=true`，七个目标中仅此一个）。
 
-### ② 淘宝取件码（`com.taobao.taobao`）
+### ② 淘宝身份码（`com.taobao.taobao`）
 
 ```
 taobao://m.taobao.com/tbopen/index.html?h5Url=https%3A%2F%2Fpages-fast.m.taobao.com%2Fwow%2Fz%2Funiapp%2F1011717%2Flast-mile-fe%2Fend-collect-platform%2Fidentity-code%3Fx-ssr%3Dtrue
@@ -127,7 +127,7 @@ H5 兜底是微信跳转用的公开入口（`extra_params=from_wx_jump%3D1`）�
 
 ## 6. 本仓库采用范围
 
-Android「更多」页 `取件码` 卡片只采用 **② 淘宝取件码 / ③ 拼多多身份码** 两个入口（完整回退链）；① 菜鸟身份码与 ④ 待取快递入口不实现，仅存档。实现位于 Kotlin 呈现层（`android/.../ui/PickupCode.kt`），不进 `core` / 门面、不新增 `op`；功能行为见 [docs/android.md §4](../../docs/android.md#4-tab2-更多)。
+Android「服务」页「身份码」卡片只采用 **② 淘宝身份码 / ③ 拼多多身份码** 两个入口（完整回退链）；① 菜鸟身份码与 ④ 待取快递入口不实现，仅存档。实现位于 Kotlin 呈现层（`android/.../ui/PickupCode.kt`），不进 `core` / 门面、不新增 `op`；功能行为见 [docs/android.md §5](../../docs/android.md#tab3-服务)。
 
 ---
 

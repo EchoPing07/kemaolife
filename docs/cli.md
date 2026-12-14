@@ -1,8 +1,8 @@
 # CLI 手册（linux / darwin）
 
-`kemaolife` 是给 agent 用的单二进制命令行工具：**课表查询**、**课程成绩查询**、**空教室查询**、**十项全能查询**与**电费查询**。CLI 被问、Windows 主动说、Android 随手看——三端共用一份 Go 核心，CLI 是其中「被问」的形态。
+`kemaolife` 是给 agent 用的单二进制命令行工具：**课表查询**、**课程成绩查询**、**空教室查询**、**十项全能查询**、**图书馆公开馆藏检索**与**电费查询**。CLI 被问、Windows 主动说、Android 随手看——三端共用一份 Go 核心，CLI 是其中「被问」的形态。
 
-CLI **没有校园网能力**：不判态、不认证、不存校园网凭据。命令、退出码与字段的完整契约见 [contract.md](contract.md)。
+CLI **没有校园网能力**：不判态、不认证、不存校园网凭据；图书馆仅提供公开馆藏检索与详情查询，不存图书馆凭据、不做借阅与书架读写。命令、退出码与字段的完整契约见 [contract.md](contract.md)。
 
 ## 1. 安装
 
@@ -98,11 +98,13 @@ kemaolife --json classroom meta [--campus <名/ID>] [--refresh] # 查学期/节�
 kemaolife --json tenskills                     # 十项全能总览、排名、预警与明细（先联网刷新）
 kemaolife --json tenskills --module <德育|智育|体育|美育|劳育> --kind <all|regular|required>
 kemaolife --json tenskills sync                # 只刷新十项全能快照，不查询
+kemaolife --json library search <关键词> [--field <title|any_title|author|subject|isbn|call_no|class_no|barcode>] [--available] [--branch <名称或代码>] [--page <N>]
+kemaolife --json library detail <refcode>      # 公开查询书目详情与全部分馆复本
 kemaolife --json electricity                   # 余额 + 每日用量
 kemaolife --json electricity --month <YYYY-MM> # 指定月份用量
 ```
 
-**每次课表、成绩与十项全能查询都会先联网刷新一次**（课表与成绩共享教务会话 `jw/session`，十项全能使用 `sxqn/session`，有效时省掉登录），成功直接给最新数据；断网或会话失效时自动回落旧快照并标 `stale:true` + `syncedAt`，查询照常成功（退出码 `0`）。飞行模式下也能查已缓存的整学期课表、成绩与十项全能。`sync` 只在首次使用或快照被清时需要。**空教室查询（`classroom`）每次实时按需请求，不回落离线占座缓存**（`classroom meta` 可复用/刷新 `classroom/meta` 字典）。
+**每次课表、成绩与十项全能查询都会先联网刷新一次**（课表与成绩共享教务会话 `jw/session`，十项全能使用 `sxqn/session`，有效时省掉登录），成功直接给最新数据；断网或会话失效时自动回落旧快照并标 `stale:true` + `syncedAt`，查询照常成功（退出码 `0`）。飞行模式下也能查已缓存的整学期课表、成绩与十项全能。`sync` 只在首次使用或快照被清时需要。**空教室查询（`classroom`）与图书馆公开检索（`library search` / `detail`）每次实时按需请求，不回落离线占座/检索缓存**（`classroom meta` 可复用/刷新 `classroom/meta` 字典）。
 
 agent 固定带 `--json`、只解析 `stdout`；`stderr` 只有诊断与交互提示。全局参数（`--json` / `--config` / `--timeout` / `--verbose`）可放在子命令前后，详见 [contract.md §2](contract.md#2-cli-命令)。
 
@@ -140,6 +142,12 @@ agent 固定带 `--json`、只解析 `stdout`；`stderr` 只有诊断与交互�
 - **`stale: true` 表示本次刷新失败、返回的是旧快照**：人类可读输出会提示旧快照与同步时间，回答用户时须注明 `syncedAt`。
 - `warning` 已在核心层剥离上游 HTML 标签，可直接按纯文本向用户转述；所有数据仅限本人，不传 `stuCard`。
 
+**图书馆（公开检索）**
+
+- `library search` 与 `library detail` 为公开实时查询，不需要配置账号密码，也不读写图书馆个人借阅或书架。
+- `library search` 无命中结果时返回成功信封：`totalPages: 0`、`items: []`，不是错误。
+- `library detail` 返回 `holdings[]` 全部分馆复本，`availableCopies` 为 `available == true`（`state == "可借"` 且 `circulation == "在馆"`）的复本计数。
+
 **电费**
 
 - 一次调用同时返回余额（`status`）与每日用量（`usage`），任一主请求失败整体报错，此时不要用上一次的数字冒充本次结果。
@@ -156,7 +164,7 @@ agent 固定带 `--json`、只解析 `stdout`；`stderr` 只有诊断与交互�
 | `1` | 业务失败 | 读脱敏后的 `error.message`，向用户说明 |
 | `2` | 参数错误 | 修正命令后重试，不要原样重跑 |
 | `3` | 凭据缺失 / 会话失效 / 快照缺失 | 引导 `config init`、`timetable sync`、`grades sync` 或 `tenskills sync` |
-| `4` | 网络或接口不可用 | 课表、成绩与十项全能通常已自动回落旧快照（看 `stale`）；电费与空教室明确报错，不用占座/电费业务缓存 |
+| `4` | 网络或接口不可用 | 课表、成绩与十项全能通常已自动回落旧快照（看 `stale`）；电费、空教室与图书馆公开检索明确报错，不用占座/电费/检索业务缓存 |
 
 常见错误码：`3001` 凭据缺失（引导配置）；`3002` 会话失效（刷新内部会重登一次，仍失败且有旧快照时按 `stale:true` 返回，不要把它当 `4002`）；`3003` 快照或元数据缺失 / 损坏（引导 `timetable sync`、`grades sync`、`tenskills sync` 或 `classroom meta --refresh`）；`4001` 网络不可达；`4002` 响应格式异常（上游可能改版，如实告知，不要自己修正协议）；`4003` 账号密码错误；`5001` 未绑定房间（需先在 H5 页面绑定，本工具不做绑定）。
 
@@ -182,8 +190,8 @@ xattr -d com.apple.quarantine kemaolife        # 或 xattr -r -d com.apple.quara
 
 [`skills/kemaolife/SKILL.md`](../skills/kemaolife/SKILL.md) 是配套 skill，复制到 agent 的 skill 目录即可使用，Release 也提供单独的 skill zip。skill 必须写明：
 
-1. **触发场景**：今天有什么课 / 第 N 周课表 / 某天有没有课 / 查成绩 / 查某学期成绩 / 挂科情况 / GPA / 查空教室 / 哪间教室没课 / 十项全能积分 / 第二课堂五育还差多少 / 电费还剩多少 / 版本与帮助。不含「能不能上网」——CLI 无校园网能力。
-2. **命令速查**：`kemaolife` 前缀、子命令含义、`timetable` 默认当日、`grades` 支持 `--term <YYYY-YYYY-N>` / `--failed` 与 `grades sync`、`classroom` 支持 `--campus` / `--building` / `--week` / `--weekday` / `--date` / `--slots` / `--keyword` 与 `classroom meta`、`tenskills` 支持 `--module` / `--kind` 与 `tenskills sync`、`electricity` 一条命令同时给余额与用量、周次与 `weekdayCn` 口径、`periods` 与 `time` 的含义。
+1. **触发场景**：今天有什么课 / 第 N 周课表 / 某天有没有课 / 查成绩 / 查某学期成绩 / 挂科情况 / GPA / 查空教室 / 哪间教室没课 / 十项全能积分 / 第二课堂五育还差多少 / 图书馆找书 / 某本书还有没有可借复本 / 电费还剩多少 / 版本与帮助。不含「能不能上网」与图书馆个人借阅/续借/书架——CLI 无校园网与图书馆个人账户能力。
+2. **命令速查**：`kemaolife` 前缀、子命令含义、`timetable` 默认当日、`grades` 支持 `--term <YYYY-YYYY-N>` / `--failed` 与 `grades sync`、`classroom` 支持 `--campus` / `--building` / `--week` / `--weekday` / `--date` / `--slots` / `--keyword` 与 `classroom meta`、`tenskills` 支持 `--module` / `--kind` 与 `tenskills sync`、`library search`（`--field` / `--available` / `--branch` / `--page`）与 `library detail <refcode>`、`electricity` 一条命令同时给余额与用量、周次与 `weekdayCn` 口径、`periods` 与 `time` 的含义。
 3. **输出解读**：见 §4；`stale:true` 必须向用户说明数据时间；成绩需区分官方全学期汇总（`summary` + `statsAt`）与筛选小计，遇到 `evalRequired:true` 提示先评教；空教室须明确是实时查询、`freeCount` 为关键字过滤前总数；十项全能区分全量 `summary` 与筛选后 `regularCount` / `requiredCount`。
 4. **失败处理**：见 §5。
 5. **隐私约束**：不复述密码、学号；不把姓名、宿舍号、`roomVerify`、教务内部 ID、学生 GUID、专业、班级、教师工号姓名拼进回复或日志，不把个人成绩单 / 绩点记录 / 十项全能个人档案写入日志或仓库；不代查他人（十项全能不传 `stuCard`）；`config show` 中学号恒 `****`。完整规则见 [privacy.md](privacy.md)。
@@ -191,4 +199,4 @@ xattr -d com.apple.quarantine kemaolife        # 或 xattr -r -d com.apple.quara
 
 ## 8. 不做的事
 
-GUI / TUI / 富文本输出、常驻、定时提醒、系统通知、区段查询、课表导出命令、校园网状态查询与凭据存储、Developer ID 签名 / 公证 / Keychain / 第三方依赖。windows CLI 为后续计划。
+GUI / TUI / 富文本输出、常驻、定时提醒、系统通知、区段查询、课表导出命令、校园网状态查询与凭据存储、图书馆个人借阅/续借/书架读写与凭据存储、Developer ID 签名 / 公证 / Keychain / 第三方依赖。windows CLI 为后续计划。
