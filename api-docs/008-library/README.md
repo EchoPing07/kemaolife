@@ -78,6 +78,7 @@ curl -s -i -c /tmp/lib.cookies -X POST 'http://125.216.195.70:8083/WDTSG/LoginWi
 1. **受保护页面（`GET /WDTSG/dqjy`、`/WDTSG/jyls`、`/WDTSG/wdsj`、`/WDTSG/wdsjmx`）**：
    - 未登录或会话过期时，携带桌面 UA 请求会返回 **`HTTP 302` 且 `Location: /WDTSG/Login`**。
    - 客户端必须禁跟随重定向（使用 `NoRedirectDoer`）检查 `302 Location` 是否指向 `/WDTSG/Login`，命中时一律映射为 **`3002`（`CodeSessionExpired`）** 并触发一次自动重登。
+   - **页面正文兜底判别陷阱**：已登录的个人中心页（`/WDTSG/dqjy`、`/WDTSG/jyls`、`/WDTSG/wdsj`、`/WDTSG/wdsjmx`）在公共页头与内联脚本中同样包含 `if (!CheckLogin()) { location.href = "/WDTSG/Login"; }` 以及「读者登录」/「修改密码」字样，**禁止**仅凭 `"/wdtsg/login"` 搭配「读者登录」或「密码」判定登录页，否则所有已登录页都会被误判为 `3002`。已登录页带个人中心侧栏标识 `id="usercentertd1"`，而真实 `/WDTSG/Login` 登录页含 `newlogin`、`checkCode`、`idType` 且不含 `usercentertd1`。
 2. **`/SJXQ/getMySJ` 与 `/SJXQ/insertMySJ` 的假成功陷阱**：
    - 实测在**未登录**状态下，`POST /SJXQ/getMySJ` 仍返回 **`HTTP 200` + `[]`**，不会 `302`；
    - `POST /SJXQ/insertMySJ`（`sjRefcode=...&refcode=...`）在**未登录**状态下也返回 **`HTTP 200` + `""`**，与添加成功的响应完全无法区分！

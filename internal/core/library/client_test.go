@@ -836,3 +836,123 @@ func TestQueryLoansAndShelves(t *testing.T) {
 		t.Fatalf("unexpected filtered shelves: %+v", shFiltered)
 	}
 }
+
+func TestLooksLikeLibraryLoginPageRegression(t *testing.T) {
+	const (
+		sess         = "VALID_SESS"
+		sharedChrome = `<div class="top_nav"><a href="/WDTSG/Login">读者登录</a><a href="/WDTSG/xgmm">修改密码</a></div>` +
+			`<script>function guard(){ if (!CheckLogin()) { location.href = "/WDTSG/Login"; } }</script>`
+	)
+	wrapPersonalCenter := func(content string) string {
+		return `<html><body>` + sharedChrome + `<td id="usercentertd1">个人中心</td>` + content + `</body></html>`
+	}
+
+	// 1. 已登录个人中心页（dqjy / jyls / wdsj / wdsjmx）同时含 #usercentertd1、/WDTSG/Login 脚本与「读者登录」/「修改密码」，
+	//    Sync 全链路必须成功，不得误判为 3002。
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ck, _ := r.Cookie(SessionCookie)
+		if ck == nil || ck.Value != sess {
+			http.Redirect(w, r, LoginPagePath, http.StatusFound)
+			return
+		}
+		switch r.URL.Path {
+		case LoansPath:
+			_, _ = w.Write([]byte(wrapPersonalCenter(`
+<table>
+  <tr><th>序号</th><th>条码号</th><th>题名</th><th>责任者</th><th>借阅日期</th><th>应还时间</th><th>已续借次数</th><th>操作</th></tr>
+  <tr><th>1</th><td>BC001</td><td><a href="/SJXQ/sjxq?refcode=B001">编译原理</a></td><td>作者A</td><td>2026-05-01</td><td>2026-06-20</td><td>0</td><td><a onclick="xj('R001')">续借</a></td></tr>
+</table>`)))
+		case HistoryPath:
+			_, _ = w.Write([]byte(wrapPersonalCenter(`
+<table>
+  <tr><th>序号</th><th>条码号</th><th>题名</th><th>责任者</th><th>借阅日期</th><th>归还日期</th><th>馆藏地</th></tr>
+  <tr><th>1</th><td>HB001</td><td><a href="/SJXQ/sjxq?refcode=B101">操作系统</a></td><td>作者C</td><td>2026-01-05</td><td>2026-02-01</td><td>清远开架书库2</td></tr>
+</table>
+<div class="pagelist">页码：<b>1</b>/<b>1</b>页</div>`)))
+		case ShelvesPath:
+			_, _ = w.Write([]byte(wrapPersonalCenter(`
+<table>
+  <tr><th>序号</th><th>书架名称</th><th>书目数</th><th>创建日期</th><th>备注</th><th>操作</th></tr>
+  <tr><th>1</th><td><a href="/WDTSG/wdsjmx?bsrefcode=S001">技术书单</a></td><td>1</td><td>2026-05-20</td><td>常用参考</td><td><a onclick="edit('S001')">编辑</a></td></tr>
+</table>`)))
+		case ShelfItemsPath:
+			_, _ = w.Write([]byte(wrapPersonalCenter(`
+<table>
+  <tr><th>序号</th><th>题名</th><th>责任者</th><th>出版社</th><th>出版年</th><th>索书号</th><th>操作</th></tr>
+  <tr><th>1</th><td><a href="/SJXQ/sjxq?refcode=B001">编译原理</a></td><td>作者A</td><td>机械工业出版社</td><td>2021</td><td>TP314/12</td><td><a onclick="del('I001')">删除</a></td></tr>
+</table>
+<div class="pagelist">页码：<b>1</b>/<b>1</b>页</div>`)))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	now := time.Date(2026, 6, 15, 10, 30, 0, 0, time.Local)
+	cli := NewClient(newTestHTTPClient(), porttest.NewFakeClock(now), srv.URL)
+	cli.SetCookies(map[string]string{SessionCookie: sess})
+
+	snap, err := cli.Sync(context.Background())
+	if err != nil {
+		t.Fatalf("Sync on realistic personal center HTML failed: %v", err)
+	}
+	if len(snap.Loans) != 1 || len(snap.History) != 1 || len(snap.Shelves) != 1 || len(snap.Shelves[0].Items) != 1 {
+		t.Fatalf("unexpected sync result: %+v", snap)
+	}
+
+	// 2. 不含 usercentertd1 但含 location.href = "/WDTSG/Login" 与「读者登录」/「修改密码」的已登录页，同样不得误判 3002。
+	noSidebarSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`<html><body>` + sharedChrome + `
+<table>
+  <tr><th>序号</th><th>条码号</th><th>题名</th><th>责任者</th><th>借阅日期</th><th>应还时间</th><th>已续借次数</th><th>操作</th></tr>
+</table></body></html>`))
+	}))
+	defer noSidebarSrv.Close()
+
+	noSidebarCli := NewClient(newTestHTTPClient(), porttest.NewFakeClock(now), noSidebarSrv.URL)
+	noSidebarCli.SetCookies(map[string]string{SessionCookie: sess})
+	loans, err := noSidebarCli.FetchLoans(context.Background())
+	if err != nil {
+		t.Fatalf("FetchLoans without usercentertd1 should not fail with 3002, got: %v", err)
+	}
+	if len(loans) != 0 {
+		t.Fatalf("expected 0 loans, got %d", len(loans))
+	}
+
+	// 3. 真实形态的 /WDTSG/Login 页面（含 newlogin / checkCode / idType）经 200 返回时仍必须判 3002。
+	loginCases := []struct {
+		name string
+		html string
+	}{
+		{
+			name: "full_login_page",
+			html: `<html><body><div class="newlogin"><select id="idType"><option value="2">证件号</option></select><input id="checkCode" /></div></body></html>`,
+		},
+		{
+			name: "newlogin_only",
+			html: `<html><body><div class="newlogin">读者登录</div></body></html>`,
+		},
+		{
+			name: "checkcode_only",
+			html: `<html><body><input name="checkCode" /></body></html>`,
+		},
+		{
+			name: "login_path_and_idtype",
+			html: `<html><body><form action="/WDTSG/Login"><select name="idType"></select></form></body></html>`,
+		},
+	}
+	for _, tc := range loginCases {
+		t.Run(tc.name, func(t *testing.T) {
+			loginSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = w.Write([]byte(tc.html))
+			}))
+			defer loginSrv.Close()
+
+			loginCli := NewClient(newTestHTTPClient(), porttest.NewFakeClock(now), loginSrv.URL)
+			loginCli.SetCookies(map[string]string{SessionCookie: sess})
+			if _, err := loginCli.FetchLoans(context.Background()); model.CodeOf(err) != model.CodeSessionExpired {
+				t.Fatalf("case %s: FetchLoans err = %v, want 3002", tc.name, err)
+			}
+		})
+	}
+}

@@ -320,10 +320,20 @@ func isMobileRedirect(loc string) bool {
 	return strings.Contains(lower, "/mobile/")
 }
 
+// looksLikeLibraryLoginPage 兜底识别已被跟随重定向后的 OPAC 登录页（api-docs/008 §3.2）。
+//
+// 已登录的个人中心页（/WDTSG/dqjy、jyls、wdsj、wdsjmx）共用的页面骨架与脚本也包含
+// location.href = "/WDTSG/Login" 与顶栏「读者登录」/「修改密码」字样，不能作为登录页判据；
+// 已登录页带个人中心侧栏 #usercentertd1，真实登录页带 newlogin / checkCode / idType。
 func looksLikeLibraryLoginPage(body string) bool {
 	lower := strings.ToLower(body)
-	return strings.Contains(lower, "/wdtsg/login") &&
-		(strings.Contains(lower, "idtype") || strings.Contains(lower, "读者登录") || strings.Contains(lower, "密码"))
+	if strings.Contains(lower, "usercentertd1") {
+		return false
+	}
+	if strings.Contains(lower, "newlogin") || strings.Contains(lower, "checkcode") {
+		return true
+	}
+	return strings.Contains(lower, "/wdtsg/login") && strings.Contains(lower, "idtype")
 }
 
 // sanitizeLoginError 把上游非空登录响应脱敏映射为固定领域错误（P2 / api-docs/008 §3.1）。
