@@ -23,6 +23,13 @@ import com.github.echoping07.kemaolife.data.ElectricityNotifier
 import com.github.echoping07.kemaolife.data.ElectricityReport
 import com.github.echoping07.kemaolife.data.GradeReport
 import com.github.echoping07.kemaolife.data.GradesCache
+import com.github.echoping07.kemaolife.data.LibraryBookDetail
+import com.github.echoping07.kemaolife.data.LibraryBranchOption
+import com.github.echoping07.kemaolife.data.LibraryCache
+import com.github.echoping07.kemaolife.data.LibraryHotKeyword
+import com.github.echoping07.kemaolife.data.LibraryLoansReport
+import com.github.echoping07.kemaolife.data.LibrarySearchResult
+import com.github.echoping07.kemaolife.data.LibraryShelvesReport
 import com.github.echoping07.kemaolife.data.LogEntry
 import com.github.echoping07.kemaolife.data.LogState
 import com.github.echoping07.kemaolife.data.NetworkState
@@ -106,6 +113,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var classroomQueryJob: Job? = null
     private var tenSkillsSyncJob: Job? = null
     private var tenSkillsLoadJob: Job? = null
+    private var libraryBranchesJob: Job? = null
+    private var libraryHotJob: Job? = null
+    private var librarySearchJob: Job? = null
+    private var libraryDetailJob: Job? = null
+    private var librarySyncJob: Job? = null
+    private var libraryLoadJob: Job? = null
+    private var libraryActionJob: Job? = null
     private var electricityJob: Job? = null
     private var campusJob: Job? = null
     private var campusActionJob: Job? = null
@@ -122,6 +136,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     internal val gradesFeedback = ActionFeedbackController(viewModelScope)
     internal val classroomFeedback = ActionFeedbackController(viewModelScope)
     internal val tenSkillsFeedback = ActionFeedbackController(viewModelScope)
+    internal val libraryFeedback = ActionFeedbackController(viewModelScope)
     internal val electricityFeedback = ActionFeedbackController(viewModelScope)
     internal val campusFeedback = ActionFeedbackController(viewModelScope)
 
@@ -143,6 +158,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // 十项全能读取代次：筛选 / 同步回读都可能并发，只允许最新一次写 state。
     @Volatile
     private var tenSkillsSeq = 0L
+
+    // 图书馆检索 / 详情 / 缓存回读代次：避免旧请求回写最新状态。
+    @Volatile
+    private var librarySearchSeq = 0L
+
+    @Volatile
+    private var libraryDetailSeq = 0L
+
+    @Volatile
+    private var libraryCacheSeq = 0L
 
     // 预取只保留一个在途 Job：滑得快时不需要为每个中间周都排队读一次。
     private var prefetchJob: Job? = null
@@ -168,6 +193,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     @Volatile
     private var lastTenSkillsSyncAt: Long
+
+    @Volatile
+    private var lastLibrarySyncAt: Long
 
     @Volatile
     private var lastElectricityAt: Long
@@ -212,6 +240,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile
     private var pendingTenSkillsOpen = false
 
+    /** Init 未就绪时进入「图书馆」二级页的挂起标记，Init 完成后补跑一次加载。 */
+    @Volatile
+    private var pendingLibraryOpen = false
+
     /** 空教室表单是否已按本次会话初始时段预填过，避免往返页面时覆写用户正在调的条件。 */
     @Volatile
     private var classroomDraftInitialized = false
@@ -232,6 +264,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val cachedGrades = GradesCache.decode(rawGradesCache)
         val rawTenSkillsCache = preferences.tenskillsCacheJson
         val cachedTenSkills = TenSkillsCache.decode(rawTenSkillsCache)
+        val rawLibraryCache = preferences.libraryCacheJson
+        val cachedLibrary = LibraryCache.decode(rawLibraryCache)
         val cachedElectricity = ElectricityCache.decode(preferences.electricityCacheJson)
         val savedClassroomCampusId = preferences.classroomCampusId
         val savedClassroomBuildingId = preferences.classroomBuildingId
@@ -241,6 +275,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         lastTimetableSyncAt = preferences.lastTimetableSyncAt
         lastGradesSyncAt = preferences.lastGradesSyncAt
         lastTenSkillsSyncAt = preferences.lastTenSkillsSyncAt
+        lastLibrarySyncAt = preferences.lastLibrarySyncAt
         lastElectricityAt = preferences.lastElectricityAt
         notificationPermissionAsked = preferences.notificationPermissionAsked
         val initialAutoUpdateCheck = preferences.autoUpdateCheckEnabled
@@ -285,10 +320,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 classroomDate = today,
                 tenSkills = cachedTenSkills,
                 tenSkillsSyncedAt = cachedTenSkills?.syncedAt.orEmpty(),
+                libraryLoans = cachedLibrary?.loans,
+                libraryShelves = cachedLibrary?.shelves,
+                librarySyncedAt = cachedLibrary?.syncedAt.orEmpty(),
                 electricity = cachedElectricity,
                 credentials = credentials,
                 timetableInterval = preferences.timetableIntervalMinutes,
                 electricityInterval = preferences.electricityIntervalMinutes,
+                libraryInterval = preferences.libraryIntervalMinutes,
                 electricityAlertEnabled = preferences.electricityAlertEnabled,
                 electricityAlertMode = preferences.electricityAlertMode,
                 electricityBalanceThreshold = preferences.electricityBalanceThreshold,
@@ -330,6 +369,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (cachedTenSkills == null && rawTenSkillsCache.isNotEmpty()) {
             persistPrefs { preferences.clearTenSkillsCache() }
         }
+        if (cachedLibrary == null && rawLibraryCache.isNotEmpty()) {
+            persistPrefs { preferences.clearLibraryCache() }
+        }
         // 老版本用 wall-clock 存时间戳，升到单调时钟后那些值全部失效，重查一次即可。
         migrateClockBase()
 
@@ -347,6 +389,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             replayPendingGradesOpen()
             replayPendingClassroomOpen()
             replayPendingTenSkillsOpen()
+            replayPendingLibraryOpen()
         }
     }
 
@@ -390,16 +433,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val resetTimetable = lastTimetableSyncAt > now
         val resetGrades = lastGradesSyncAt > now
         val resetTenSkills = lastTenSkillsSyncAt > now
+        val resetLibrary = lastLibrarySyncAt > now
         val resetElectricity = lastElectricityAt > now
-        if (!resetTimetable && !resetGrades && !resetTenSkills && !resetElectricity) return
+        if (!resetTimetable && !resetGrades && !resetTenSkills && !resetLibrary && !resetElectricity) return
         if (resetTimetable) lastTimetableSyncAt = 0L
         if (resetGrades) lastGradesSyncAt = 0L
         if (resetTenSkills) lastTenSkillsSyncAt = 0L
+        if (resetLibrary) lastLibrarySyncAt = 0L
         if (resetElectricity) lastElectricityAt = 0L
         persistPrefs {
             if (resetTimetable) preferences.lastTimetableSyncAt = 0L
             if (resetGrades) preferences.lastGradesSyncAt = 0L
             if (resetTenSkills) preferences.lastTenSkillsSyncAt = 0L
+            if (resetLibrary) preferences.lastLibrarySyncAt = 0L
             if (resetElectricity) preferences.lastElectricityAt = 0L
         }
     }
@@ -439,7 +485,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (s.campus == null || s.campusSkipped) refreshCampusStatus(manual = false)
     }
 
-    /** 进入「教务」页：纯读一次本地成绩与十项全能缓存用于入口卡片摘要（0 请求）。 */
+    /** 进入「服务」页：纯读一次本地成绩、十项全能与图书馆缓存用于入口摘要（0 请求）。 */
     fun onEnterAcademic() {
         if (!repo.isReady()) return
         if (_state.value.grades == null) {
@@ -447,6 +493,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (_state.value.tenSkills == null) {
             loadCachedTenSkills(silentOnAbsent = true)
+        }
+        if (_state.value.libraryLoans == null && _state.value.libraryShelves == null) {
+            loadCachedLibrary(silentOnAbsent = true)
         }
     }
 
@@ -1148,6 +1197,372 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- 图书馆 -----------------------------------------------------------
+
+    fun onEnterLibrary() {
+        if (!repo.isReady()) {
+            pendingLibraryOpen = true
+            return
+        }
+        ensureLibraryBranchesLoaded()
+        when (_state.value.librarySection) {
+            LibrarySection.SEARCH -> {
+                if (_state.value.libraryHotKeywords.isEmpty()) {
+                    loadLibraryHotKeywords()
+                }
+            }
+            LibrarySection.LOANS, LibrarySection.SHELVES -> {
+                loadCachedLibrary(silentOnAbsent = true)
+                maybeAutoSyncLibrary()
+            }
+        }
+    }
+
+    fun onExitLibrary() {
+        pendingLibraryOpen = false
+    }
+
+    private fun replayPendingLibraryOpen() {
+        if (repo.isReady() && pendingLibraryOpen) {
+            pendingLibraryOpen = false
+            onEnterLibrary()
+        }
+    }
+
+    fun selectLibrarySection(section: LibrarySection) {
+        if (_state.value.librarySection != section) {
+            _state.update { it.copy(librarySection = section) }
+        }
+        onEnterLibrary()
+    }
+
+    private fun ensureLibraryBranchesLoaded() {
+        if (_state.value.libraryBranches.isNotEmpty() || !repo.isReady()) return
+        launchSingleFlight(::libraryBranchesJob) {
+            val res = withContext(Dispatchers.IO) { repo.libraryBranches() }
+            res.onSuccess { list ->
+                _state.update { it.copy(libraryBranches = list) }
+            }
+        }
+    }
+
+    fun loadLibraryHotKeywords() {
+        if (!repo.isReady()) return
+        launchSingleFlight(::libraryHotJob) {
+            try {
+                _state.update { it.copy(libraryHotLoading = true) }
+                val res = withContext(Dispatchers.IO) { repo.libraryHotKeywords() }
+                res.onSuccess { list ->
+                    _state.update { it.copy(libraryHotKeywords = list, libraryHotLoading = false) }
+                }.onFailure {
+                    _state.update { it.copy(libraryHotLoading = false) }
+                }
+            } finally {
+                _state.update { s -> if (s.libraryHotLoading) s.copy(libraryHotLoading = false) else s }
+            }
+        }
+    }
+
+    fun setLibrarySearchKeyword(keyword: String) {
+        _state.update { it.copy(librarySearchKeyword = keyword) }
+    }
+
+    fun setLibrarySearchField(field: String) {
+        _state.update { it.copy(librarySearchField = field) }
+    }
+
+    fun setLibrarySearchAvailableOnly(only: Boolean) {
+        _state.update { it.copy(librarySearchAvailableOnly = only) }
+    }
+
+    fun setLibrarySearchBranchId(branchId: String) {
+        _state.update { it.copy(librarySearchBranchId = branchId) }
+    }
+
+    fun searchLibrary(page: Int = 1) {
+        val s = _state.value
+        val kw = s.librarySearchKeyword.trim()
+        if (kw.isEmpty()) {
+            _state.update { it.copy(librarySearchResult = null, librarySearchError = null) }
+            return
+        }
+        if (!repo.isReady()) return
+        val seq = ++librarySearchSeq
+        launchReplacing(::librarySearchJob) {
+            try {
+                _state.update { it.copy(librarySearchLoading = true, librarySearchError = null) }
+                val res = withContext(Dispatchers.IO) {
+                    repo.searchLibraryBooks(
+                        keyword = kw,
+                        field = s.librarySearchField,
+                        availableOnly = s.librarySearchAvailableOnly,
+                        branchId = s.librarySearchBranchId,
+                        page = page.coerceAtLeast(1),
+                    )
+                }
+                if (seq != librarySearchSeq) return@launchReplacing
+                res.fold(
+                    onSuccess = { data ->
+                        _state.update {
+                            it.copy(
+                                librarySearchResult = data,
+                                librarySearchLoading = false,
+                                librarySearchError = null,
+                            )
+                        }
+                    },
+                    onFailure = { ex ->
+                        _state.update {
+                            it.copy(
+                                librarySearchLoading = false,
+                                librarySearchError = (ex as? AppException)?.displayMessage ?: "馆藏检索失败",
+                            )
+                        }
+                    },
+                )
+            } finally {
+                _state.update { cur -> if (cur.librarySearchLoading && seq == librarySearchSeq) cur.copy(librarySearchLoading = false) else cur }
+            }
+        }
+    }
+
+    fun openLibraryBookDetail(refcode: String) {
+        val code = refcode.trim()
+        if (code.isEmpty() || !repo.isReady()) return
+        // 确保个人书架缓存已就绪，方便详情页「收藏到书架」直接选架。
+        if (_state.value.libraryShelves == null) {
+            loadCachedLibrary(silentOnAbsent = true)
+        }
+        val seq = ++libraryDetailSeq
+        _state.update {
+            it.copy(
+                libraryBookDetailOpen = true,
+                libraryBookDetail = null,
+                libraryBookDetailLoading = true,
+                libraryBookDetailError = null,
+            )
+        }
+        launchReplacing(::libraryDetailJob) {
+            try {
+                val res = withContext(Dispatchers.IO) { repo.libraryBookDetail(code) }
+                if (seq != libraryDetailSeq) return@launchReplacing
+                res.fold(
+                    onSuccess = { detail ->
+                        _state.update {
+                            it.copy(
+                                libraryBookDetail = detail,
+                                libraryBookDetailLoading = false,
+                                libraryBookDetailError = null,
+                            )
+                        }
+                    },
+                    onFailure = { ex ->
+                        _state.update {
+                            it.copy(
+                                libraryBookDetailLoading = false,
+                                libraryBookDetailError = (ex as? AppException)?.displayMessage ?: "书目详情加载失败",
+                            )
+                        }
+                    },
+                )
+            } finally {
+                _state.update { cur -> if (cur.libraryBookDetailLoading && seq == libraryDetailSeq) cur.copy(libraryBookDetailLoading = false) else cur }
+            }
+        }
+    }
+
+    fun closeLibraryBookDetail() {
+        ++libraryDetailSeq
+        libraryDetailJob?.cancel()
+        libraryDetailJob = null
+        _state.update {
+            it.copy(
+                libraryBookDetailOpen = false,
+                libraryBookDetail = null,
+                libraryBookDetailLoading = false,
+                libraryBookDetailError = null,
+            )
+        }
+    }
+
+    fun maybeAutoSyncLibrary() {
+        if (!repo.isReady() || librarySyncJob?.isActive == true) return
+        if (!preferences.isDue(lastLibrarySyncAt, _state.value.libraryInterval)) return
+        val c = _state.value.credentials
+        if (c.libraryUser.isBlank() || c.libraryPassword.isBlank()) return
+        syncLibrary()
+    }
+
+    fun refreshLibrary() {
+        if (librarySyncJob?.isActive == true) return
+        val c = _state.value.credentials
+        if (c.libraryUser.isBlank() || c.libraryPassword.isBlank()) {
+            libraryFeedback.show(ActionFeedback.UNAVAILABLE)
+            return
+        }
+        syncLibrary(libraryFeedback.begin())
+    }
+
+    private fun loadCachedLibrary(silentOnAbsent: Boolean = false) {
+        if (!repo.isReady()) return
+        launchReplacing(::libraryLoadJob) {
+            fetchLibraryCache(fromSync = false, silentOnAbsent = silentOnAbsent)
+        }
+    }
+
+    private suspend fun fetchLibraryCache(
+        fromSync: Boolean,
+        silentOnAbsent: Boolean,
+    ): Boolean {
+        val seq = ++libraryCacheSeq
+        if (!repo.isReady()) return false
+        _state.update { it.copy(libraryLoading = true) }
+        val (loansRes, shelvesRes) = withContext(Dispatchers.IO) {
+            repo.libraryLoans() to repo.libraryShelves()
+        }
+        if (seq != libraryCacheSeq) return false
+        val loansView = loansRes.getOrNull()
+        val shelvesView = shelvesRes.getOrNull()
+        if (loansView != null && shelvesView != null) {
+            val syncedAt = loansView.syncedAt.ifBlank { shelvesView.syncedAt }
+            persistPrefs {
+                preferences.libraryCacheJson = LibraryCache.encode(loansView.report, shelvesView.report, syncedAt)
+            }
+            _state.update { s ->
+                if (seq != libraryCacheSeq) return@update s
+                s.copy(
+                    libraryLoans = loansView.report,
+                    libraryShelves = shelvesView.report,
+                    librarySyncedAt = syncedAt,
+                    libraryStale = if (fromSync) false else s.libraryStale,
+                    libraryLoading = false,
+                    libraryError = null,
+                )
+            }
+            return true
+        }
+        val ex = loansRes.exceptionOrNull() ?: shelvesRes.exceptionOrNull()
+        _state.update { s ->
+            if (seq != libraryCacheSeq) return@update s
+            val code = (ex as? AppException)?.code
+            val internalNotReady = !repo.isReady() && code == 2001
+            val absent = code == 3001
+            s.copy(
+                libraryLoading = false,
+                libraryError = when {
+                    internalNotReady -> null
+                    absent && silentOnAbsent && s.libraryLoans == null && s.libraryShelves == null -> null
+                    else -> (ex as? AppException)?.displayMessage ?: "图书馆缓存读取失败"
+                },
+                libraryStale = if (fromSync && (s.libraryLoans != null || s.libraryShelves != null)) true else s.libraryStale,
+            )
+        }
+        return false
+    }
+
+    private fun syncLibrary(feedbackId: Long? = null) = launchSingleFlight(::librarySyncJob) {
+        try {
+            _state.update { it.copy(librarySyncing = true) }
+            val res = withContext(Dispatchers.IO) { repo.syncLibrary() }
+            val attemptedAt = preferences.nowElapsed()
+            lastLibrarySyncAt = attemptedAt
+            persistPrefs { preferences.lastLibrarySyncAt = attemptedAt }
+
+            res.fold(
+                onSuccess = {
+                    val refreshed = fetchLibraryCache(fromSync = true, silentOnAbsent = false)
+                    feedbackId?.let {
+                        libraryFeedback.complete(
+                            it,
+                            if (refreshed) ActionFeedback.SUCCESS else ActionFeedback.FAILURE,
+                        )
+                    }
+                    _state.update { it.copy(librarySyncing = false) }
+                },
+                onFailure = { ex ->
+                    feedbackId?.let { libraryFeedback.complete(it, actionFeedbackFor(ex)) }
+                    _state.update { s ->
+                        val hasCache = s.libraryLoans != null || s.libraryShelves != null
+                        s.copy(
+                            librarySyncing = false,
+                            libraryStale = hasCache,
+                            libraryError = if (!hasCache) {
+                                (ex as? AppException)?.displayMessage ?: "图书馆同步失败"
+                            } else {
+                                s.libraryError
+                            },
+                        )
+                    }
+                    if (feedbackId != null || (_state.value.libraryLoans == null && _state.value.libraryShelves == null)) {
+                        pushError(ex)
+                    }
+                },
+            )
+        } finally {
+            _state.update { s ->
+                if (s.librarySyncing || s.libraryLoading) {
+                    s.copy(librarySyncing = false, libraryLoading = false)
+                } else {
+                    s
+                }
+            }
+        }
+    }
+
+    private fun runLibraryWriteAction(
+        onDone: (() -> Unit)? = null,
+        block: () -> Result<com.github.echoping07.kemaolife.data.LibraryActionResult>,
+    ) {
+        val c = _state.value.credentials
+        if (c.libraryUser.isBlank() || c.libraryPassword.isBlank()) {
+            _state.update { it.copy(error = "请先在「设置 → 图书馆」配置账号与密码") }
+            return
+        }
+        if (!repo.isReady()) return
+        launchSingleFlight(::libraryActionJob) {
+            try {
+                _state.update { it.copy(libraryActing = true) }
+                val res = withContext(Dispatchers.IO) { block() }
+                res.fold(
+                    onSuccess = { actionRes ->
+                        fetchLibraryCache(fromSync = true, silentOnAbsent = true)
+                        _state.update {
+                            it.copy(
+                                libraryActing = false,
+                                error = actionRes.message.ifBlank { "操作成功" },
+                            )
+                        }
+                        onDone?.invoke()
+                    },
+                    onFailure = { ex ->
+                        _state.update { it.copy(libraryActing = false) }
+                        pushError(ex)
+                    },
+                )
+            } finally {
+                _state.update { s -> if (s.libraryActing) s.copy(libraryActing = false) else s }
+            }
+        }
+    }
+
+    fun renewLibraryLoan(renewRefcode: String) =
+        runLibraryWriteAction { repo.renewLibraryLoan(renewRefcode) }
+
+    fun createLibraryShelf(name: String, remark: String, onDone: (() -> Unit)? = null) =
+        runLibraryWriteAction(onDone = onDone) { repo.createLibraryShelf(name.trim(), remark.trim()) }
+
+    fun updateLibraryShelf(shelfId: String, name: String, remark: String, onDone: (() -> Unit)? = null) =
+        runLibraryWriteAction(onDone = onDone) { repo.updateLibraryShelf(shelfId, name.trim(), remark.trim()) }
+
+    fun deleteLibraryShelf(shelfId: String, onDone: (() -> Unit)? = null) =
+        runLibraryWriteAction(onDone = onDone) { repo.deleteLibraryShelf(shelfId) }
+
+    fun addBookToLibraryShelf(shelfId: String, bookRefcode: String, onDone: (() -> Unit)? = null) =
+        runLibraryWriteAction(onDone = onDone) { repo.addBookToLibraryShelf(shelfId, bookRefcode) }
+
+    fun removeBookFromLibraryShelf(shelfId: String, itemId: String) =
+        runLibraryWriteAction { repo.removeBookFromLibraryShelf(shelfId, itemId) }
+
     // ---- 课表 -------------------------------------------------------------
 
     /**
@@ -1636,6 +2051,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     when (target) {
                         ProbeTarget.TIMETABLE -> repo.testTimetable()
                         ProbeTarget.ELECTRICITY -> repo.testElectricity()
+                        ProbeTarget.LIBRARY -> repo.testLibrary()
                         ProbeTarget.CAMPUS -> repo.testCampus()
                     }
                 }
@@ -1683,6 +2099,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     lastElectricityAt = now
                     persistPrefs { preferences.lastElectricityAt = now }
                 }
+                ProbeTarget.LIBRARY -> Unit
                 ProbeTarget.CAMPUS -> Unit
             }
         }
@@ -1707,6 +2124,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 maybeNotifyElectricityAlert(report)
             }
+            ProbeTarget.LIBRARY -> Unit
             ProbeTarget.CAMPUS -> probe.campusStatus?.let { status ->
                 _state.update { s ->
                     if (!probeActive(id, target, s)) return@update s
@@ -2274,12 +2692,45 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
 
+                // 图书馆身份独立解耦：换图书馆账号或清空时清图书馆缓存与快照；仅改密码时清图书馆会话。
+                val libraryIdentityChanged = merged.libraryUser != previous.libraryUser ||
+                    (merged.libraryUser.isBlank() && previous.libraryPassword.isNotBlank())
+                val libraryPasswordOnlyChanged = !libraryIdentityChanged &&
+                    merged.libraryPassword != previous.libraryPassword
+                if (libraryIdentityChanged) {
+                    ++libraryCacheSeq
+                    librarySyncJob?.cancel()
+                    librarySyncJob = null
+                    libraryLoadJob?.cancel()
+                    libraryLoadJob = null
+                    libraryActionJob?.cancel()
+                    libraryActionJob = null
+                    lastLibrarySyncAt = 0L
+                    _state.update {
+                        it.copy(
+                            libraryLoans = null,
+                            libraryShelves = null,
+                            librarySyncedAt = "",
+                            libraryStale = false,
+                            librarySyncing = false,
+                            libraryLoading = false,
+                            libraryActing = false,
+                            libraryError = null,
+                        )
+                    }
+                    withPrefsIO {
+                        preferences.clearLibraryCache()
+                    }
+                }
+
                 val requestLogEnabled = _state.value.requestLogEnabled
                 val env = withContext(Dispatchers.IO) {
                     repo.init(
                         merged,
                         resetSnapshot = identityChanged,
                         requestLog = requestLogEnabled,
+                        resetLibrarySnapshot = libraryIdentityChanged,
+                        resetLibrarySession = libraryPasswordOnlyChanged,
                     )
                 }
                 _state.update {
@@ -2300,14 +2751,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 replayPendingGradesOpen()
                 replayPendingClassroomOpen()
                 replayPendingTenSkillsOpen()
-                fetchWeek(_state.value.week?.week ?: 0)
-                // 首次配置 / 换账号后立刻取一次，不必再让用户手动点刷新。
-                if (identityChanged || _state.value.week == null) maybeAutoSync(force = true)
+                replayPendingLibraryOpen()
+                if (identityChanged || _state.value.week == null) {
+                    fetchWeek(_state.value.week?.week ?: 0)
+                    maybeAutoSync(force = true)
+                }
                 if (identityChanged || _state.value.electricity == null) {
                     maybeAutoElectricity(force = true)
                 }
             }
         }
+    }
+
+    fun setLibraryInterval(minutes: Int) {
+        val clamped = AppPreferences.clamped(minutes, AppPreferences.MIN_LIBRARY_INTERVAL)
+        _state.update { it.copy(libraryInterval = clamped) }
+        persistPrefs { preferences.libraryIntervalMinutes = clamped }
     }
 
     fun setTimetableInterval(minutes: Int) {
@@ -2514,7 +2973,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 enum class CampusAction { LOGIN, LOGOUT, RELOGIN }
 
 /** 设置页「测试」覆盖的功能域。 */
-enum class ProbeTarget { TIMETABLE, ELECTRICITY, CAMPUS }
+enum class ProbeTarget { TIMETABLE, ELECTRICITY, LIBRARY, CAMPUS }
+
+/** 图书馆三个直接页签（不设「我的图书馆」二级包装）。 */
+enum class LibrarySection { SEARCH, LOANS, SHELVES }
 
 /** 一次测试的瞬时状态（弹窗打开期间有效）；id 用于淘汰过期结果。 */
 data class ProbeState(
@@ -2609,6 +3071,30 @@ data class AppState(
     val tenSkillsModuleFilter: String = "",
     val tenSkillsKindFilter: TenSkillsKindFilter = TenSkillsKindFilter.ALL,
 
+    val librarySection: LibrarySection = LibrarySection.SEARCH,
+    val libraryBranches: List<LibraryBranchOption> = emptyList(),
+    val libraryHotKeywords: List<LibraryHotKeyword> = emptyList(),
+    val libraryHotLoading: Boolean = false,
+    val librarySearchKeyword: String = "",
+    val librarySearchField: String = "title",
+    val librarySearchAvailableOnly: Boolean = false,
+    val librarySearchBranchId: String = "",
+    val librarySearchResult: LibrarySearchResult? = null,
+    val librarySearchLoading: Boolean = false,
+    val librarySearchError: String? = null,
+    val libraryBookDetailOpen: Boolean = false,
+    val libraryBookDetail: LibraryBookDetail? = null,
+    val libraryBookDetailLoading: Boolean = false,
+    val libraryBookDetailError: String? = null,
+    val libraryLoans: LibraryLoansReport? = null,
+    val libraryShelves: LibraryShelvesReport? = null,
+    val librarySyncedAt: String = "",
+    val libraryStale: Boolean = false,
+    val librarySyncing: Boolean = false,
+    val libraryLoading: Boolean = false,
+    val libraryActing: Boolean = false,
+    val libraryError: String? = null,
+
     val electricity: ElectricityReport? = null,
     val electricityLoading: Boolean = false,
 
@@ -2617,9 +3103,10 @@ data class AppState(
     val campusActing: CampusAction? = null,
     val campusSkipped: Boolean = false,
 
-    /** 两项自动查询的最小间隔（分钟），来自本地偏好；默认均为 5 分钟、下限 1 分钟。 */
+    /** 三项自动查询的最小间隔（分钟），来自本地偏好；默认均为 5 分钟、下限 1 分钟。 */
     val timetableInterval: Int = AppPreferences.DEFAULT_TIMETABLE_INTERVAL,
     val electricityInterval: Int = AppPreferences.DEFAULT_ELECTRICITY_INTERVAL,
+    val libraryInterval: Int = AppPreferences.DEFAULT_LIBRARY_INTERVAL,
     /** 电费低阈值通知配置（docs/android.md）：默认打开、电费 10 度通知，预计天数默认 3 天。 */
     val electricityAlertEnabled: Boolean = AppPreferences.DEFAULT_ELECTRICITY_ALERT_ENABLED,
     val electricityAlertMode: String = AppPreferences.ALERT_MODE_BALANCE,

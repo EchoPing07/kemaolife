@@ -1,6 +1,8 @@
 package com.github.echoping07.kemaolife.ui
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -15,10 +17,11 @@ import com.github.echoping07.kemaolife.R
 import java.util.Locale
 
 /**
- * tab3 · 教务：可扩展的教务功能入口总览页（docs/android.md）。
+ * tab3 · 服务：可扩展的校园功能入口总览页（docs/android.md）。
  *
  * 采用与设置页一致的 `CollapsingScreen` + `SettingsRow` 无背景图标列表项；
- * 提供「课程成绩」「空教室」「十项全能」三项分组入口，同步时间仅在各自二级页展示。
+ * 提供「课程成绩」「空教室」「十项全能」「图书馆」四项分组入口与「身份码」卡片，
+ * 同步时间仅在各自二级页展示。
  */
 @Composable
 internal fun AcademicScreen(
@@ -27,6 +30,7 @@ internal fun AcademicScreen(
     onOpenGrades: () -> Unit,
     onOpenClassroom: () -> Unit,
     onOpenTenSkills: () -> Unit,
+    onOpenLibrary: () -> Unit,
     bottomContentPadding: Dp = PageBottomPadding,
 ) {
     LaunchedEffect(Unit) { viewModel.onEnterAcademic() }
@@ -58,9 +62,18 @@ internal fun AcademicScreen(
         GroupGap()
         TenSkillsEntryRow(
             state = state,
-            position = GroupPosition.LAST,
+            position = GroupPosition.MIDDLE,
             onClick = onOpenTenSkills,
         )
+        GroupGap()
+        LibraryEntryRow(
+            state = state,
+            position = GroupPosition.LAST,
+            onClick = onOpenLibrary,
+        )
+
+        Spacer(Modifier.height(20.dp))
+        PickupCodeCard()
     }
 }
 
@@ -139,6 +152,32 @@ private fun TenSkillsEntryRow(
             }
             missingCredentials -> stringResource(R.string.academic_grades_missing_account)
             else -> stringResource(R.string.academic_tenskills_subtitle)
+        },
+        onClick = onClick,
+        position = position,
+    )
+}
+
+@Composable
+private fun LibraryEntryRow(
+    state: AppState,
+    position: GroupPosition,
+    onClick: () -> Unit,
+) {
+    val loans = state.libraryLoans
+    val shelves = state.libraryShelves
+
+    SettingsRow(
+        icon = TabIcons.Book,
+        title = stringResource(R.string.service_library_title),
+        supporting = if (loans != null || shelves != null) {
+            stringResource(
+                R.string.service_library_summary_inline,
+                loans?.loanCount ?: 0,
+                shelves?.shelfCount ?: 0,
+            )
+        } else {
+            stringResource(R.string.service_library_subtitle)
         },
         onClick = onClick,
         position = position,

@@ -12,7 +12,7 @@ import com.github.echoping07.kemaolife.R
  * 无界面、不进最近任务、不初始化 Go 门面、0 网络请求。
  *
  * 只接受白名单内的 [PickupDestination]（按专属 action 或 extra 解析），
- * 执行与「更多」页一致的多候选深链回退链（[openPickupCode]）后立即 `finish()`。
+ * 执行与「服务」页一致的多候选深链回退链（[openPickupCode]）后立即 `finish()`。
  */
 class PickupTrampolineActivity : Activity() {
 

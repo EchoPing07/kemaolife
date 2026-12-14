@@ -75,6 +75,7 @@ import com.github.echoping07.kemaolife.ui.FloatingNavBar
 import com.github.echoping07.kemaolife.ui.FloatingNavBarMetrics
 import com.github.echoping07.kemaolife.ui.FloatingNavItemData
 import com.github.echoping07.kemaolife.ui.GradesScreen
+import com.github.echoping07.kemaolife.ui.LibraryScreen
 import com.github.echoping07.kemaolife.ui.LocalAnimationsEnabled
 import com.github.echoping07.kemaolife.ui.MoreScreen
 import com.github.echoping07.kemaolife.ui.PageBottomPadding
@@ -325,6 +326,10 @@ private fun AppRoot(
         remember(backStack) {
             { AppBackStackOps.push(backStack, AppDestination.TenSkills) }
         }
+    val onOpenLibrary: () -> Unit =
+        remember(backStack) {
+            { AppBackStackOps.push(backStack, AppDestination.Library) }
+        }
     val onBack: () -> Unit =
         remember(backStack) {
             { AppBackStackOps.pop(backStack) }
@@ -389,6 +394,7 @@ private fun AppRoot(
                                     onOpenGrades = onOpenGrades,
                                     onOpenClassroom = onOpenClassroom,
                                     onOpenTenSkills = onOpenTenSkills,
+                                    onOpenLibrary = onOpenLibrary,
                                     onOpenSettings = onOpenSettings,
                                 )
                             }
@@ -417,6 +423,15 @@ private fun AppRoot(
                                     viewModel = viewModel,
                                     onBack = onBack,
                                     onOpenEducationSettings = { onOpenSettings(SettingsPage.EDUCATION) },
+                                )
+                            }
+
+                            AppDestination.Library -> {
+                                LibraryScreen(
+                                    state = state,
+                                    viewModel = viewModel,
+                                    onBack = onBack,
+                                    onOpenLibrarySettings = { onOpenSettings(SettingsPage.LIBRARY) },
                                 )
                             }
 
@@ -455,6 +470,7 @@ private fun HomeShell(
     onOpenGrades: () -> Unit,
     onOpenClassroom: () -> Unit,
     onOpenTenSkills: () -> Unit,
+    onOpenLibrary: () -> Unit,
     onOpenSettings: (SettingsPage) -> Unit,
 ) {
     val timetableLabel = stringResource(R.string.tab_timetable)
@@ -480,8 +496,8 @@ private fun HomeShell(
                 ),
                 FloatingNavItemData(
                     label = academicLabel,
-                    icon = TabIcons.School,
-                    selectedIcon = TabIcons.SchoolFilled,
+                    icon = TabIcons.Services,
+                    selectedIcon = TabIcons.ServicesFilled,
                     selected = tab == Tab.ACADEMIC,
                     onClick = { onSelectTab(Tab.ACADEMIC) },
                 ),
@@ -558,6 +574,7 @@ private fun HomeShell(
                                 onOpenGrades = onOpenGrades,
                                 onOpenClassroom = onOpenClassroom,
                                 onOpenTenSkills = onOpenTenSkills,
+                                onOpenLibrary = onOpenLibrary,
                                 bottomContentPadding = pageBottomPadding,
                             )
                         }

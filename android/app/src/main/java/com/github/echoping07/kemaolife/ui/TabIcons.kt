@@ -493,4 +493,69 @@ internal object TabIcons {
             "M12 16h.01",
         ))
     }
+
+    // Tabler outline/apps.svg：底栏「服务」未选中态图标。
+    val Services: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("Apps", listOf(
+            "M4 4m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z",
+            "M4 14m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z",
+            "M14 14m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z",
+            "M14 7l6 0",
+            "M17 4l0 6",
+        ))
+    }
+
+    // Tabler filled/apps.svg：底栏「服务」选中态图标。
+    val ServicesFilled: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("AppsFilled", listOf(
+            "M9 3h-4a2 2 0 0 0 -2 2v4a2 2 0 0 0 2 2h4a2 2 0 0 0 2 -2v-4a2 2 0 0 0 -2 -2z",
+            "M9 13h-4a2 2 0 0 0 -2 2v4a2 2 0 0 0 2 2h4a2 2 0 0 0 2 -2v-4a2 2 0 0 0 -2 -2z",
+            "M19 13h-4a2 2 0 0 0 -2 2v4a2 2 0 0 0 2 2h4a2 2 0 0 0 2 -2v-4a2 2 0 0 0 -2 -2z",
+            "M17 3a1 1 0 0 1 .993 .883l.007 .117v2h2a1 1 0 0 1 .117 1.993l-.117 .007h-2v2a1 1 0 0 1 -1.993 .117l-.007 -.117v-2h-2a1 1 0 0 1 -.117 -1.993l.117 -.007h2v-2a1 1 0 0 1 1 -1z",
+        ), filled = true)
+    }
+
+    // Tabler outline/book.svg：图书馆「找书」与服务入口图标。
+    val Book: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("Book", listOf(
+            "M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0",
+            "M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0",
+            "M3 6l0 13",
+            "M12 6l0 13",
+            "M21 6l0 13",
+        ))
+    }
+
+    // Tabler outline/books.svg：图书馆「书架」图标。
+    val Books: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("Books", listOf(
+            "M5 4m0 1a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1z",
+            "M9 4m0 1a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1z",
+            "M5 8h4",
+            "M9 16h4",
+            "M13.803 4.56l2.184 -.53c.562 -.135 1.133 .19 1.282 .732l3.695 13.418a1.02 1.02 0 0 1 -.634 1.219l-.133 .041l-2.184 .53c-.562 .135 -1.133 -.19 -1.282 -.732l-3.695 -13.418a1.02 1.02 0 0 1 .634 -1.219l.133 -.041z",
+            "M14 9l4 -1",
+            "M16 16l3.923 -.98",
+        ))
+    }
+
+    // Tabler outline/bookmark.svg：图书馆「借阅」与收藏书目图标。
+    val Bookmark: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("Bookmark", listOf(
+            "M18 7v14l-6 -4l-6 4v-14a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4z",
+        ))
+    }
+
+    // Tabler outline/pencil.svg：编辑个人书架图标。
+    val Pencil: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("Pencil", listOf(
+            "M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4",
+            "M13.5 6.5l4 4",
+        ))
+    }
+
+    // Tabler outline/chevron-left.svg：分页上一页图标。
+    val ChevronLeft: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("ChevronLeft", listOf("M15 6l-6 6l6 6"))
+    }
 }

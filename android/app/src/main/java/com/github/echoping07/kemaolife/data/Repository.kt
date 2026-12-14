@@ -18,8 +18,20 @@ class Repository(private val bridge: Bridge) {
     fun isReady() = bridge.isReady()
     fun readyError() = bridge.readyError()
 
-    fun init(credentials: Credentials, resetSnapshot: Boolean = false, requestLog: Boolean = false): Envelope =
-        bridge.init(credentials, resetSnapshot, requestLog)
+    fun init(
+        credentials: Credentials,
+        resetSnapshot: Boolean = false,
+        requestLog: Boolean = false,
+        resetLibrarySnapshot: Boolean = false,
+        resetLibrarySession: Boolean = false,
+    ): Envelope =
+        bridge.init(
+            credentials = credentials,
+            resetSnapshot = resetSnapshot,
+            requestLog = requestLog,
+            resetLibrarySnapshot = resetLibrarySnapshot,
+            resetLibrarySession = resetLibrarySession,
+        )
 
     // ---- 课表 -------------------------------------------------------------
 
@@ -120,6 +132,78 @@ class Repository(private val bridge: Bridge) {
                 syncedAt = syncedAt,
             )
         }
+
+    // ---- 图书馆 -----------------------------------------------------------
+
+    fun libraryBranches(): Result<List<LibraryBranchOption>> =
+        bridge.libraryBranches().toResult { parseLibraryBranches(it) }
+
+    fun libraryHotKeywords(): Result<List<LibraryHotKeyword>> =
+        bridge.libraryHotwords().toResult { parseLibraryHotKeywords(it) }
+
+    fun searchLibraryBooks(
+        keyword: String,
+        field: String = "title",
+        availableOnly: Boolean = false,
+        branchId: String = "",
+        page: Int = 1,
+        pageSize: Int = 20,
+    ): Result<LibrarySearchResult> =
+        bridge.librarySearch(
+            keyword = keyword,
+            field = field,
+            availableOnly = availableOnly,
+            branchId = branchId,
+            page = page,
+            pageSize = pageSize,
+        ).toResult { LibrarySearchResult.from(it) }
+
+    fun libraryBookDetail(refcode: String): Result<LibraryBookDetail> =
+        bridge.libraryDetail(refcode).toResult { LibraryBookDetail.from(it) }
+
+    fun syncLibrary(): Result<LibrarySyncResult> =
+        bridge.librarySync().toResult { LibrarySyncResult.from(it) }
+
+    fun testLibrary(): Result<ProbeResult> =
+        bridge.libraryProbe().toResult { ProbeResult.from(it) }
+
+    fun libraryLoans(): Result<LibraryLoansView> =
+        bridge.libraryLoans().toResult { env, data ->
+            val report = LibraryLoansReport.from(data)
+            val syncedAt = env.syncedAt.ifBlank { report.syncedAt }
+            LibraryLoansView(
+                report = if (report.syncedAt.isBlank()) report.copy(syncedAt = syncedAt) else report,
+                syncedAt = syncedAt,
+            )
+        }
+
+    fun libraryShelves(): Result<LibraryShelvesView> =
+        bridge.libraryShelves().toResult { env, data ->
+            val report = LibraryShelvesReport.from(data)
+            val syncedAt = env.syncedAt.ifBlank { report.syncedAt }
+            LibraryShelvesView(
+                report = if (report.syncedAt.isBlank()) report.copy(syncedAt = syncedAt) else report,
+                syncedAt = syncedAt,
+            )
+        }
+
+    fun renewLibraryLoan(refcode: String): Result<LibraryActionResult> =
+        bridge.libraryLoanRenew(refcode).toResult { LibraryActionResult.from(it) }
+
+    fun createLibraryShelf(name: String, remark: String = ""): Result<LibraryActionResult> =
+        bridge.libraryShelfCreate(name, remark).toResult { LibraryActionResult.from(it) }
+
+    fun updateLibraryShelf(shelfId: String, name: String, remark: String = ""): Result<LibraryActionResult> =
+        bridge.libraryShelfUpdate(shelfId, name, remark).toResult { LibraryActionResult.from(it) }
+
+    fun deleteLibraryShelf(shelfId: String): Result<LibraryActionResult> =
+        bridge.libraryShelfDelete(shelfId).toResult { LibraryActionResult.from(it) }
+
+    fun addBookToLibraryShelf(shelfId: String, bookRefcode: String): Result<LibraryActionResult> =
+        bridge.libraryShelfAddBook(shelfId, bookRefcode).toResult { LibraryActionResult.from(it) }
+
+    fun removeBookFromLibraryShelf(shelfId: String, itemId: String): Result<LibraryActionResult> =
+        bridge.libraryShelfRemoveBook(shelfId, itemId).toResult { LibraryActionResult.from(it) }
 
     // ---- 电费 -------------------------------------------------------------
 
@@ -237,6 +321,18 @@ data class GradesView(
 /** 十项全能查询响应：DTO + 快照同步时间（`CacheOnly`，0 请求）。 */
 data class TenSkillsView(
     val report: TenSkillsReport,
+    val syncedAt: String,
+)
+
+/** 图书馆在借/历史查询响应：DTO + 快照同步时间（`CacheOnly`，0 请求）。 */
+data class LibraryLoansView(
+    val report: LibraryLoansReport,
+    val syncedAt: String,
+)
+
+/** 图书馆书架查询响应：DTO + 快照同步时间（`CacheOnly`，0 请求）。 */
+data class LibraryShelvesView(
+    val report: LibraryShelvesReport,
     val syncedAt: String,
 )
 

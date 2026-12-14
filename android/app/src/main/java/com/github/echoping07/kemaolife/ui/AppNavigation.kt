@@ -28,6 +28,7 @@ import kotlin.math.sqrt
 enum class SettingsPage(val routeId: String) {
     EDUCATION("settings/education"),
     ELECTRICITY("settings/electricity"),
+    LIBRARY("settings/library"),
     CAMPUS("settings/campus"),
     APPEARANCE("settings/appearance"),
     ABOUT("settings/about"),
@@ -60,6 +61,10 @@ sealed interface AppDestination : NavKey {
         override val routeId: String = "academic/tenskills"
     }
 
+    data object Library : AppDestination {
+        override val routeId: String = "academic/library"
+    }
+
     data class Settings(val page: SettingsPage) : AppDestination {
         override val routeId: String
             get() = page.routeId
@@ -74,6 +79,7 @@ sealed interface AppDestination : NavKey {
             Grades.routeId -> Grades
             Classroom.routeId -> Classroom
             TenSkills.routeId -> TenSkills
+            Library.routeId -> Library
             else -> settingsById[id]?.let(AppDestination::Settings)
         }
     }

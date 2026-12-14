@@ -133,6 +133,7 @@ internal fun SettingsChildScreen(
     when (page) {
         SettingsPage.EDUCATION -> EducationSettings(state, viewModel, onBack, fabBottomPadding)
         SettingsPage.ELECTRICITY -> ElectricitySettings(state, viewModel, onBack, fabBottomPadding)
+        SettingsPage.LIBRARY -> LibrarySettings(state, viewModel, onBack, fabBottomPadding)
         SettingsPage.CAMPUS -> CampusSettings(state, viewModel, onBack, fabBottomPadding)
         SettingsPage.APPEARANCE -> {
             CollapsingScreen(
@@ -242,6 +243,19 @@ private fun SettingsOverview(
                     stringResource(R.string.settings_electricity_own_account)
                 },
             onClick = { onOpen(SettingsPage.ELECTRICITY) },
+            position = GroupPosition.MIDDLE,
+        )
+        GroupGap()
+        SettingsRow(
+            icon = TabIcons.Book,
+            title = stringResource(R.string.section_library),
+            supporting =
+                if (state.credentials.libraryUser.isBlank()) {
+                    stringResource(R.string.settings_not_configured)
+                } else {
+                    stringResource(R.string.settings_library_configured)
+                },
+            onClick = { onOpen(SettingsPage.LIBRARY) },
             position = GroupPosition.MIDDLE,
         )
         GroupGap()
@@ -877,6 +891,75 @@ private tailrec fun Context.findActivity(): Activity? =
         is ContextWrapper -> baseContext.findActivity()
         else -> null
     }
+
+@Composable
+private fun LibrarySettings(
+    state: AppState,
+    viewModel: AppViewModel,
+    onBack: () -> Unit,
+    bottomContentPadding: Dp,
+) {
+    var user by remember(state.credentials.libraryUser) { mutableStateOf(state.credentials.libraryUser) }
+    var password by remember { mutableStateOf("") }
+    var interval by remember(state.libraryInterval) { mutableStateOf(state.libraryInterval.toString()) }
+
+    DomainSettingsScreen(
+        title = stringResource(R.string.section_library),
+        probeTarget = ProbeTarget.LIBRARY,
+        state = state,
+        viewModel = viewModel,
+        onBack = onBack,
+        bottomContentPadding = bottomContentPadding,
+        onSaved = { password = "" },
+        onSave = {
+            val account = user.trim()
+            val pwd = password
+            viewModel.updateCredentials {
+                it.copy(libraryUser = account, libraryPassword = pwd)
+            }
+            viewModel.setLibraryInterval(
+                interval.toIntOrNull() ?: AppPreferences.DEFAULT_LIBRARY_INTERVAL,
+            )
+            interval = viewModel.state.value.libraryInterval.toString()
+        },
+    ) {
+        SettingsGroupLabel(stringResource(R.string.settings_group_configuration))
+        SettingsFormCard {
+            AppTextField(
+                value = user,
+                onValueChange = { user = it },
+                label = stringResource(R.string.field_library_user),
+                leadingIcon = TabIcons.User,
+                supporting = stringResource(R.string.field_library_account_hint),
+            )
+            Spacer(Modifier.height(14.dp))
+            AppTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = stringResource(R.string.field_library_password),
+                leadingIcon = TabIcons.Lock,
+                isPassword = true,
+                supporting = stringResource(R.string.password_kept_hint),
+                imeAction = ImeAction.Done,
+            )
+        }
+
+        SettingsGroupLabel(stringResource(R.string.settings_group_advanced))
+        SettingsFormCard(position = GroupPosition.ONLY) {
+            IntervalField(
+                value = interval,
+                onValueChange = { interval = it },
+                label = stringResource(R.string.field_min_interval),
+                supporting =
+                    stringResource(
+                        R.string.interval_hint_library,
+                        AppPreferences.MIN_LIBRARY_INTERVAL,
+                    ),
+                minimum = AppPreferences.MIN_LIBRARY_INTERVAL,
+            )
+        }
+    }
+}
 
 @Composable
 private fun CampusSettings(

@@ -79,10 +79,10 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * tab2 · 更多：今日概览 + 电费 + 校园网 + 取件码跳转（docs/android.md）。
+ * tab2 · 速览：今日概览 + 电费 + 校园网（docs/android.md）。
  *
- * 前三块都是「只读 + 手动刷新」：Android 不做后台、不做定时提醒，
- * 所以每次进入本页才拉数据，离开即停。取件码卡片是纯深链跳转，不发请求。
+ * 三块都是「只读 + 手动刷新」：Android 不做后台、不做定时提醒，
+ * 所以每次进入本页才拉数据，离开即停。身份码卡片已归入「服务」页。
  *
  * 排版按「一眼能读」组织：余额是整个页面的视觉重心（headline 大数字），
  * 其余信息降级为 label；同类信息不再各包一张描边卡片，而是统一 filled card +
@@ -119,9 +119,6 @@ internal fun MoreScreen(
 
         Spacer(Modifier.height(16.dp))
         CampusCard(state, viewModel)
-
-        Spacer(Modifier.height(16.dp))
-        PickupCodeCard()
     }
 }
 
@@ -858,9 +855,9 @@ private fun CampusButton(
     }
 }
 
-/** 取件码卡片：两个深链跳转按钮 + 添加到桌面快捷方式，不拉数据、无刷新动作（docs/android.md tab2）。 */
+/** 身份码卡片：两个深链跳转按钮 + 添加到桌面快捷方式，不拉数据、无刷新动作（docs/android.md tab3）。 */
 @Composable
-private fun PickupCodeCard() {
+internal fun PickupCodeCard() {
     val context = LocalContext.current
     var showPinSheet by remember { mutableStateOf(false) }
 

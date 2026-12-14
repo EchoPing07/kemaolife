@@ -8,8 +8,8 @@ import android.widget.Toast
 import com.github.echoping07.kemaolife.R
 
 /**
- * 取件码深链（api-docs/004）：纯呈现层跳转，不发请求、不读凭据、不新增门面 op。
- * 链接整理自 pickup-code-launcher 的公开实现，全部是公开 scheme / 官方 H5 地址，
+ * 身份码深链（api-docs/004）：纯呈现层跳转，不发请求、不读凭据、不新增门面 op。
+ * 链接整理自公开实现，全部是公开 scheme / 官方 H5 地址，
  * 不拼任何本机数据（学号 / 快照 / 日志）。
  */
 internal enum class PickupDestination(

@@ -54,6 +54,11 @@ class CredentialStore(private val context: Context) {
     fun save(next: Credentials, previous: Credentials): Credentials {
         val merged = next.copy(
             eduPassword = next.eduPassword.ifBlank { previous.eduPassword },
+            libraryPassword = if (next.libraryUser.isBlank()) {
+                ""
+            } else {
+                next.libraryPassword.ifBlank { previous.libraryPassword }
+            },
             campusPassword = next.campusPassword.ifBlank { previous.campusPassword },
         )
         persist(merged)
@@ -94,12 +99,14 @@ class CredentialStore(private val context: Context) {
         .put("electricityInheritEducation", electricityInheritEducation)
         .put("electricityStudentId", electricityStudentId)
         .put("customerCode", customerCode)
+        .put("libraryUser", libraryUser)
+        .put("libraryPassword", libraryPassword)
         .put("campusUser", campusUser)
         .put("campusPassword", campusPassword)
         .put("campusFingerprint", campusFingerprint)
 
-    // 老存档没有电费字段：缺 `electricityInheritEducation` 时按「继承」处理，
-    // 与设置页默认值一致，保证老用户升级后行为不变。
+    // 老存档没有电费/图书馆字段：缺 `electricityInheritEducation` 时按「继承」处理，
+    // 缺图书馆字段时回落空串，保证老用户升级后行为不变。
     private fun fromJson(obj: JSONObject) = Credentials(
         studentId = obj.optString("studentId"),
         eduPassword = obj.optString("eduPassword"),
@@ -110,6 +117,8 @@ class CredentialStore(private val context: Context) {
         },
         electricityStudentId = obj.optString("electricityStudentId"),
         customerCode = obj.optString("customerCode").ifBlank { Credentials.DEFAULT_CUSTOMER_CODE },
+        libraryUser = obj.optString("libraryUser"),
+        libraryPassword = obj.optString("libraryPassword"),
         campusUser = obj.optString("campusUser"),
         campusPassword = obj.optString("campusPassword"),
         campusFingerprint = obj.optString("campusFingerprint"),

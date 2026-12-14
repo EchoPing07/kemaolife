@@ -827,3 +827,339 @@ data class TenSkillsSyncResult(
         )
     }
 }
+
+// ---- 图书馆（docs/contract.md §7.8） --------------------------------------
+
+/** 馆藏地选项（`library.branches`）。 */
+data class LibraryBranchOption(
+    val id: String,
+    val name: String,
+) {
+    companion object {
+        fun from(obj: JSONObject): LibraryBranchOption = LibraryBranchOption(
+            id = obj.optString("id"),
+            name = obj.optString("name"),
+        )
+    }
+}
+
+/** 热门检索词（`library.hotwords`）。 */
+data class LibraryHotKeyword(
+    val keyword: String,
+    val count: Int = 0,
+) {
+    companion object {
+        fun from(obj: JSONObject): LibraryHotKeyword = LibraryHotKeyword(
+            keyword = obj.optString("keyword"),
+            count = obj.optInt("count", 0),
+        )
+    }
+}
+
+/** 公开书目检索单条概要（`LibraryBookSummary`）。 */
+data class LibraryBookSummary(
+    val refcode: String,
+    val docType: String = "",
+    val title: String,
+    val callNo: String = "",
+    val author: String = "",
+    val publisher: String = "",
+    val pubYear: String = "",
+    val isbn: String = "",
+    val totalCopies: Int = 0,
+    val availableCopies: Int = 0,
+) {
+    companion object {
+        fun from(obj: JSONObject): LibraryBookSummary = LibraryBookSummary(
+            refcode = obj.optString("refcode"),
+            docType = obj.optString("docType"),
+            title = obj.optString("title"),
+            callNo = obj.optString("callNo"),
+            author = obj.optString("author"),
+            publisher = obj.optString("publisher"),
+            pubYear = obj.optString("pubYear"),
+            isbn = obj.optString("isbn"),
+            totalCopies = obj.optInt("totalCopies", 0),
+            availableCopies = obj.optInt("availableCopies", 0),
+        )
+    }
+}
+
+/** `library.search` 的分页结果。 */
+data class LibrarySearchResult(
+    val keyword: String = "",
+    val field: String = "title",
+    val availableOnly: Boolean = false,
+    val branchId: String = "",
+    val page: Int = 1,
+    val totalPages: Int = 0,
+    val pageSize: Int = 20,
+    val items: List<LibraryBookSummary> = emptyList(),
+) {
+    companion object {
+        fun from(obj: JSONObject): LibrarySearchResult = LibrarySearchResult(
+            keyword = obj.optString("keyword"),
+            field = obj.optString("field", "title").ifBlank { "title" },
+            availableOnly = obj.optBoolean("availableOnly", false),
+            branchId = obj.optString("branchId"),
+            page = obj.optInt("page", 1),
+            totalPages = obj.optInt("totalPages", 0),
+            pageSize = obj.optInt("pageSize", 20),
+            items = obj.optJSONArray("items").mapObjects { LibraryBookSummary.from(it) },
+        )
+    }
+}
+
+/** 单册馆藏复本明细（`LibraryHolding`）。 */
+data class LibraryHolding(
+    val barcode: String = "",
+    val callNo: String = "",
+    val branchName: String = "",
+    val shelfNo: String = "",
+    val magazineNo: String = "",
+    val state: String = "",
+    val circulation: String = "",
+    val docType: String = "",
+    val available: Boolean = false,
+) {
+    companion object {
+        fun from(obj: JSONObject): LibraryHolding = LibraryHolding(
+            barcode = obj.optString("barcode"),
+            callNo = obj.optString("callNo"),
+            branchName = obj.optString("branchName"),
+            shelfNo = obj.optString("shelfNo"),
+            magazineNo = obj.optString("magazineNo"),
+            state = obj.optString("state"),
+            circulation = obj.optString("circulation"),
+            docType = obj.optString("docType"),
+            available = obj.optBoolean("available", false),
+        )
+    }
+}
+
+/** `library.detail` 的完整书目详情与复本。 */
+data class LibraryBookDetail(
+    val refcode: String,
+    val docType: String = "",
+    val views: Int = 0,
+    val title: String,
+    val author: String = "",
+    val personalAuthor: String = "",
+    val publisher: String = "",
+    val pubYear: String = "",
+    val isbn: String = "",
+    val price: String = "",
+    val physicalDesc: String = "",
+    val subject: String = "",
+    val classNo: String = "",
+    val summary: String = "",
+    val callNo: String = "",
+    val ratingVotes: Int = 0,
+    val totalCopies: Int = 0,
+    val availableCopies: Int = 0,
+    val holdings: List<LibraryHolding> = emptyList(),
+) {
+    companion object {
+        fun from(obj: JSONObject): LibraryBookDetail = LibraryBookDetail(
+            refcode = obj.optString("refcode"),
+            docType = obj.optString("docType"),
+            views = obj.optInt("views", 0),
+            title = obj.optString("title"),
+            author = obj.optString("author"),
+            personalAuthor = obj.optString("personalAuthor"),
+            publisher = obj.optString("publisher"),
+            pubYear = obj.optString("pubYear"),
+            isbn = obj.optString("isbn"),
+            price = obj.optString("price"),
+            physicalDesc = obj.optString("physicalDesc"),
+            subject = obj.optString("subject"),
+            classNo = obj.optString("classNo"),
+            summary = obj.optString("summary"),
+            callNo = obj.optString("callNo"),
+            ratingVotes = obj.optInt("ratingVotes", 0),
+            totalCopies = obj.optInt("totalCopies", 0),
+            availableCopies = obj.optInt("availableCopies", 0),
+            holdings = obj.optJSONArray("holdings").mapObjects { LibraryHolding.from(it) },
+        )
+    }
+}
+
+/** 当前在借单条记录（`LibraryLoan`）。 */
+data class LibraryLoan(
+    val renewRefcode: String = "",
+    val bookRefcode: String = "",
+    val barcode: String = "",
+    val title: String = "",
+    val author: String = "",
+    val borrowDate: String = "",
+    val dueDate: String = "",
+    val renewCount: Int = 0,
+    val renewable: Boolean = false,
+    val daysRemaining: Int? = null,
+    val overdue: Boolean = false,
+) {
+    companion object {
+        fun from(obj: JSONObject): LibraryLoan = LibraryLoan(
+            renewRefcode = obj.optString("renewRefcode"),
+            bookRefcode = obj.optString("bookRefcode"),
+            barcode = obj.optString("barcode"),
+            title = obj.optString("title"),
+            author = obj.optString("author"),
+            borrowDate = obj.optString("borrowDate"),
+            dueDate = obj.optString("dueDate"),
+            renewCount = obj.optInt("renewCount", 0),
+            renewable = obj.optBoolean("renewable", false),
+            daysRemaining = if (obj.has("daysRemaining") && !obj.isNull("daysRemaining")) {
+                obj.optInt("daysRemaining")
+            } else {
+                null
+            },
+            overdue = obj.optBoolean("overdue", false),
+        )
+    }
+}
+
+/** 借阅历史单条记录（`LibraryBorrowHistoryItem`）。 */
+data class LibraryBorrowHistoryItem(
+    val bookRefcode: String = "",
+    val barcode: String = "",
+    val title: String = "",
+    val author: String = "",
+    val borrowDate: String = "",
+    val returnDate: String = "",
+    val branchName: String = "",
+) {
+    companion object {
+        fun from(obj: JSONObject): LibraryBorrowHistoryItem = LibraryBorrowHistoryItem(
+            bookRefcode = obj.optString("bookRefcode"),
+            barcode = obj.optString("barcode"),
+            title = obj.optString("title"),
+            author = obj.optString("author"),
+            borrowDate = obj.optString("borrowDate"),
+            returnDate = obj.optString("returnDate"),
+            branchName = obj.optString("branchName"),
+        )
+    }
+}
+
+/** `library.loans` 的 `data`（在借 + 借阅历史）。 */
+data class LibraryLoansReport(
+    val syncedAt: String = "",
+    val loanCount: Int = 0,
+    val historyCount: Int = 0,
+    val loans: List<LibraryLoan> = emptyList(),
+    val history: List<LibraryBorrowHistoryItem> = emptyList(),
+) {
+    companion object {
+        fun from(obj: JSONObject): LibraryLoansReport = LibraryLoansReport(
+            syncedAt = obj.optString("syncedAt"),
+            loanCount = obj.optInt("loanCount", 0),
+            historyCount = obj.optInt("historyCount", 0),
+            loans = obj.optJSONArray("loans").mapObjects { LibraryLoan.from(it) },
+            history = obj.optJSONArray("history").mapObjects { LibraryBorrowHistoryItem.from(it) },
+        )
+    }
+}
+
+/** 书架内单条收藏书目（`LibraryShelfItem`）。 */
+data class LibraryShelfItem(
+    val itemId: String = "",
+    val bookRefcode: String = "",
+    val title: String = "",
+    val author: String = "",
+    val publisher: String = "",
+    val pubYear: String = "",
+    val callNo: String = "",
+) {
+    companion object {
+        fun from(obj: JSONObject): LibraryShelfItem = LibraryShelfItem(
+            itemId = obj.optString("itemId"),
+            bookRefcode = obj.optString("bookRefcode"),
+            title = obj.optString("title"),
+            author = obj.optString("author"),
+            publisher = obj.optString("publisher"),
+            pubYear = obj.optString("pubYear"),
+            callNo = obj.optString("callNo"),
+        )
+    }
+}
+
+/** 个人书架及架内书目（`LibraryShelf`）。 */
+data class LibraryShelf(
+    val id: String = "",
+    val name: String = "",
+    val bookCount: Int = 0,
+    val createdAt: String = "",
+    val remark: String = "",
+    val items: List<LibraryShelfItem> = emptyList(),
+) {
+    companion object {
+        fun from(obj: JSONObject): LibraryShelf = LibraryShelf(
+            id = obj.optString("id"),
+            name = obj.optString("name"),
+            bookCount = obj.optInt("bookCount", 0),
+            createdAt = obj.optString("createdAt"),
+            remark = obj.optString("remark"),
+            items = obj.optJSONArray("items").mapObjects { LibraryShelfItem.from(it) },
+        )
+    }
+}
+
+/** `library.shelves` 的 `data`。 */
+data class LibraryShelvesReport(
+    val syncedAt: String = "",
+    val shelfCount: Int = 0,
+    val shelves: List<LibraryShelf> = emptyList(),
+) {
+    companion object {
+        fun from(obj: JSONObject): LibraryShelvesReport = LibraryShelvesReport(
+            syncedAt = obj.optString("syncedAt"),
+            shelfCount = obj.optInt("shelfCount", 0),
+            shelves = obj.optJSONArray("shelves").mapObjects { LibraryShelf.from(it) },
+        )
+    }
+}
+
+/** `library.sync` 的 `data`。 */
+data class LibrarySyncResult(
+    val syncedAt: String = "",
+    val loanCount: Int = 0,
+    val historyCount: Int = 0,
+    val shelfCount: Int = 0,
+    val shelfBookCount: Int = 0,
+) {
+    companion object {
+        fun from(obj: JSONObject): LibrarySyncResult = LibrarySyncResult(
+            syncedAt = obj.optString("syncedAt"),
+            loanCount = obj.optInt("loanCount", 0),
+            historyCount = obj.optInt("historyCount", 0),
+            shelfCount = obj.optInt("shelfCount", 0),
+            shelfBookCount = obj.optInt("shelfBookCount", 0),
+        )
+    }
+}
+
+/** `library.loan.renew` / `library.shelf.*` 的 `data`。 */
+data class LibraryActionResult(
+    val ok: Boolean = false,
+    val action: String = "",
+    val message: String = "",
+    val syncedAt: String = "",
+) {
+    companion object {
+        fun from(obj: JSONObject): LibraryActionResult = LibraryActionResult(
+            ok = obj.optBoolean("ok", false),
+            action = obj.optString("action"),
+            message = obj.optString("message"),
+            syncedAt = obj.optString("syncedAt"),
+        )
+    }
+}
+
+/** 解析 `library.branches` 的 `{ "branches": [...] }`。 */
+internal fun parseLibraryBranches(obj: JSONObject): List<LibraryBranchOption> =
+    obj.optJSONArray("branches").mapObjects { LibraryBranchOption.from(it) }
+
+/** 解析 `library.hotwords` 的 `{ "items": [...] }`。 */
+internal fun parseLibraryHotKeywords(obj: JSONObject): List<LibraryHotKeyword> =
+    obj.optJSONArray("items").mapObjects { LibraryHotKeyword.from(it) }

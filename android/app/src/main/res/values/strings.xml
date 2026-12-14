@@ -4,8 +4,8 @@
 
     <!-- 底栏四个 tab（docs/android.md）。 -->
     <string name="tab_timetable">课表</string>
-    <string name="tab_more">更多</string>
-    <string name="tab_academic">教务</string>
+    <string name="tab_more">速览</string>
+    <string name="tab_academic">服务</string>
     <string name="tab_settings">设置</string>
 
     <!-- 课表。 -->
@@ -45,19 +45,19 @@
     <string name="data_collected_at">数据截至 %1$s</string>
     <string name="data_collected_at_plain">数据截至</string>
 
-    <!-- 更多页。 -->
+    <!-- 速览页与服务页身份码卡片。 -->
     <string name="section_today">今日课表</string>
     <string name="section_electricity">电费</string>
     <string name="section_campusnet">校园网</string>
-    <string name="section_pickup">取件码</string>
-    <string name="pickup_hint">跳转对应 App 的取件码页</string>
+    <string name="section_pickup">身份码</string>
+    <string name="pickup_hint">跳转对应 App 的身份码页</string>
     <string name="pickup_taobao">淘宝</string>
     <string name="pickup_pinduoduo">拼多多</string>
-    <string name="pickup_open_failed">暂时无法打开%1$s取件码</string>
+    <string name="pickup_open_failed">暂时无法打开%1$s身份码</string>
     <string name="pickup_add_to_home">添加到桌面</string>
     <string name="pickup_pin_sheet_hint">在桌面创建原生尺寸图标，也可长按应用图标拖拽添加</string>
-    <string name="pickup_pin_taobao_desc">桌面直达淘宝取件码页</string>
-    <string name="pickup_pin_pinduoduo_desc">桌面直达拼多多取件码页</string>
+    <string name="pickup_pin_taobao_desc">桌面直达淘宝身份码页</string>
+    <string name="pickup_pin_pinduoduo_desc">桌面直达拼多多身份码页</string>
     <string name="pickup_pin_unsupported">当前桌面不支持创建快捷方式，可长按应用图标拖拽添加</string>
     <string name="pickup_pin_failed">无法添加到桌面，请检查桌面快捷方式权限或长按应用图标添加</string>
     <string name="electricity_not_queried">尚未查询</string>
@@ -90,7 +90,7 @@
     <string name="action_failed">操作失败</string>
     <string name="action_unavailable">请先检查配置或网络条件</string>
 
-    <!-- 设置页：总览 + 教务 / 电费 / 校园网三个二级页。 -->
+    <!-- 设置页：总览 + 教务 / 电费 / 图书馆 / 校园网四个二级页。 -->
     <string name="settings_accounts">账号与服务</string>
     <string name="settings_group_configuration">配置</string>
     <string name="settings_group_notification">通知</string>
@@ -99,6 +99,7 @@
     <string name="settings_edu_configured">教务账号已配置</string>
     <string name="settings_electricity_inherited">继承教务学号</string>
     <string name="settings_electricity_own_account">使用独立学号</string>
+    <string name="settings_library_configured">图书馆账号已配置</string>
     <string name="settings_campus_configured">校园网账号已配置</string>
     <string name="action_back">返回</string>
     <string name="settings_personalization">个性化</string>
@@ -192,10 +193,14 @@
     <string name="campus_mac">MAC</string>
     <string name="section_edu">教务</string>
     <string name="section_power">电费</string>
+    <string name="section_library">图书馆</string>
     <string name="section_portal">校园网</string>
     <string name="field_student_id">学号</string>
     <string name="field_edu_password">教务密码</string>
     <string name="field_customer_code">学校代码</string>
+    <string name="field_library_user">图书馆账号</string>
+    <string name="field_library_password">图书馆密码</string>
+    <string name="field_library_account_hint">一般为学号，初始密码通常为身份证后 6 位</string>
     <string name="field_campus_user">校园网账号</string>
     <string name="field_campus_password">校园网密码</string>
     <string name="field_campus_fingerprint">浏览器指纹</string>
@@ -236,6 +241,7 @@
     <string name="password_kept_hint">留空表示不修改</string>
     <string name="interval_hint_education">自动同步的最小间隔，最少 %1$d 分钟；手动刷新不受限制。</string>
     <string name="interval_hint_electricity">自动查询的最小间隔，最少 %1$d 分钟；手动查询不受限制。</string>
+    <string name="interval_hint_library">进入借阅或书架时自动同步的最小间隔，最少 %1$d 分钟；手动刷新不受限制。</string>
     <string name="interval_clamped">低于下限，将按 %1$d %2$s 生效</string>
 
     <!-- 测试弹窗：*.probe 的结构化回报。 -->
@@ -263,8 +269,8 @@
     <string name="action_expand">展开</string>
     <string name="action_collapse">收起</string>
     <string name="loading">加载中…</string>
-    <!-- 教务页与课程成绩二级页（docs/android.md）。 -->
-    <string name="academic_services_group">教务服务</string>
+    <!-- 服务页与课程成绩二级页（docs/android.md）。 -->
+    <string name="academic_services_group">校园服务</string>
     <string name="academic_grades_title">课程成绩</string>
     <string name="academic_grades_subtitle">查看各学期成绩、绩点与学分汇总</string>
     <string name="academic_grades_summary_inline">GPA %1$s · 总学分 %2$s · %3$d 门</string>
@@ -308,12 +314,87 @@
     <string name="grades_passed">及格</string>
     <string name="grades_failed">不及格 / 未通过</string>
 
-    <!-- 教务页新增入口：空教室与十项全能。 -->
+    <!-- 教务页新增入口：空教室、十项全能与图书馆。 -->
     <string name="academic_classroom_title">空教室</string>
     <string name="academic_classroom_subtitle">按校区与节次查询空闲教室</string>
     <string name="academic_tenskills_title">十项全能</string>
     <string name="academic_tenskills_subtitle">第二课堂五育积分与达标进度</string>
     <string name="academic_tenskills_summary_inline">总分 %1$s · 达标 %2$d/%3$d</string>
+    <string name="service_library_title">图书馆</string>
+    <string name="service_library_subtitle">馆藏找书、在借续借与个人书架</string>
+    <string name="service_library_summary_inline">在借 %1$d 本 · 书架 %2$d 个</string>
+
+    <!-- 图书馆二级页（找书 / 借阅 / 书架）。 -->
+    <string name="library_tab_search">找书</string>
+    <string name="library_tab_loans">借阅</string>
+    <string name="library_tab_shelves">书架</string>
+    <string name="library_search_placeholder">输入书名、作者、ISBN 或索书号</string>
+    <string name="library_search_action">检索</string>
+    <string name="library_filter_field">检索字段</string>
+    <string name="library_filter_branch">馆藏地</string>
+    <string name="library_filter_available">仅看可借</string>
+    <string name="library_all_branches">全部馆藏地</string>
+    <string name="library_pick_field">选择检索字段</string>
+    <string name="library_pick_branch">选择馆藏地</string>
+    <string name="library_hot_keywords">近期热门</string>
+    <string name="library_search_idle_hint">输入关键词或点选上方热门词，即可实时检索馆藏图书（无需登录）</string>
+    <string name="library_search_empty">没有找到相关馆藏图书</string>
+    <string name="library_copies_badge">可借 %1$d/%2$d</string>
+    <string name="library_page_indicator">第 %1$d / %2$d 页</string>
+    <string name="library_page_prev">上一页</string>
+    <string name="library_page_next">下一页</string>
+    <string name="library_detail_title">书目详情</string>
+    <string name="library_detail_holdings">馆藏复本（可借 %1$d / 共 %2$d 册）</string>
+    <string name="library_detail_no_holdings">暂无馆藏复本记录</string>
+    <string name="library_detail_collect">收藏到书架</string>
+    <string name="library_detail_author">责任者</string>
+    <string name="library_detail_publisher">出版社</string>
+    <string name="library_detail_isbn">ISBN</string>
+    <string name="library_detail_call_no">索书号</string>
+    <string name="library_detail_class_no">分类号</string>
+    <string name="library_detail_subject">主题</string>
+    <string name="library_detail_price">定价</string>
+    <string name="library_detail_physical">载体形态</string>
+    <string name="library_detail_summary">内容提要</string>
+    <string name="library_holding_available">可借</string>
+    <string name="library_holding_unavailable">借出/不可借</string>
+    <string name="library_holding_barcode">条码 %1$s</string>
+    <string name="library_holding_shelf">架位 %1$s</string>
+    <string name="library_loans_current_title">当前在借</string>
+    <string name="library_loans_history_title">借阅历史</string>
+    <string name="library_loans_current_count">在借 %1$d 本</string>
+    <string name="library_loans_history_count">历史 %1$d 条</string>
+    <string name="library_loans_empty">当前没有在借图书</string>
+    <string name="library_history_empty">暂无借阅历史记录</string>
+    <string name="library_history_filter_hint">筛选借阅历史（题名 / 作者 / 条码）</string>
+    <string name="library_loan_due">应还 %1$s</string>
+    <string name="library_loan_borrow">借于 %1$s</string>
+    <string name="library_loan_return">归还 %1$s</string>
+    <string name="library_loan_renew_count">已续借 %1$d 次</string>
+    <string name="library_loan_days_left">剩 %1$d 天</string>
+    <string name="library_loan_due_today">今日到期</string>
+    <string name="library_loan_overdue">已逾期 %1$d 天</string>
+    <string name="library_loan_overdue_plain">已逾期</string>
+    <string name="library_loan_renew">续借</string>
+    <string name="library_loan_renew_confirm_title">确认续借</string>
+    <string name="library_loan_renew_confirm_body">确定续借《%1$s》吗？</string>
+    <string name="library_shelves_create">新建书架</string>
+    <string name="library_shelves_edit">编辑书架</string>
+    <string name="library_shelves_delete">删除书架</string>
+    <string name="library_shelves_delete_confirm">确定删除书架「%1$s」吗？架内收藏记录会一并移除。</string>
+    <string name="library_shelves_name_label">书架名称</string>
+    <string name="library_shelves_remark_label">备注（可选）</string>
+    <string name="library_shelves_empty">还没有个人书架，点击上方按钮新建一个</string>
+    <string name="library_shelves_items_empty">该书架里还没有收藏书目</string>
+    <string name="library_shelves_book_count">%1$d 本</string>
+    <string name="library_shelves_remove_book">移出</string>
+    <string name="library_shelves_pick_title">收藏到书架</string>
+    <string name="library_shelves_pick_subtitle">选择要收藏《%1$s》的个人书架</string>
+    <string name="library_missing_credentials">配置图书馆账号与密码后，即可同步查看在借图书、续借与个人书架</string>
+    <string name="library_go_settings">前往图书馆设置</string>
+    <string name="library_empty_cache">本机还没有图书馆缓存，点击刷新同步在借与书架</string>
+    <string name="library_action_confirm">确定</string>
+    <string name="library_action_delete">删除</string>
 
     <!-- 空教室二级页。 -->
     <string name="classroom_missing_credentials">配置教务学号与密码后，即可按校区与节次实时查询空闲教室</string>
@@ -384,7 +465,7 @@
     <!-- 课表空态：不把内部初始化状态摊到课表位，只给可操作的引导。 -->
     <string name="timetable_cache_missing">本机还没有课表，点「同步」获取一次</string>
 
-    <!-- 桌面小组件（今日课程）与取件码桌面快捷方式。 -->
+    <!-- 桌面小组件（今日课程）与身份码桌面快捷方式。 -->
     <string name="widget_timetable_label">今日课程</string>
     <string name="widget_timetable_header">课程表</string>
     <string name="widget_timetable_desc">展示当天尚未结束的课程，下课后自动隐藏</string>
@@ -409,6 +490,6 @@
     <string name="widget_timetable_preview_subtitle">教学楼-101 任课教师</string>
     <string name="widget_timetable_preview_time">08:30 - 10:00</string>
 
-    <string name="shortcut_pickup_taobao_label">淘宝取件码</string>
-    <string name="shortcut_pickup_pinduoduo_label">拼多多取件码</string>
+    <string name="shortcut_pickup_taobao_label">淘宝身份码</string>
+    <string name="shortcut_pickup_pinduoduo_label">拼多多身份码</string>
 </resources>

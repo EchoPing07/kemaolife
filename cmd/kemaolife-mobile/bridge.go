@@ -28,6 +28,7 @@ import (
 	"github.com/EchoPing07/kemaolife/internal/app"
 	"github.com/EchoPing07/kemaolife/internal/core"
 	"github.com/EchoPing07/kemaolife/internal/core/alert"
+	"github.com/EchoPing07/kemaolife/internal/core/library"
 	"github.com/EchoPing07/kemaolife/internal/core/model"
 	"github.com/EchoPing07/kemaolife/internal/core/timetable"
 	"github.com/EchoPing07/kemaolife/internal/platform"
@@ -66,6 +67,10 @@ type initConfig struct {
 	// ElectricityStudentID 为空表示继承教务学号（设置页默认打开该开关）。
 	ElectricityStudentID string `json:"electricityStudentId"`
 
+	// 图书馆：独立凭据，不复用教务密码（docs/contract.md §6.2）。
+	LibraryUser     string `json:"libraryUser"`
+	LibraryPassword string `json:"libraryPassword"`
+
 	// 校园网：独立凭据，不复用教务密码。
 	CampusUser        string `json:"campusUser"`
 	CampusPassword    string `json:"campusPassword"`
@@ -79,9 +84,17 @@ type initConfig struct {
 	TimeZone              string `json:"timeZone"`
 	TimeZoneOffsetSeconds int    `json:"timeZoneOffsetSeconds"`
 
-	// ResetSnapshot 为 true 时先删除本地课表快照再替换会话：凭据身份变更时必须
-	// 防止旧账号的课表先显示出来（docs/contract.md §6 规则 2）。缺省 false，老客户端不受影响。
+	// ResetSnapshot 为 true 时先删除本地教务与十项全能快照/会话再替换会话，不动图书馆数据：
+	// 教务凭据身份变更时必须防止旧账号课表在 CacheOnly 路径先显示出来（docs/contract.md §6 规则 2）。
 	ResetSnapshot bool `json:"resetSnapshot"`
+
+	// ResetLibrarySnapshot 为 true 时独立删除本地图书馆快照与会话（library/snapshot 与 library/session），
+	// 不动教务与十项全能数据（docs/contract.md §6.2）。
+	ResetLibrarySnapshot bool `json:"resetLibrarySnapshot"`
+
+	// ResetLibrarySession 为 true 时仅删除图书馆会话（library/session），保留本地快照：
+	// 同账号修改图书馆密码后可避免继续复用旧会话（可选字段，零值无副作用）。
+	ResetLibrarySession bool `json:"resetLibrarySession"`
 
 	// RequestLog 为 true 时记录每次 HTTP 往返的方法 / URL / 标头 / 正文 / 响应元数据，
 	// 供设置页「日志」查看（docs/android.md）。缺省 false = 不记录。
@@ -218,6 +231,8 @@ func Init(configJSON string) string {
 			EduPassword:          cfg.EduPassword,
 			CustomerCode:         customerCode,
 			ElectricityStudentID: strings.TrimSpace(cfg.ElectricityStudentID),
+			LibraryUser:          strings.TrimSpace(cfg.LibraryUser),
+			LibraryPassword:      cfg.LibraryPassword,
 		},
 		clock:  clock,
 		doer:   doer,
@@ -268,6 +283,15 @@ func Init(configJSON string) string {
 		}
 		if err := app.ClearTenSkillsData(s.deps.Store); err != nil {
 			return failure(model.WrapError(model.CodeNetworkDown, "清理旧十项全能数据失败", err))
+		}
+	}
+	if cfg.ResetLibrarySnapshot {
+		if err := app.ClearLibraryData(s.deps.Store); err != nil {
+			return failure(model.WrapError(model.CodeNetworkDown, "清理旧图书馆数据失败", err))
+		}
+	} else if cfg.ResetLibrarySession {
+		if err := library.ClearSession(s.deps.Store); err != nil {
+			return failure(model.WrapError(model.CodeNetworkDown, "清理旧图书馆会话失败", err))
 		}
 	}
 
@@ -387,6 +411,18 @@ type callRequest struct {
 	// Module / Kind 给 `tenskills.report` 用，其余 op 忽略。
 	Module string `json:"module"`
 	Kind   string `json:"kind"`
+	// 以下字段给 `library.*` 用（`Keyword` 与 `classroom.query` 共用），其余 op 忽略。
+	Field         string `json:"field"`
+	AvailableOnly bool   `json:"availableOnly"`
+	BranchID      string `json:"branchId"`
+	Page          int    `json:"page"`
+	PageSize      int    `json:"pageSize"`
+	Refcode       string `json:"refcode"`
+	Name          string `json:"name"`
+	Remark        string `json:"remark"`
+	ShelfID       string `json:"shelfId"`
+	BookRefcode   string `json:"bookRefcode"`
+	ItemID        string `json:"itemId"`
 	// 以下五个字段仅给 `electricity.alert` 用（纯本地判定，0 请求；docs/contract.md §6）。
 	AlertStatus      *model.ElectricityStatus `json:"status"`
 	AlertMode        string                   `json:"mode"`
@@ -449,6 +485,34 @@ func Call(reqJSON string) string {
 		return s.tenskillsSync()
 	case "tenskills.report":
 		return s.tenskillsReport(req.Module, req.Kind)
+	case "library.branches":
+		return s.libraryBranches()
+	case "library.hotwords":
+		return s.libraryHotwords()
+	case "library.search":
+		return s.librarySearch(req)
+	case "library.detail":
+		return s.libraryDetail(req.Refcode)
+	case "library.sync":
+		return s.librarySync()
+	case "library.probe":
+		return s.libraryProbe()
+	case "library.loans":
+		return s.libraryLoans()
+	case "library.shelves":
+		return s.libraryShelves()
+	case "library.loan.renew":
+		return s.libraryLoanRenew(req.Refcode)
+	case "library.shelf.create":
+		return s.libraryShelfCreate(req.Name, req.Remark)
+	case "library.shelf.update":
+		return s.libraryShelfUpdate(req.ShelfID, req.Name, req.Remark)
+	case "library.shelf.delete":
+		return s.libraryShelfDelete(req.ShelfID)
+	case "library.shelf.addBook":
+		return s.libraryShelfAddBook(req.ShelfID, req.BookRefcode)
+	case "library.shelf.removeBook":
+		return s.libraryShelfRemoveBook(req.ShelfID, req.ItemID)
 	case "electricity.report":
 		return s.electricityReport(req.Month)
 	case "electricity.probe":
@@ -682,6 +746,133 @@ func (s *session) tenskillsReport(module, kind string) string {
 	return envelopeWithStale(s.clock.Now(), res.Report, false, res.SyncedAt)
 }
 
+// libraryBranches 对应 `library.branches`：返回公开馆藏地枚举列表（0 请求）。
+func (s *session) libraryBranches() string {
+	return success(s.clock.Now(), map[string]any{
+		"branches": app.ListLibraryBranches(),
+	})
+}
+
+// libraryHotwords 对应 `library.hotwords`：获取公开热门检索词（无需登录）。
+func (s *session) libraryHotwords() string {
+	items, err := app.GetLibraryHotKeywords(s.ctx, s.deps)
+	if err != nil {
+		return failure(err)
+	}
+	return success(s.clock.Now(), map[string]any{
+		"items": items,
+	})
+}
+
+// librarySearch 对应 `library.search`：实时公开馆藏检索（无需登录、不缓存结果）。
+func (s *session) librarySearch(req callRequest) string {
+	result, err := app.SearchLibraryBooks(s.ctx, s.deps, app.LibrarySearchQuery{
+		Keyword:       req.Keyword,
+		Field:         req.Field,
+		AvailableOnly: req.AvailableOnly,
+		BranchID:      req.BranchID,
+		Page:          req.Page,
+		PageSize:      req.PageSize,
+	})
+	if err != nil {
+		return failure(err)
+	}
+	return success(s.clock.Now(), result)
+}
+
+// libraryDetail 对应 `library.detail`：实时公开查询书目详情与全部馆藏复本（无需登录）。
+func (s *session) libraryDetail(refcode string) string {
+	detail, err := app.GetLibraryBookDetail(s.ctx, s.deps, refcode)
+	if err != nil {
+		return failure(err)
+	}
+	return success(s.clock.Now(), detail)
+}
+
+// librarySync 对应 `library.sync`：登录并同步在借、借阅历史与个人书架至 library/snapshot。
+func (s *session) librarySync() string {
+	result, err := app.SyncLibrary(s.ctx, s.deps, s.cfg)
+	if err != nil {
+		return failure(err)
+	}
+	env := model.Success(s.clock.Now(), result)
+	env.SyncedAt = result.SyncedAt
+	return encode(env)
+}
+
+// libraryProbe 对应 `library.probe`：设置页「图书馆」详情页「测试」（验证账号密码与 getLoading == "1"）。
+func (s *session) libraryProbe() string {
+	return s.timed(func() (probeOutcome, error) {
+		if err := app.ProbeLibrary(s.ctx, s.deps, s.cfg); err != nil {
+			return probeOutcome{}, err
+		}
+		return probeOutcome{
+			Detail: map[string]any{
+				"checkedAt": formatRFC3339(s.clock.Now()),
+			},
+		}, nil
+	})
+}
+
+// libraryLoans 对应 `library.loans`：纯读本地图书馆快照（CacheOnly，0 请求，stale 恒 false）。
+func (s *session) libraryLoans() string {
+	report, err := app.GetLibraryLoans(s.ctx, s.deps, app.CacheOnly)
+	if err != nil {
+		return failure(err)
+	}
+	return envelopeWithStaleString(s.clock.Now(), report, false, report.SyncedAt)
+}
+
+// libraryShelves 对应 `library.shelves`：纯读本地图书馆快照（CacheOnly，0 请求，stale 恒 false）。
+func (s *session) libraryShelves() string {
+	report, err := app.GetLibraryShelves(s.ctx, s.deps, app.CacheOnly)
+	if err != nil {
+		return failure(err)
+	}
+	return envelopeWithStaleString(s.clock.Now(), report, false, report.SyncedAt)
+}
+
+func (s *session) libraryActionEnvelope(result model.LibraryActionResult, err error) string {
+	if err != nil {
+		return failure(err)
+	}
+	env := model.Success(s.clock.Now(), result)
+	if result.SyncedAt != "" {
+		env.SyncedAt = result.SyncedAt
+	}
+	return encode(env)
+}
+
+func (s *session) libraryLoanRenew(refcode string) string {
+	res, err := app.RenewLibraryLoan(s.ctx, s.deps, s.cfg, refcode)
+	return s.libraryActionEnvelope(res, err)
+}
+
+func (s *session) libraryShelfCreate(name, remark string) string {
+	res, err := app.CreateLibraryShelf(s.ctx, s.deps, s.cfg, name, remark)
+	return s.libraryActionEnvelope(res, err)
+}
+
+func (s *session) libraryShelfUpdate(shelfID, name, remark string) string {
+	res, err := app.UpdateLibraryShelf(s.ctx, s.deps, s.cfg, shelfID, name, remark)
+	return s.libraryActionEnvelope(res, err)
+}
+
+func (s *session) libraryShelfDelete(shelfID string) string {
+	res, err := app.DeleteLibraryShelf(s.ctx, s.deps, s.cfg, shelfID)
+	return s.libraryActionEnvelope(res, err)
+}
+
+func (s *session) libraryShelfAddBook(shelfID, bookRefcode string) string {
+	res, err := app.AddBookToLibraryShelf(s.ctx, s.deps, s.cfg, shelfID, bookRefcode)
+	return s.libraryActionEnvelope(res, err)
+}
+
+func (s *session) libraryShelfRemoveBook(shelfID, itemID string) string {
+	res, err := app.RemoveBookFromLibraryShelf(s.ctx, s.deps, s.cfg, shelfID, itemID)
+	return s.libraryActionEnvelope(res, err)
+}
+
 // electricityReport 对应 `kemaolife electricity`（ElectricityReport）。
 func (s *session) electricityReport(month string) string {
 	report, err := app.CheckElectricity(s.ctx, s.deps, s.cfg, month)
@@ -906,11 +1097,15 @@ func (s *session) logClear() string {
 	}))
 }
 
-// envelopeWithStale 组装带 stale / syncedAt 的课表信封（docs/contract.md §5）。
+// envelopeWithStale 组装带 stale / syncedAt 的快照信封（docs/contract.md §5）。
 func envelopeWithStale(now time.Time, data any, stale bool, syncedAt time.Time) string {
+	return envelopeWithStaleString(now, data, stale, formatRFC3339(syncedAt))
+}
+
+func envelopeWithStaleString(now time.Time, data any, stale bool, syncedAt string) string {
 	env := model.Success(now, data)
 	env.Stale = model.BoolPtr(stale)
-	env.SyncedAt = formatRFC3339(syncedAt)
+	env.SyncedAt = syncedAt
 	return encode(env)
 }
 

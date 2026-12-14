@@ -322,6 +322,7 @@ private fun probeName(target: ProbeTarget): String = stringResource(
     when (target) {
         ProbeTarget.TIMETABLE -> R.string.section_edu
         ProbeTarget.ELECTRICITY -> R.string.section_power
+        ProbeTarget.LIBRARY -> R.string.section_library
         ProbeTarget.CAMPUS -> R.string.section_portal
     },
 )

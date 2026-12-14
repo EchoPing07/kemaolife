@@ -27,6 +27,7 @@ class AppPreferences(context: Context) {
     private val electricityCacheFile = File(context.filesDir, ELECTRICITY_CACHE_FILE)
     private val gradesCacheFile = File(context.filesDir, GRADES_CACHE_FILE)
     private val tenskillsCacheFile = File(context.filesDir, TENSKILLS_CACHE_FILE)
+    private val libraryCacheFile = File(context.filesDir, LIBRARY_CACHE_FILE)
     private val cacheFileLock = Any()
 
     /**
@@ -51,6 +52,13 @@ class AppPreferences(context: Context) {
         get() = clamped(prefs.getInt(KEY_ELECTRICITY_INTERVAL, DEFAULT_INTERVAL), MIN_INTERVAL)
         set(value) = prefs.editCommit {
             putInt(KEY_ELECTRICITY_INTERVAL, clamped(value, MIN_INTERVAL))
+        }
+
+    /** 图书馆借阅/书架自动同步的最小间隔（分钟）。独立配置，默认 5 分钟、下限 1 分钟（docs/android.md）。 */
+    var libraryIntervalMinutes: Int
+        get() = clamped(prefs.getInt(KEY_LIBRARY_INTERVAL, DEFAULT_INTERVAL), MIN_INTERVAL)
+        set(value) = prefs.editCommit {
+            putInt(KEY_LIBRARY_INTERVAL, clamped(value, MIN_INTERVAL))
         }
 
     /** 电费低阈值通知开关（默认打开，docs/android.md）。 */
@@ -236,6 +244,14 @@ class AppPreferences(context: Context) {
         get() = prefs.getLong(KEY_LAST_TENSKILLS_SYNC, 0L)
         set(value) = prefs.editCommit { putLong(KEY_LAST_TENSKILLS_SYNC, value) }
 
+    /**
+     * 上次图书馆同步**尝试**时刻（单调时钟，独立于教务/电费）。
+     * 配合 [libraryIntervalMinutes] 节流进入「借阅」「书架」页签的自动同步。
+     */
+    var lastLibrarySyncAt: Long
+        get() = prefs.getLong(KEY_LAST_LIBRARY_SYNC, 0L)
+        set(value) = prefs.editCommit { putLong(KEY_LAST_LIBRARY_SYNC, value) }
+
     /** 空教室上次选择的校区 ID（仅存学校字典 ID，不含个人隐私；空串表示未选择）。 */
     var classroomCampusId: String
         get() = prefs.getString(KEY_CLASSROOM_CAMPUS_ID, "").orEmpty()
@@ -361,6 +377,29 @@ class AppPreferences(context: Context) {
         }
     }
 
+    /** 图书馆在借与书架展示镜像（[LibraryCache] 编码），落在 `filesDir/library_cache.json`。 */
+    var libraryCacheJson: String
+        get() = synchronized(cacheFileLock) {
+            readCacheFile(
+                file = libraryCacheFile,
+                readLegacy = { null },
+                removeLegacy = {},
+            )
+        }
+        set(value) = synchronized(cacheFileLock) {
+            writeCacheFile(libraryCacheFile, value)
+        }
+
+    /** 图书馆账号变更或清空时清空展示镜像与独立节流时刻（不影响教务/十项全能）。 */
+    fun clearLibraryCache() {
+        synchronized(cacheFileLock) {
+            deleteCacheFile(libraryCacheFile)
+            prefs.editCommit {
+                putLong(KEY_LAST_LIBRARY_SYNC, 0L)
+            }
+        }
+    }
+
     private fun legacyPrefValue(key: String): String? =
         if (prefs.contains(key)) prefs.getString(key, "").orEmpty() else null
 
@@ -386,15 +425,17 @@ class AppPreferences(context: Context) {
         isDueAt(last, minutes, now)
 
     companion object {
-        /** 课表与电费的最小间隔：默认一致，均为 5 分钟（docs/android.md）。 */
+        /** 课表、电费与图书馆的最小间隔：默认一致，均为 5 分钟（docs/android.md）。 */
         const val DEFAULT_INTERVAL = 5
         const val DEFAULT_TIMETABLE_INTERVAL = DEFAULT_INTERVAL
         const val DEFAULT_ELECTRICITY_INTERVAL = DEFAULT_INTERVAL
+        const val DEFAULT_LIBRARY_INTERVAL = DEFAULT_INTERVAL
 
-        /** 两个域共用的硬下限：1 分钟；低于它钳制并提示。 */
+        /** 三个域共用的硬下限：1 分钟；低于它钳制并提示。 */
         const val MIN_INTERVAL = 1
         const val MIN_TIMETABLE_INTERVAL = MIN_INTERVAL
         const val MIN_ELECTRICITY_INTERVAL = MIN_INTERVAL
+        const val MIN_LIBRARY_INTERVAL = MIN_INTERVAL
 
         /** 上限：一天一次已经等于「不自动查」。 */
         const val MAX_INTERVAL = 1440
@@ -568,9 +609,11 @@ class AppPreferences(context: Context) {
         private const val ELECTRICITY_CACHE_FILE = "electricity_cache.json"
         private const val GRADES_CACHE_FILE = "grades_cache.json"
         private const val TENSKILLS_CACHE_FILE = "tenskills_cache.json"
+        private const val LIBRARY_CACHE_FILE = "library_cache.json"
 
         private const val KEY_TIMETABLE_INTERVAL = "timetable_interval_minutes"
         private const val KEY_ELECTRICITY_INTERVAL = "electricity_interval_minutes"
+        private const val KEY_LIBRARY_INTERVAL = "library_interval_minutes"
         private const val KEY_ELECTRICITY_ALERT_ENABLED = "electricity_alert_enabled"
         private const val KEY_ELECTRICITY_ALERT_MODE = "electricity_alert_mode"
         private const val KEY_ELECTRICITY_BALANCE_THRESHOLD = "electricity_balance_threshold"
@@ -588,6 +631,7 @@ class AppPreferences(context: Context) {
         private const val KEY_LAST_ELECTRICITY = "last_electricity_at"
         private const val KEY_LAST_GRADES_SYNC = "last_grades_sync_at"
         private const val KEY_LAST_TENSKILLS_SYNC = "last_tenskills_sync_at"
+        private const val KEY_LAST_LIBRARY_SYNC = "last_library_sync_at"
         private const val KEY_CLASSROOM_CAMPUS_ID = "classroom_campus_id"
         private const val KEY_CLASSROOM_BUILDING_ID = "classroom_building_id"
         private const val KEY_ELECTRICITY_CACHE = "electricity_cache_json"

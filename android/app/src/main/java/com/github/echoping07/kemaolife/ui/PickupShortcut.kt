@@ -9,7 +9,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.github.echoping07.kemaolife.R
 
-/** 取件码桌面快捷方式的静态元数据，ID 与 action 须与 `res/xml/shortcuts.xml` 保持一致。 */
+/** 身份码桌面快捷方式的静态元数据，ID 与 action 须与 `res/xml/shortcuts.xml` 保持一致。 */
 internal data class PickupShortcutSpec(
     val id: String,
     val action: String,
@@ -33,7 +33,7 @@ internal fun pickupShortcutSpec(destination: PickupDestination): PickupShortcutS
 }
 
 /**
- * 请求系统桌面固定一枚原生尺寸的取件码快捷方式（Android 8+ 零权限支持）。
+ * 请求系统桌面固定一枚原生尺寸的身份码快捷方式（Android 8+ 零权限支持）。
  *
  * 使用 [IconCompat.createWithResource] 指向 `adaptive-icon` 资源，让系统桌面按当前图标包
  * 形状（圆角矩形 / 圆形 / 超椭圆）与原生 App 图标尺寸渲染，避免 1×1 小组件过大且风格割裂。
