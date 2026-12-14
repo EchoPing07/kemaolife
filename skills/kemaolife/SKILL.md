@@ -1,11 +1,11 @@
 ---
 name: kemaolife
-description: 查询广东科贸职业学院课表（今日/某日/周课表）、课程成绩（全学期汇总/学期筛选/不及格/绩点）、空教室（按校区/楼栋/时段实时筛选）、十项全能（第二课堂五育积分/排名/预警/明细）与宿舍电费（余额/每日用量/月统计）。
+description: 查询广东科贸职业学院课表（今日/某日/周课表）、课程成绩（全学期汇总/学期筛选/不及格/绩点）、空教室（按校区/楼栋/时段实时筛选）、十项全能（第二课堂五育积分/排名/预警/明细）、图书馆公开馆藏检索与书目详情，以及宿舍电费（余额/每日用量/月统计）。
 ---
 
 # kemaolife CLI 指南
 
-供 agent 调用的单二进制工具。支持**课表查询**、**课程成绩查询**、**空教室查询**、**十项全能查询**与**电费查询**（无校园网功能）。
+供 agent 调用的单二进制工具。支持**课表查询**、**课程成绩查询**、**空教室查询**、**十项全能查询**、**图书馆公开馆藏检索**与**电费查询**（无校园网、无图书馆个人借阅/续借/书架功能）。
 **核心规范**：所有命令固定带 `--json`，只读取 `stdout`（退出码表达成败）。
 
 ## 1. 命令速查与映射
@@ -23,6 +23,8 @@ description: 查询广东科贸职业学院课表（今日/某日/周课表）�
 | 查空教室校区与教学楼字典 | `kemaolife --json classroom meta [--campus <名/ID>] [--refresh]` | 返回学期/节次/校区列表，带 `--campus` 时同层附带 `campusId` 与 `buildings` |
 | 十项全能 / 五育积分 / 排名 / 预警 | `kemaolife --json tenskills [--module <德育\|智育\|体育\|美育\|劳育>] [--kind <all\|regular\|required>]` | 默认先刷新（`RefreshFirst`），含总览、五级排名、预警与明细 |
 | 刷新十项全能快照 | `kemaolife --json tenskills sync` | 仅刷新十项全能快照，失败直接报错（不回落） |
+| 图书馆找书 / 馆藏检索 | `kemaolife --json library search <关键词> [--field <字段>] [--available] [--branch <馆藏地>] [--page <N>] [--size <N>]` | 公开实时检索（无需登录、不存图书馆凭据）；空结果返回 `items: []` |
+| 图书馆书目详情与复本 | `kemaolife --json library detail <refcode>` | 公开实时查询书目元数据与全部分馆复本（`availableCopies` / `holdings`） |
 | 电费余额 / 还能用多久 | `kemaolife --json electricity` | 当前余额与近 7 日每日用量 |
 | 某月用电统计 | `kemaolife --json electricity --month <YYYY-MM>` | 指定月份累计用量与逐日明细 |
 | 首次使用 / 重新录入 | `kemaolife config init` | 交互式录入学号密码（0600 权限） |
@@ -64,6 +66,14 @@ description: 查询广东科贸职业学院课表（今日/某日/周课表）�
 - **刷新与回落**：`tenskills` 默认先联网刷新（`RefreshFirst`）；刷新失败且有旧快照时自动回落旧快照并标 `stale: true` + `syncedAt`（退出码 `0`），**回复必须明确注明「数据来源于 `<syncedAt>` 缓存」**。`tenskills sync` 仅刷新不回落，失败直接报错。
 - **总览与筛选口径**：`summary`（总分/基础分/达标数/五级排名/五育各模块进度）与 `warning` 始终反映**全量快照**，不随 `--module` / `--kind` 筛选变化；`regularCount`、`requiredCount` 与 `items` 则是当前筛选条件下的明细统计。`met: false` 时以 `deficit`（尚缺分）和 `warning.missingScores` / `warning.missingRequired` 为准，严禁自行编造置换规则或缺失项目。
 
+### 图书馆公开检索（`library`）
+- **接入范围**：仅提供公开实时**馆藏检索**（`library search`）与**书目详情/馆藏复本**（`library detail`），**无需登录、不配置图书馆凭据**，也不提供个人在借、续借、借阅历史或书架读写。
+- **数据结构**：
+  - 检索（`library search`）：`LibrarySearchResult { keyword, field, availableOnly, branchId, page, totalPages, pageSize, items: [{ refcode, docType, title, callNo, author, publisher, pubYear, isbn, totalCopies, availableCopies }] }`
+  - 详情（`library detail <refcode>`）：`LibraryBookDetail { refcode, docType, views, title, author, personalAuthor, publisher, pubYear, isbn, price, physicalDesc, subject, classNo, summary, callNo, ratingVotes, totalCopies, availableCopies, holdings: [{ barcode, callNo, branchName, shelfNo, magazineNo, state, circulation, docType, available }] }`
+- **参数口径**：`--field` 取 `title`（正题名，默认）/`any_title`（题名）/`author`（责任者）/`subject`（主题）/`isbn`（标准号）/`call_no`（索书号）/`class_no`（分类号）/`barcode`（条码号）；`--available` 仅看有可借复本的书目；`--branch` 支持馆藏地代码或名称（含唯一部分名称）；`--page` 为正整数页码（默认 `1`）；`--size` 仅支持 `20`/`30`/`50`/`100`/`200`/`500`（默认 `20`）。
+- **空结果与可借判定**：检索无命中时返回成功信封（`totalPages: 0`、`items: []`，退出码 `0`）；详情中复本 `available: true` 当且仅当 `state == "可借"` 且 `circulation == "在馆"`。
+
 ### 电费（`electricity`）
 - **数据结构**：`ElectricityReport { status: { balance, unit, dailyAvg, estimatedDays, collectedAt, roomName }, usage: { yearMonth, monthUse, dataUntil, days: [{ date, use }] } }`
 - **延迟标注**：电表数据非实时（约 1 天延迟），**回复必须明确注明「数据截至 `<collectedAt 或 dataUntil>`」**。
@@ -95,4 +105,5 @@ description: 查询广东科贸职业学院课表（今日/某日/周课表）�
      - **成绩**：先报官方全学期汇总（GPA、总学分、门数、`statsAt`）或当前筛选小计，再列课程名、成绩、学分、绩点、考试性质；遇到 `evalRequired: true` 注明「需先评教」。
      - **空教室**：先说明查询范围（校区/楼栋/时段）与空闲数量（`freeCount / totalCount`），再列空闲教室名、座位数与类型；无空闲直接说明「该时段暂无空闲教室」。
      - **十项全能**：先报总分、基础分、达标数与五级排名，列出五育各模块分值与达标/缺分状态，有预警时点明缺分模块与未修必修，再按需列出筛选后的明细；若为 `stale: true` 须注明缓存同步时间。
+     - **图书馆**：检索列出匹配书名、责任者、索书号、`availableCopies / totalCopies` 与 `refcode`（空结果直接说明「未找到相关图书」）；详情列出书目信息与分馆复本馆藏地、索书号、架位及可借状态。
      - **电费**：列出剩余度数与数据截至时间；若有预估天数一并列出，否则仅报余额。

@@ -9,7 +9,7 @@ import (
 
 // 帮助文本是纯文本，不进 JSON 信封（docs/contract.md §2）。
 
-const rootHelp = `kemaolife —— 课表、成绩、空教室、十项全能与电费查询（CLI，供 agent 使用；支持 linux / darwin）
+const rootHelp = `kemaolife —— 课表、成绩、空教室、十项全能、图书馆检索与电费查询（CLI，供 agent 使用；支持 linux / darwin）
 
 用法:
   kemaolife <命令> [参数] [全局参数]
@@ -29,6 +29,8 @@ const rootHelp = `kemaolife —— 课表、成绩、空教室、十项全能与
   classroom meta [--campus <名/ID>] [--refresh]  查询空教室学期/校区/节次/教学楼字典
   tenskills [--module <五育>] [--kind <all|regular|required>]  查询十项全能（默认先刷新）
   tenskills sync                    刷新十项全能快照
+  library search <关键词> [选项]    图书馆公开馆藏检索（无需登录）
+  library detail <refcode>          图书馆公开书目详情与馆藏复本
   electricity [--month YYYY-MM]     一次返回剩余电费与每日用量
   help <命令>                       查看子命令帮助
 
@@ -47,8 +49,8 @@ const rootHelp = `kemaolife —— 课表、成绩、空教室、十项全能与
 说明:
   课表、成绩与十项全能查询每次先联网刷新，成功用最新快照（stale:false）；断网时
   沿用旧快照并标 stale:true + syncedAt，退出码仍为 0。* sync 只刷新不查询。
-  空教室（classroom）与电费均为实时按需查询，不使用业务缓存冒充最新结果；电费数据
-  约有 1 天延迟，输出中的「数据截至」是采集时间，不是实时值。
+  空教室（classroom）、图书馆公开检索（library）与电费均为实时按需查询，不使用业务
+  缓存冒充最新结果；电费数据约有 1 天延迟，输出中的「数据截至」是采集时间，不是实时值。
 `
 
 func printHelp(w interface{ Write([]byte) (int, error) }) {
@@ -151,6 +153,24 @@ var commandHelp = map[string]string{
     --kind <all|regular|required>   按类别筛选：all（全部）/ regular（常规加扣分）/ required（必修项目）
 
   支持的参数: --json --config <path> --timeout <dur>
+`,
+	"library": `library —— 图书馆公开馆藏检索与详情查询
+
+  kemaolife library search <关键词> [--field <字段>] [--available] [--branch <馆藏地名或代码>] [--page <N>] [--size <N>]
+  kemaolife library detail <refcode>
+
+  图书馆 CLI 仅提供公开实时检索与书目详情查询（无需登录、不读取/写入图书馆凭据，
+  也不涉及个人借阅、续借与书架）。空检索结果正常返回成功（totalPages=0，items=[]）。
+
+  search 参数:
+    --field <字段>          检索字段：title（正题名，默认）/ any_title（题名）/ author（责任者）/
+                            subject（主题）/ isbn（标准号）/ call_no（索书号）/ class_no（分类号）/ barcode（条码号）
+    --available             仅显示有可借复本的书目
+    --branch <名或代码>     按馆藏地代码或名称筛选（支持部分唯一名称匹配）
+    --page <N>              正整数页码（默认 1）
+    --size <N>              每页条数：20 / 30 / 50 / 100 / 200 / 500（默认 20）
+
+  支持的参数: --json --timeout <dur> --verbose
 `,
 	"electricity": `electricity —— 电费查询
 
