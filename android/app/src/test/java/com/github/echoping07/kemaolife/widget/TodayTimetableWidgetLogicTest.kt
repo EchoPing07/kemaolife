@@ -255,4 +255,62 @@ class TodayTimetableWidgetLogicTest {
             assertTrue("深色竖条饱和度不足: #${Integer.toHexString(c)} (S=$s)", s >= 0.50f)
         }
     }
+
+    @Test
+    fun `evaluateWidgetPinPostCheck distinguishes added prompt and silent drop`() {
+        // 收到显式成功回调 → 已确认添加
+        assertEquals(
+            WidgetPinPostCheck.CONFIRMED_ADDED,
+            evaluateWidgetPinPostCheck(
+                callbackReceived = true,
+                beforeWidgetIds = setOf(10),
+                afterWidgetIds = setOf(10),
+                isActivityResumed = true,
+                hasWindowFocus = true,
+            ),
+        )
+        // 无回调但小组件 ID 新增（典型米系静默添加）→ 已确认添加
+        assertEquals(
+            WidgetPinPostCheck.CONFIRMED_ADDED,
+            evaluateWidgetPinPostCheck(
+                callbackReceived = false,
+                beforeWidgetIds = setOf(10),
+                afterWidgetIds = setOf(10, 11),
+                isActivityResumed = true,
+                hasWindowFocus = true,
+            ),
+        )
+        // 采样时刻窗口仍失焦或非 Resumed → 系统确认框正在显示
+        assertEquals(
+            WidgetPinPostCheck.SYSTEM_PROMPT_SHOWN,
+            evaluateWidgetPinPostCheck(
+                callbackReceived = false,
+                beforeWidgetIds = setOf(10),
+                afterWidgetIds = setOf(10),
+                isActivityResumed = true,
+                hasWindowFocus = false,
+            ),
+        )
+        assertEquals(
+            WidgetPinPostCheck.SYSTEM_PROMPT_SHOWN,
+            evaluateWidgetPinPostCheck(
+                callbackReceived = false,
+                beforeWidgetIds = emptySet(),
+                afterWidgetIds = emptySet(),
+                isActivityResumed = false,
+                hasWindowFocus = true,
+            ),
+        )
+        // 采样时刻仍在 Resumed 且持焦点，且无回调/无新 ID（ColorOS AddItemActivity 闪退拦截）→ 触发手动引导
+        assertEquals(
+            WidgetPinPostCheck.SILENTLY_IGNORED,
+            evaluateWidgetPinPostCheck(
+                callbackReceived = false,
+                beforeWidgetIds = setOf(10),
+                afterWidgetIds = setOf(10),
+                isActivityResumed = true,
+                hasWindowFocus = true,
+            ),
+        )
+    }
 }

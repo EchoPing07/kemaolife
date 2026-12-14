@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
+import android.widget.Toast
 import com.github.echoping07.kemaolife.MainActivity
 import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.AppPreferences
@@ -29,6 +30,30 @@ class TodayTimetableWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
+            ACTION_WIDGET_PINNED -> {
+                WidgetUpdater.markPinCallbackReceived()
+                Toast.makeText(
+                    context.applicationContext,
+                    R.string.widget_pin_success,
+                    Toast.LENGTH_SHORT,
+                ).show()
+                val manager = AppWidgetManager.getInstance(context)
+                val pinnedId = intent.getIntExtra(
+                    AppWidgetManager.EXTRA_APPWIDGET_ID,
+                    AppWidgetManager.INVALID_APPWIDGET_ID,
+                )
+                val ids = if (pinnedId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    intArrayOf(pinnedId)
+                } else {
+                    manager.getAppWidgetIds(
+                        ComponentName(context, TodayTimetableWidgetProvider::class.java),
+                    )
+                }
+                if (ids.isNotEmpty()) {
+                    refreshAsync(context, manager, ids)
+                }
+            }
+
             WidgetAlarmScheduler.ACTION_REFRESH_ALARM,
             Intent.ACTION_DATE_CHANGED,
             Intent.ACTION_TIME_CHANGED,
@@ -192,6 +217,7 @@ class TodayTimetableWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        const val ACTION_WIDGET_PINNED = "com.github.echoping07.kemaolife.widget.ACTION_TIMETABLE_PINNED"
         private const val REQUEST_OPEN_APP_ROOT = 2101
         private const val REQUEST_OPEN_APP_ITEM = 2102
         private val worker = Executors.newSingleThreadExecutor { runnable ->

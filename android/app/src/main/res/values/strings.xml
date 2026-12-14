@@ -391,8 +391,15 @@
     <string name="widget_add_to_home">添加小组件到桌面</string>
     <string name="widget_pin_sheet_subtitle">在桌面固定「今日课程」小组件，也可在桌面空白处长按手动添加</string>
     <string name="widget_pin_confirm">添加到桌面</string>
+    <string name="widget_pin_success">已添加「今日课程」小组件到桌面</string>
     <string name="widget_pin_unsupported">当前系统或桌面不支持直接添加小组件，请在桌面长按空白处手动添加</string>
     <string name="widget_pin_failed">无法添加小组件到桌面，请检查桌面权限或从桌面小组件列表手动添加</string>
+    <string name="widget_pin_manual_title">请从桌面手动添加</string>
+    <string name="widget_pin_manual_subtitle">当前系统桌面限制了应用内直接添加小组件，请回到桌面按以下步骤添加</string>
+    <string name="widget_pin_manual_step_1">回到手机桌面，双指捏合或长按桌面空白处</string>
+    <string name="widget_pin_manual_step_2">点击「卡片」「插件」或「小组件」入口</string>
+    <string name="widget_pin_manual_step_3">找到「科贸生活」→ 选择「今日课程」添加至桌面</string>
+    <string name="widget_pin_go_home">回到桌面</string>
     <string name="widget_timetable_no_data">点击打开应用同步课表</string>
     <string name="widget_timetable_all_ended">今日课程已结束</string>
     <string name="widget_timetable_preview_header">课程表 · 第1周</string>

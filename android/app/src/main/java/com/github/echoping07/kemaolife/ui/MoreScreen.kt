@@ -1,5 +1,6 @@
 package com.github.echoping07.kemaolife.ui
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -41,7 +42,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,18 +56,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.CampusState
 import com.github.echoping07.kemaolife.data.DaySchedule
 import com.github.echoping07.kemaolife.data.DayUsage
 import com.github.echoping07.kemaolife.data.ElectricityReport
 import com.github.echoping07.kemaolife.ui.theme.appShape
+import com.github.echoping07.kemaolife.widget.WidgetPinPostCheck
+import com.github.echoping07.kemaolife.widget.WidgetPinRequestResult
 import com.github.echoping07.kemaolife.widget.WidgetUpdater
+import com.github.echoping07.kemaolife.widget.evaluateWidgetPinPostCheck
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
@@ -141,9 +152,13 @@ private fun SetupCard(
 @Composable
 private fun TodayOverview(state: AppState, viewModel: AppViewModel) {
     val context = LocalContext.current
+    val view = LocalView.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val pinScope = rememberCoroutineScope()
     val day: DaySchedule? = state.todayDay
     val title = stringResource(R.string.section_today)
     var showPinWidgetSheet by remember { mutableStateOf(false) }
+    var showManualPinGuide by remember { mutableStateOf(false) }
 
     SectionCard(
         title = title,
@@ -194,7 +209,65 @@ private fun TodayOverview(state: AppState, viewModel: AppViewModel) {
             onDismiss = { showPinWidgetSheet = false },
             onConfirm = {
                 showPinWidgetSheet = false
-                WidgetUpdater.pinTodayTimetableWidget(context)
+                pinScope.launch {
+                    // 等 ModalBottomSheet 的独立 Dialog Window 完全销毁并把焦点还给主 Activity，
+                    // 避免 ColorOS 等弹出系统确认框的桌面因窗口焦点切换撞车而吞掉请求。
+                    withFrameNanos { }
+                    var waitedFocusMs = 0
+                    while (!view.hasWindowFocus() && waitedFocusMs < 160) {
+                        delay(20)
+                        waitedFocusMs += 20
+                    }
+
+                    val session = WidgetUpdater.requestPinTodayTimetableWidget(context)
+                    if (session.result != WidgetPinRequestResult.REQUESTED) {
+                        showManualPinGuide = true
+                        return@launch
+                    }
+
+                    // 采样检测当前是否仍停留在前台且未新增小组件。
+                    // 首次等待 250ms 以避开 ColorOS 等桌面白名单拦截时 AddItemActivity 瞬闪 finish()
+                    // 带来的十几毫秒焦点闪动；只看采样时刻的当前状态，而非历史瞬态标志。
+                    var outcome = WidgetPinPostCheck.SILENTLY_IGNORED
+                    repeat(3) {
+                        delay(250)
+                        val callbackReceived = WidgetUpdater.hasPinCallbackSince(session.callbackEpochBefore)
+                        val afterIds = WidgetUpdater.getCurrentTimetableWidgetIds(context)
+                        val isResumedNow = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                        val hasFocusNow = view.hasWindowFocus()
+                        outcome = evaluateWidgetPinPostCheck(
+                            callbackReceived = callbackReceived,
+                            beforeWidgetIds = session.beforeWidgetIds,
+                            afterWidgetIds = afterIds,
+                            isActivityResumed = isResumedNow,
+                            hasWindowFocus = hasFocusNow,
+                        )
+                        if (outcome != WidgetPinPostCheck.SILENTLY_IGNORED) {
+                            // 若系统静默直接添加（如部分米系桌面）但未发成功回调，补一次明确成功提示。
+                            if (outcome == WidgetPinPostCheck.CONFIRMED_ADDED && !callbackReceived) {
+                                Toast.makeText(
+                                    context,
+                                    R.string.widget_pin_success,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                            return@launch
+                        }
+                    }
+                    if (outcome == WidgetPinPostCheck.SILENTLY_IGNORED) {
+                        showManualPinGuide = true
+                    }
+                }
+            },
+        )
+    }
+
+    if (showManualPinGuide) {
+        TimetableWidgetManualGuideSheet(
+            onDismiss = { showManualPinGuide = false },
+            onGoHome = {
+                showManualPinGuide = false
+                WidgetUpdater.openHomeScreen(context)
             },
         )
     }
@@ -206,7 +279,14 @@ private fun TimetableWidgetPinSheet(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    ExpressiveModalBottomSheet(onDismissRequest = onDismiss) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetScope = rememberCoroutineScope()
+    var confirming by remember { mutableStateOf(false) }
+
+    ExpressiveModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
         ExpressiveSheetHeader(
             title = stringResource(R.string.widget_add_to_home),
             subtitle = stringResource(R.string.widget_pin_sheet_subtitle),
@@ -261,6 +341,7 @@ private fun TimetableWidgetPinSheet(
         ) {
             OutlinedButton(
                 onClick = onDismiss,
+                enabled = !confirming,
                 shape = CircleShape,
                 modifier = Modifier
                     .weight(1f)
@@ -273,7 +354,18 @@ private fun TimetableWidgetPinSheet(
                 )
             }
             Button(
-                onClick = onConfirm,
+                onClick = {
+                    if (confirming) return@Button
+                    confirming = true
+                    sheetScope.launch {
+                        try {
+                            sheetState.hide()
+                        } finally {
+                            onConfirm()
+                        }
+                    }
+                },
+                enabled = !confirming,
                 shape = CircleShape,
                 modifier = Modifier
                     .weight(1.4f)
@@ -281,6 +373,98 @@ private fun TimetableWidgetPinSheet(
             ) {
                 Text(
                     text = stringResource(R.string.widget_pin_confirm),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimetableWidgetManualGuideSheet(
+    onDismiss: () -> Unit,
+    onGoHome: () -> Unit,
+) {
+    val steps = listOf(
+        stringResource(R.string.widget_pin_manual_step_1),
+        stringResource(R.string.widget_pin_manual_step_2),
+        stringResource(R.string.widget_pin_manual_step_3),
+    )
+
+    ExpressiveModalBottomSheet(onDismissRequest = onDismiss) {
+        ExpressiveSheetHeader(
+            title = stringResource(R.string.widget_pin_manual_title),
+            subtitle = stringResource(R.string.widget_pin_manual_subtitle),
+        )
+        Spacer(Modifier.height(16.dp))
+
+        steps.forEachIndexed { index, text ->
+            if (index > 0) GroupGap()
+            ExpressiveSheetGroupSurface(
+                position = groupPositionFor(index, steps.size),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "${index + 1}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OutlinedButton(
+                onClick = onDismiss,
+                shape = CircleShape,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(ExpressiveSheetButtonHeight),
+            ) {
+                Text(
+                    text = stringResource(R.string.action_ok),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+            Button(
+                onClick = onGoHome,
+                shape = CircleShape,
+                modifier = Modifier
+                    .weight(1.4f)
+                    .height(ExpressiveSheetButtonHeight),
+            ) {
+                Text(
+                    text = stringResource(R.string.widget_pin_go_home),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
