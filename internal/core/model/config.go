@@ -17,6 +17,11 @@ type Config struct {
 	// 为什么允许与教务学号不同：两端设置页把「电费继承教务信息」做成开关，
 	// 关掉后用户可以只填电费学号而不填教务密码（docs/android.md tab3）。
 	ElectricityStudentID string `json:"electricityStudentId,omitempty"`
+
+	// LibraryUser / LibraryPassword 是图书馆独立凭据（一般为学号，初始密码通常为身份证后 6 位），
+	// 不复用教务密码；CLI 不读写此字段（docs/contract.md §2 配置分域）。
+	LibraryUser     string `json:"libraryUser,omitempty"`
+	LibraryPassword string `json:"libraryPassword,omitempty"`
 }
 
 // ElectricityStudent 返回电费应使用的学号：独立学号（去空白后非空）优先，
