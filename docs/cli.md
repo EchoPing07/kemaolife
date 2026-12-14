@@ -98,7 +98,7 @@ kemaolife --json classroom meta [--campus <名/ID>] [--refresh] # 查学期/节�
 kemaolife --json tenskills                     # 十项全能总览、排名、预警与明细（先联网刷新）
 kemaolife --json tenskills --module <德育|智育|体育|美育|劳育> --kind <all|regular|required>
 kemaolife --json tenskills sync                # 只刷新十项全能快照，不查询
-kemaolife --json library search <关键词> [--field <title|any_title|author|subject|isbn|call_no|class_no|barcode>] [--available] [--branch <名称或代码>] [--page <N>]
+kemaolife --json library search <关键词> [--field <title|any_title|author|subject|isbn|call_no|class_no|barcode>] [--available] [--branch <名称或代码>] [--page <N>] [--size <20|30|50|100|200|500>]
 kemaolife --json library detail <refcode>      # 公开查询书目详情与全部分馆复本
 kemaolife --json electricity                   # 余额 + 每日用量
 kemaolife --json electricity --month <YYYY-MM> # 指定月份用量
@@ -191,7 +191,7 @@ xattr -d com.apple.quarantine kemaolife        # 或 xattr -r -d com.apple.quara
 [`skills/kemaolife/SKILL.md`](../skills/kemaolife/SKILL.md) 是配套 skill，复制到 agent 的 skill 目录即可使用，Release 也提供单独的 skill zip。skill 必须写明：
 
 1. **触发场景**：今天有什么课 / 第 N 周课表 / 某天有没有课 / 查成绩 / 查某学期成绩 / 挂科情况 / GPA / 查空教室 / 哪间教室没课 / 十项全能积分 / 第二课堂五育还差多少 / 图书馆找书 / 某本书还有没有可借复本 / 电费还剩多少 / 版本与帮助。不含「能不能上网」与图书馆个人借阅/续借/书架——CLI 无校园网与图书馆个人账户能力。
-2. **命令速查**：`kemaolife` 前缀、子命令含义、`timetable` 默认当日、`grades` 支持 `--term <YYYY-YYYY-N>` / `--failed` 与 `grades sync`、`classroom` 支持 `--campus` / `--building` / `--week` / `--weekday` / `--date` / `--slots` / `--keyword` 与 `classroom meta`、`tenskills` 支持 `--module` / `--kind` 与 `tenskills sync`、`library search`（`--field` / `--available` / `--branch` / `--page`）与 `library detail <refcode>`、`electricity` 一条命令同时给余额与用量、周次与 `weekdayCn` 口径、`periods` 与 `time` 的含义。
+2. **命令速查**：`kemaolife` 前缀、子命令含义、`timetable` 默认当日、`grades` 支持 `--term <YYYY-YYYY-N>` / `--failed` 与 `grades sync`、`classroom` 支持 `--campus` / `--building` / `--week` / `--weekday` / `--date` / `--slots` / `--keyword` 与 `classroom meta`、`tenskills` 支持 `--module` / `--kind` 与 `tenskills sync`、`library search`（`--field` / `--available` / `--branch` / `--page` / `--size`）与 `library detail <refcode>`、`electricity` 一条命令同时给余额与用量、周次与 `weekdayCn` 口径、`periods` 与 `time` 的含义。
 3. **输出解读**：见 §4；`stale:true` 必须向用户说明数据时间；成绩需区分官方全学期汇总（`summary` + `statsAt`）与筛选小计，遇到 `evalRequired:true` 提示先评教；空教室须明确是实时查询、`freeCount` 为关键字过滤前总数；十项全能区分全量 `summary` 与筛选后 `regularCount` / `requiredCount`。
 4. **失败处理**：见 §5。
 5. **隐私约束**：不复述密码、学号；不把姓名、宿舍号、`roomVerify`、教务内部 ID、学生 GUID、专业、班级、教师工号姓名拼进回复或日志，不把个人成绩单 / 绩点记录 / 十项全能个人档案写入日志或仓库；不代查他人（十项全能不传 `stuCard`）；`config show` 中学号恒 `****`。完整规则见 [privacy.md](privacy.md)。

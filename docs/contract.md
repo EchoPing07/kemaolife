@@ -56,7 +56,7 @@ kemaolife classroom meta [--campus <名/ID>]        # 查当前学期/默认节�
 kemaolife tenskills [--module <德育|智育|体育|美育|劳育>] [--kind <all|regular|required>] # 十项全能查询（RefreshFirst）
 kemaolife tenskills sync                           # 刷新十项全能快照
 
-kemaolife library search <关键词> [--field <title|any_title|author|subject|isbn|call_no|class_no|barcode>] [--available] [--branch <名称或代码>] [--page <N>] # 图书馆公开馆藏检索
+kemaolife library search <关键词> [--field <title|any_title|author|subject|isbn|call_no|class_no|barcode>] [--available] [--branch <名称或代码>] [--page <N>] [--size <20|30|50|100|200|500>] # 图书馆公开馆藏检索
 kemaolife library detail <refcode>                 # 图书馆公开书目详情与馆藏复本
 
 kemaolife electricity [--month YYYY-MM]            # 一次返回剩余电费 + 每日用量（2 主请求 + 1 采集时刻请求）
@@ -108,7 +108,7 @@ Windows 配置与 CLI 分域独立，不共享文件：学号、教务密码、�
 - `kemaolife grades` 默认使用 `RefreshFirst`：先联网刷新成绩快照，失败则回落旧快照并标 `stale:true` + `syncedAt`；`--term <YYYY-YYYY-N>` 按开课学期筛选，`--failed` 仅显示不及格 / 未通过课程（含「未认定」）；`kemaolife grades sync` 只刷新不查询，失败直接报错（不回落）。当前仅接入课程成绩查询，不做平时成绩明细与等级考试成绩。
 - `kemaolife classroom` 实时按需查询（不回落离线占座缓存）：支持 `--week` + `--weekday`（按周）或 `--date`（按日期），二者互斥（同传回 `2001`）；未指定模式时默认查当天。`--campus` / `--building` 均支持传名称或 ID；`--slots` 为逗号分隔大节编码；`--keyword` 按教室名称或类型在本地做过滤。`kemaolife classroom meta` 查询当前学期、默认节次模式与校区列表，带 `--campus` 时附带该校区教学楼列表。一期仅做核心筛选查询（`jsjy_query` / `jsjy_processAjax` / `jsjy_query2`），不做全校授课安排、借用记录、调停课、单格详情。
 - `kemaolife tenskills` 默认使用 `RefreshFirst`：先联网刷新十项全能快照，失败则回落旧快照并标 `stale:true` + `syncedAt`；`--module <德育|智育|体育|美育|劳育>` 按五育筛选，`--kind <all|regular|required>` 按加扣分/必修类别筛选（默认 `all`）；`kemaolife tenskills sync` 只刷新不查询，失败直接报错（不回落）。一期仅做五育达标总览 + 五级排名 + 缺分与未修必修预警 + 五育加扣分/必修项目明细（`getUserMsg` / `GetStuSchoolReportDetail` / `GetStuWarningMsg` / `GetBxDetail`），不做 PNG 成图、活动与 Excel 导出。
-- `kemaolife library search` 与 `kemaolife library detail <refcode>` 均为公开实时查询（无需登录、不读取/写入图书馆凭据或个人借阅/书架信息；CLI 不提供借阅、续借与书架读写功能）。`--field` 取 `title`（正题名，默认）｜`any_title`（题名）｜`author`（责任者）｜`subject`（主题）｜`isbn`（标准号）｜`call_no`（索书号）｜`class_no`（分类号）｜`barcode`（条码号）；`--available` 仅看可借复本；`--branch` 支持传馆藏地名称或代码；`--page` 为正整数页码（默认 `1`）。
+- `kemaolife library search` 与 `kemaolife library detail <refcode>` 均为公开实时查询（无需登录、不读取/写入图书馆凭据或个人借阅/书架信息；CLI 不提供借阅、续借与书架读写功能）。`--field` 取 `title`（正题名，默认）｜`any_title`（题名）｜`author`（责任者）｜`subject`（主题）｜`isbn`（标准号）｜`call_no`（索书号）｜`class_no`（分类号）｜`barcode`（条码号）；`--available` 仅看可借复本；`--branch` 支持传馆藏地名称或代码；`--page` 为正整数页码（默认 `1`）；`--size` 为每页条数，可选 `20`/`30`/`50`/`100`/`200`/`500`（默认 `20`）。
 - 课表、成绩与十项全能查询类子命令每次都会先尝试联网刷新快照，语义见 §4。`sync` 只做刷新、不查询。
 - `kemaolife electricity` 一次调用内部发 2 个主请求（`getbindroom` + `getusedetail`），任一失败整体报错、不返回半份数据；两个主请求成功后还会发 1 个 `getstuindexpage` 取 `collecdate`（真实采集时刻），该请求失败或缺失时静默降级到 `opdtdate`（数据截止日），不影响整体成功。`--month` 省略时取当月。
 - 周次从 `1` 起；`week` 越界时返回 `inSemester:false` 而非报错。CLI 的 `timetable week [N]` 只接受正整数（负数周次是门面能力，见 §6 规则 7）。
@@ -268,6 +268,7 @@ func Call(reqJSON string) string { /* ... */ }
 | `timeZone` / `timeZoneOffsetSeconds` | 设备时区名与偏移兜底；`time.Local` 只在进程内校准一次 |
 | `resetSnapshot` | 可选 bool，缺省 `false`（变更教务身份时置 `true`，清理教务与十项全能快照/会话，不动图书馆数据） |
 | `resetLibrarySnapshot` | 可选 bool，缺省 `false`（重设或清空图书馆账号时置 `true`，删除 `library/snapshot` 与 `library/session`） |
+| `resetLibrarySession` | 可选 bool，缺省 `false`（同账号仅修改图书馆密码时置 `true`，仅删除 `library/session` 而保留 `library/snapshot`） |
 | `requestLog` | 可选 bool，缺省 `false`；为 `true` 时打开请求记录 |
 
 `cacheDir` 为空时 `Init` 回 `2001`；`customerCode` 为空时回落 `cmd` 层内置默认值，`electricityStudentId` 为空时回落 `studentId`；其余字段缺省为空串 / `0`，由对应动作自行判断凭据与能力是否可用。`Init` 成功返回 `data.version`；`ping` 与 `Init` 都只读版本常量、不联网。
@@ -275,7 +276,7 @@ func Call(reqJSON string) string { /* ... */ }
 ### 6.3 规则
 
 1. `op` 统一功能域命名（`timetable.*` / `grades.*` / `classroom.*` / `tenskills.*` / `library.*` / `electricity.*` / `campusnet.*` / `log.*`），不使用别名。
-2. 不提供 `config.*`：Android 设置页由 Kotlin 直接写 Keystore 后重新 `Init(configJSON)`，凭据不经过门面回传。`resetSnapshot=true` 时在新会话发布、旧请求取消之后同时删除本地课表快照、成绩快照（`grades/snapshot`）、共享教务会话（`jw/session`）、空教室元数据（`classroom/meta`）、十项全能快照（`tenskills/snapshot`）与十项全能会话（`sxqn/session`）；`resetLibrarySnapshot=true` 时独立删除本地图书馆快照（`library/snapshot`）与图书馆会话（`library/session`），两域身份互不干扰。
+2. 不提供 `config.*`：Android 设置页由 Kotlin 直接写 Keystore 后重新 `Init(configJSON)`，凭据不经过门面回传。`resetSnapshot=true` 时在新会话发布、旧请求取消之后同时删除本地课表快照、成绩快照（`grades/snapshot`）、共享教务会话（`jw/session`）、空教室元数据（`classroom/meta`）、十项全能快照（`tenskills/snapshot`）与十项全能会话（`sxqn/session`）；`resetLibrarySnapshot=true` 时独立删除本地图书馆快照（`library/snapshot`）与图书馆会话（`library/session`），两域身份互不干扰；`resetLibrarySession=true` 时仅删除图书馆会话（`library/session`）并保留本地快照，用于同账号改密场景。
 3. 校园网 `op` **全部手动触发**；不提供自动登录 `op`（自动模式仅 Windows）。探测失败属正常 `offline` 状态（§7.4），不是错误。
 4. 响应一律使用 §5 信封；`error.code` 取 `1001`–`5001`，不输出 CLI 退出码。
 5. 未实现 / 未知 `op` 返回参数错误 `2001`，不得静默返回空数据。
