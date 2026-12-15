@@ -1,6 +1,20 @@
 package com.github.echoping07.kemaolife.ui
 
+import android.content.Context
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,11 +23,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,25 +41,34 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,9 +78,11 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -64,9 +91,40 @@ import androidx.compose.ui.unit.sp
 import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.DaySchedule
 import com.github.echoping07.kemaolife.data.Entry
+import com.github.echoping07.kemaolife.data.TimetableExport
+import com.github.echoping07.kemaolife.data.UiStyle
+import com.github.echoping07.kemaolife.ui.kit.KitM3EGroupMetrics
+import com.github.echoping07.kemaolife.ui.kit.LocalTabReselectEvent
+import com.github.echoping07.kemaolife.ui.kit.OverlayScope
+import com.github.echoping07.kemaolife.ui.kit.OverlaySessionGuard
+import com.github.echoping07.kemaolife.ui.kit.StyleBottomSheet
+import com.github.echoping07.kemaolife.ui.kit.StyleButton
+import com.github.echoping07.kemaolife.ui.kit.StyleButtonVariant
+import com.github.echoping07.kemaolife.ui.kit.StyleGroupItem
+import com.github.echoping07.kemaolife.ui.kit.StyleLoadingIndicator
+import com.github.echoping07.kemaolife.ui.kit.m3eGroupShape
+import com.github.echoping07.kemaolife.ui.theme.LocalAppSemanticColors
+import com.github.echoping07.kemaolife.ui.theme.LocalUiStyle
 import com.github.echoping07.kemaolife.ui.theme.coursePalette
-import androidx.compose.foundation.shape.RoundedCornerShape
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Button as MiuixButton
+import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
+import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.io.OutputStreamWriter
 
 private val RowHeight = 52.dp
 private val HeaderHeight = 46.dp
@@ -74,8 +132,23 @@ private val WeekStripHeight = 64.dp
 private val GutterWidth = 26.dp
 private val GridEndPadding = 8.dp
 private val WEEKDAY_CN = listOf("一", "二", "三", "四", "五", "六", "日")
+private const val TIMETABLE_TAB_INDEX = 0
+private const val TIMETABLE_CSV_MIME_TYPE = "text/csv"
 
 private data class CourseTarget(val day: DaySchedule, val entry: Entry)
+
+/** 课表页单活互斥弹层状态，确保同时最多只打开一个页内底部面板。 */
+private sealed interface ActiveTimetableOverlay {
+    data object WeekPicker : ActiveTimetableOverlay
+    data class CourseDetail(val target: CourseTarget) : ActiveTimetableOverlay
+    data class Export(val export: TimetableExport) : ActiveTimetableOverlay
+}
+
+private sealed interface TimetableRefreshVisualState {
+    data object Idle : TimetableRefreshVisualState
+    data object Loading : TimetableRefreshVisualState
+    data class Result(val feedback: ActionFeedback) : TimetableRefreshVisualState
+}
 
 /**
  * 课表以整周为唯一主视图。头部只占两行，课程详情进入底部弹层，
@@ -91,9 +164,22 @@ internal fun TimetableScreen(
     viewModel: AppViewModel,
     bottomContentPadding: Dp = 16.dp,
 ) {
-    var showWeekPicker by remember { mutableStateOf(false) }
-    var detail by remember { mutableStateOf<CourseTarget?>(null) }
+    val uiStyle = LocalUiStyle.current
+    var activeOverlay by remember { mutableStateOf<ActiveTimetableOverlay?>(null) }
+    var cachedDetail by remember { mutableStateOf<CourseTarget?>(null) }
+    var cachedExport by remember { mutableStateOf<TimetableExport?>(null) }
     val week = state.week
+
+    // 导出状态由 ViewModel 驱动：同步进单活弹层状态机，并保留退场动画期间的展示数据。
+    LaunchedEffect(state.exportSheet) {
+        val export = state.exportSheet
+        if (export != null) {
+            cachedExport = export
+            activeOverlay = ActiveTimetableOverlay.Export(export)
+        } else if (activeOverlay is ActiveTimetableOverlay.Export) {
+            activeOverlay = null
+        }
+    }
 
     // 翻页序列：页码只由周次序列换算，UI 不自己算周（AGENTS A3）。
     // 还没有课表时不给 pager 任何页，直接展示空态。
@@ -121,6 +207,26 @@ internal fun TimetableScreen(
         goToPage(index)
     }
 
+    // 复点底栏 Tab 1：网格不在顶部时平滑回顶，已在顶部且不在当前周时回到当前周。
+    val reselectEvent = LocalTabReselectEvent.current
+    LaunchedEffect(reselectEvent.sequence) {
+        if (reselectEvent.sequence == 0L || reselectEvent.tabIndex != TIMETABLE_TAB_INDEX) return@LaunchedEffect
+        if (gridScroll.value > 0) {
+            gridScroll.animateScrollTo(0)
+        } else {
+            val currentWeek = state.currentWeek
+            val viewingWeek = week?.week
+            if (currentWeek != null && viewingWeek != null && viewingWeek != currentWeek) {
+                val targetIndex = WeekPager.indexOf(pages, currentWeek)
+                if (targetIndex in pages.indices && currentWeek in pages) {
+                    pagerState.animateScrollToPage(targetIndex)
+                } else {
+                    viewModel.loadCachedWeek(0)
+                }
+            }
+        }
+    }
+
     // 页码落定 → 读该页对应周（0 请求），并补一格邻页。
     //
     // 用 settledPage 而不是 currentPage：后者在拖动过程中就提前跳变，
@@ -142,115 +248,158 @@ internal fun TimetableScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
-            .statusBarsPadding(),
-    ) {
-        val todayInWeek = remember(week?.days, state.todayDate) {
-            week?.days?.firstOrNull { it.date == state.todayDate }
-        }
-        TimetableHeader(
-            todayDate = state.todayDate,
-            week = week?.week,
-            currentWeek = state.currentWeek,
-            isCurrentWeek = todayInWeek != null,
-            // 周几只在「浏览的就是今天所在周」时有意义，取该周里今天那条的 weekdayCn；
-            // 取不到（缓存还没覆盖今天）就留空，不自己按日期推算星期（AGENTS A3）。
-            todayWeekday = todayInWeek?.weekdayCn.orEmpty(),
-            loading = state.weekLoading || state.timetableSyncing,
-            refreshResult = viewModel.timetableFeedback.result,
-            stale = state.weekStale,
-            syncedAt = state.weekSyncedAt,
-            onOpenWeekPicker = { showWeekPicker = true },
-            onRefresh = { viewModel.refreshWeek() },
-            exporting = state.exportLoading,
-            onExport = { viewModel.exportTimetable() },
-        )
-
-        // 星期日期行在翻页容器**内部**：它与下面的网格属于同一周，
-        // 拖动时日期必须跟着课表一起走，否则日期停在旧周而课表滑到新周，两者错位。
-        // 网格区 = 横向翻页容器：拖动时两侧课表同屏跟手位移，松手吸附（docs/android.md tab1）。
-        // 没有课表时不给 pager 任何页，直接走空态 / 加载态，避免「0 页 0 号页」边界问题。
-        Box(modifier = Modifier.weight(1f)) {
-            if (week != null && pages.isNotEmpty()) {
-                HorizontalPager(
-                    state = pagerState,
-                    // 多组合两侧各一页：拖动开始的瞬间邻居页已经布局好，
-                    // 否则要等它进入可见区域才开始测量，跟手会踉一下。
-                    beyondViewportPageCount = 1,
-                    modifier = Modifier.fillMaxSize(),
-                ) { page ->
-                    val pageWeek = pages.getOrNull(page)
-                    // 命中内存缓存就直接画（预取结果），否则回退到当前 state 的周
-                    // —— 回退只在「刚落到还没预取到的页」短暂出现，随后 LaunchedEffect 补读。
-                    val days = pageWeek?.let { w ->
-                        state.weekNeighbors[w]?.days ?: week.takeIf { it.week == w }?.days
-                    }
-                    // 只有「当前页」才显示加载圈与「还没有课表」文案：
-                    // 邻居页只是还没预取到，给它转圈或空态提示都会误导（拖动时一闪而过）。
-                    PageContent(
-                        days = days,
-                        state = when {
-                            days != null -> PageState.CONTENT
-                            pageWeek == week.week -> PageState.CURRENT
-                            else -> PageState.PENDING
-                        },
-                        loading = state.weekLoading,
-                        error = state.timetableError,
-                        todayDate = state.todayDate,
-                        optimizeLocation = state.optimizeLocationDisplay,
-                        prefixLocationAt = state.prefixLocationAt,
-                        hideOverflow = state.hideTimetableOverflow,
-                        scrollState = gridScroll,
-                        bottomContentPadding = bottomContentPadding,
-                        onSync = { viewModel.syncTimetable() },
-                        onCourseClick = { day, entry -> detail = CourseTarget(day, entry) },
-                    )
-                }
-            } else if (state.weekLoading) {
-                LoadingBlock()
-            } else {
-                MissingCacheHint(
-                    // 真错误走 snackbar / 设置页；空态只给中性引导 + 可操作入口，
-                    // 不把内部初始化状态摊到课表位。
-                    text = state.timetableError ?: stringResource(R.string.timetable_cache_missing),
-                    onSync = { viewModel.syncTimetable() },
-                )
-            }
-        }
+    val pageSurfaceColor = if (uiStyle == UiStyle.MIUIX) {
+        MiuixTheme.colorScheme.surface
+    } else {
+        MaterialTheme.colorScheme.surface
     }
 
-    if (showWeekPicker) {
+    val bodyAndOverlays: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(pageSurfaceColor)
+                .statusBarsPadding(),
+        ) {
+            val todayInWeek = remember(week?.days, state.todayDate) {
+                week?.days?.firstOrNull { it.date == state.todayDate }
+            }
+            TimetableHeader(
+                todayDate = state.todayDate,
+                week = week?.week,
+                currentWeek = state.currentWeek,
+                isCurrentWeek = todayInWeek != null,
+                // 周几只在「浏览的就是今天所在周」时有意义，取该周里今天那条的 weekdayCn；
+                // 取不到（缓存还没覆盖今天）就留空，不自己按日期推算星期（AGENTS A3）。
+                todayWeekday = todayInWeek?.weekdayCn.orEmpty(),
+                loading = state.weekLoading || state.timetableSyncing,
+                refreshResult = viewModel.timetableFeedback.result,
+                stale = state.weekStale,
+                syncedAt = state.weekSyncedAt,
+                onOpenWeekPicker = { activeOverlay = ActiveTimetableOverlay.WeekPicker },
+                onRefresh = { viewModel.refreshWeek() },
+                exporting = state.exportLoading,
+                onExport = { viewModel.exportTimetable() },
+            )
+
+            // 星期日期行在翻页容器**内部**：它与下面的网格属于同一周，
+            // 拖动时日期必须跟着课表一起走，否则日期停在旧周而课表滑到新周，两者错位。
+            // 网格区 = 横向翻页容器：拖动时两侧课表同屏跟手位移，松手吸附（docs/android.md tab1）。
+            // 没有课表时不给 pager 任何页，直接走空态 / 加载态，避免「0 页 0 号页」边界问题。
+            Box(modifier = Modifier.weight(1f)) {
+                if (week != null && pages.isNotEmpty()) {
+                    HorizontalPager(
+                        state = pagerState,
+                        // 多组合两侧各一页：拖动开始的瞬间邻居页已经布局好，
+                        // 否则要等它进入可见区域才开始测量，跟手会踉一下。
+                        beyondViewportPageCount = 1,
+                        modifier = Modifier.fillMaxSize(),
+                    ) { page ->
+                        val pageWeek = pages.getOrNull(page)
+                        // 命中内存缓存就直接画（预取结果），否则回退到当前 state 的周
+                        // —— 回退只在「刚落到还没预取到的页」短暂出现，随后 LaunchedEffect 补读。
+                        val days = pageWeek?.let { w ->
+                            state.weekNeighbors[w]?.days ?: week.takeIf { it.week == w }?.days
+                        }
+                        // 只有「当前页」才显示加载圈与「还没有课表」文案：
+                        // 邻居页只是还没预取到，给它转圈或空态提示都会误导（拖动时一闪而过）。
+                        PageContent(
+                            days = days,
+                            state = when {
+                                days != null -> PageState.CONTENT
+                                pageWeek == week.week -> PageState.CURRENT
+                                else -> PageState.PENDING
+                            },
+                            loading = state.weekLoading,
+                            error = state.timetableError,
+                            todayDate = state.todayDate,
+                            optimizeLocation = state.optimizeLocationDisplay,
+                            prefixLocationAt = state.prefixLocationAt,
+                            hideOverflow = state.hideTimetableOverflow,
+                            scrollState = gridScroll,
+                            bottomContentPadding = bottomContentPadding,
+                            onSync = { viewModel.syncTimetable() },
+                            onCourseClick = { day, entry ->
+                                val target = CourseTarget(day, entry)
+                                cachedDetail = target
+                                activeOverlay = ActiveTimetableOverlay.CourseDetail(target)
+                            },
+                        )
+                    }
+                } else if (state.weekLoading) {
+                    TimetableLoadingPlaceholder()
+                } else {
+                    TimetableGuideCard(
+                        // 真错误走 snackbar / 设置页；空态只给中性引导 + 可操作入口，
+                        // 不把内部初始化状态摊到课表位。
+                        text = state.timetableError ?: stringResource(R.string.timetable_cache_missing),
+                        actionLabel = stringResource(R.string.action_sync),
+                        onAction = { viewModel.syncTimetable() },
+                    )
+                }
+            }
+        }
+
+        // 所有页内弹层常驻组合树（Miuix 严禁 if(show) 销毁），通过 activeOverlay 单活控制。
         WeekPickerSheet(
+            show = activeOverlay is ActiveTimetableOverlay.WeekPicker,
             weeks = pages,
             selectedWeek = week?.week,
             currentWeek = state.currentWeek,
             onSelect = { target ->
-                showWeekPicker = false
+                activeOverlay = null
                 goToWeek(target)
             },
             onBackToCurrent = {
-                showWeekPicker = false
+                activeOverlay = null
                 // 当前周由 Go 的 week=0 判定，UI 不自己换算周次。
                 viewModel.loadCachedWeek(0)
             },
-            onDismiss = { showWeekPicker = false },
+            onDismiss = {
+                if (activeOverlay is ActiveTimetableOverlay.WeekPicker) {
+                    activeOverlay = null
+                }
+            },
         )
-    }
 
-    detail?.let { target ->
+        val activeDetail = (activeOverlay as? ActiveTimetableOverlay.CourseDetail)?.target ?: cachedDetail
         CourseDetailSheet(
-            entry = target.entry,
-            day = target.day,
-            onDismiss = { detail = null },
+            show = activeOverlay is ActiveTimetableOverlay.CourseDetail,
+            target = activeDetail,
+            onDismiss = {
+                if (activeOverlay is ActiveTimetableOverlay.CourseDetail) {
+                    activeOverlay = null
+                }
+            },
+            onDismissFinished = { cachedDetail = null },
+        )
+
+        val activeExport = (activeOverlay as? ActiveTimetableOverlay.Export)?.export ?: cachedExport
+        TimetableExportConfirmSheet(
+            show = activeOverlay is ActiveTimetableOverlay.Export && activeExport != null,
+            export = activeExport,
+            onDismiss = {
+                if (activeOverlay is ActiveTimetableOverlay.Export) {
+                    activeOverlay = null
+                }
+                viewModel.closeExport()
+            },
+            onDismissFinished = { cachedExport = null },
         )
     }
 
-    // 导出底部面板：确认文件名与数据时间后再落到用户选的位置（SAF，不需要存储权限）。
-    state.exportSheet?.let { sheet ->
-        TimetableExportSheet(state = sheet, onDismiss = { viewModel.closeExport() })
+    // Miuix 的 OverlayBottomSheet 依赖祖先 Miuix Scaffold 提供的 PopupHost；
+    // HomeShell 外层使用 Material Scaffold，因此在 Miuix 风格下为课表页挂载轻量 Miuix Scaffold 宿主。
+    if (uiStyle == UiStyle.MIUIX) {
+        MiuixScaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = pageSurfaceColor,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        ) { _ ->
+            bodyAndOverlays()
+        }
+    } else {
+        bodyAndOverlays()
     }
 }
 
@@ -283,9 +432,10 @@ private fun PageContent(
     when {
         days != null && days.none { it.inSemester } -> Column(Modifier.fillMaxSize()) {
             WeekStrip(days = days, todayDate = todayDate)
-            EmptyHint(
+            TimetableGuideCard(
                 text = stringResource(R.string.timetable_not_in_semester),
-                modifier = Modifier.padding(20.dp),
+                actionLabel = null,
+                onAction = null,
             )
         }
         days != null -> Column(Modifier.fillMaxSize()) {
@@ -301,15 +451,140 @@ private fun PageContent(
                 onCourseClick = onCourseClick,
             )
         }
-        state == PageState.CURRENT && loading -> LoadingBlock()
-        state == PageState.CURRENT -> MissingCacheHint(
+        state == PageState.CURRENT && loading -> TimetableLoadingPlaceholder()
+        state == PageState.CURRENT -> TimetableGuideCard(
             // 真错误走 snackbar / 设置页；空态只给中性引导 + 可操作入口，
             // 不把内部初始化状态摊到课表位。
             text = error ?: stringResource(R.string.timetable_cache_missing),
-            onSync = onSync,
+            actionLabel = stringResource(R.string.action_sync),
+            onAction = onSync,
         )
         // 邻居页还没预取到：留白即可，落页时 LaunchedEffect 会补读并补上内容。
         else -> Box(Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+private fun TimetableLoadingPlaceholder() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        StyleLoadingIndicator(size = 34.dp)
+    }
+}
+
+/**
+ * 不在学期或本机缺失课表缓存时的双风格引导卡：
+ * - Miuix：超椭圆 `Card` + `squircleBackground` 图标底托；
+ * - MD3E：`extraLarge` 卡片 + `MaterialShapes.Cookie9Sided` 异形图标底托。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TimetableGuideCard(
+    text: String,
+    actionLabel: String?,
+    onAction: (() -> Unit)?,
+) {
+    val uiStyle = LocalUiStyle.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = if (uiStyle == UiStyle.MIUIX) 12.dp else 16.dp, vertical = 20.dp),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        when (uiStyle) {
+            UiStyle.MIUIX -> {
+                MiuixCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    insideMargin = PaddingValues(horizontal = 24.dp, vertical = 28.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .squircleBackground(
+                                    color = MiuixTheme.colorScheme.tertiaryContainer,
+                                    cornerRadius = 18.dp,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            MiuixIcon(
+                                imageVector = TabIcons.Timetable,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        MiuixText(
+                            text = text,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            textAlign = TextAlign.Center,
+                        )
+                        if (actionLabel != null && onAction != null) {
+                            Spacer(Modifier.height(16.dp))
+                            StyleButton(
+                                text = actionLabel,
+                                onClick = onAction,
+                                variant = StyleButtonVariant.PRIMARY,
+                            )
+                        }
+                    }
+                }
+            }
+            UiStyle.M3E -> {
+                val badgeShape = MaterialShapes.Cookie9Sided.toShape()
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(60.dp)
+                                .clip(badgeShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = TabIcons.Timetable,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        if (actionLabel != null && onAction != null) {
+                            Spacer(Modifier.height(16.dp))
+                            StyleButton(
+                                text = actionLabel,
+                                onClick = onAction,
+                                variant = StyleButtonVariant.PRIMARY,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -338,53 +613,96 @@ private fun TimetableHeader(
     exporting: Boolean,
     onExport: () -> Unit,
 ) {
+    val uiStyle = LocalUiStyle.current
+    val semantic = LocalAppSemanticColors.current
+    val primaryTextColor = if (uiStyle == UiStyle.MIUIX) {
+        MiuixTheme.colorScheme.onBackground
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val secondaryTextColor = if (uiStyle == UiStyle.MIUIX) {
+        MiuixTheme.colorScheme.onSurfaceVariantSummary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
     Column(modifier = Modifier.padding(start = 16.dp, end = 6.dp)) {
         // 固定两行的头部高度：左侧日期与周次分别贴顶 / 贴底，右侧按钮与时间
         // 同样贴顶 / 贴底，两侧底边齐平；放大的日期只填补中间留白，不撑高头部。
         Row(modifier = Modifier.height(HeaderHeight)) {
-            // 标准圆弧比连续曲率在角部退让更多：贴边的日期 / 周次会被圆角 clip 啃掉
-            // 左上角的年份与左下角的「第」。水平内边距让文字离开裁切区；clip 与
-            // clickable 仍作用于外层整块，点击热区与 ripple 圆角不变，贴顶 / 贴底也不变。
-            Column(
-                modifier = Modifier
+            val pickerModifier = if (uiStyle == UiStyle.MIUIX) {
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .squircleClip(12.dp)
+                    .clickable(role = Role.Button, onClick = onOpenWeekPicker)
+                    .padding(horizontal = 8.dp)
+            } else {
+                Modifier
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(MaterialTheme.shapes.medium)
                     .clickable(role = Role.Button, onClick = onOpenWeekPicker)
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 8.dp)
+            }
+            Column(
+                modifier = pickerModifier,
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = if (todayDate.isBlank()) stringResource(R.string.tab_timetable) else prettyDate(todayDate),
-                    style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 26.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-                if (week != null) {
-                    Text(
-                        text = buildString {
-                            if (week > 0) append(stringResource(R.string.week_only, week))
-                            if (isCurrentWeek) {
-                                // 本周：周次右侧并排今天周几（第 5 周 周一），
-                                // 不再重复「当前为第 N 周」——浏览周就是当前周。
-                                if (todayWeekday.isNotBlank()) {
-                                    if (isNotEmpty()) append("  ")
-                                    append(stringResource(R.string.weekday_with_prefix, todayWeekday))
-                                }
-                            } else {
-                                if (isNotEmpty()) append("  ")
-                                append(
-                                    currentWeek?.let { stringResource(R.string.week_actual_current, it) }
-                                        ?: stringResource(R.string.week_not_current),
-                                )
-                            }
-                        },
-                        style = MaterialTheme.typography.labelLarge.copy(lineHeight = 18.sp),
-                        // 周次与周几都用正文色：主题色在这行偏弱，容易只看见数字。
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Medium,
+                val dateText = if (todayDate.isBlank()) stringResource(R.string.tab_timetable) else prettyDate(todayDate)
+                if (uiStyle == UiStyle.MIUIX) {
+                    MiuixText(
+                        text = dateText,
+                        style = MiuixTheme.textStyles.title3.copy(fontSize = 22.sp, lineHeight = 26.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = primaryTextColor,
                         maxLines = 1,
                     )
+                } else {
+                    Text(
+                        text = dateText,
+                        style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 26.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = primaryTextColor,
+                        maxLines = 1,
+                    )
+                }
+                if (week != null) {
+                    val weekLine = buildString {
+                        if (week > 0) append(stringResource(R.string.week_only, week))
+                        if (isCurrentWeek) {
+                            // 本周：周次右侧并排今天周几（第 5 周 周一），
+                            // 不再重复「当前为第 N 周」——浏览周就是当前周。
+                            if (todayWeekday.isNotBlank()) {
+                                if (isNotEmpty()) append("  ")
+                                append(stringResource(R.string.weekday_with_prefix, todayWeekday))
+                            }
+                        } else {
+                            if (isNotEmpty()) append("  ")
+                            append(
+                                currentWeek?.let { stringResource(R.string.week_actual_current, it) }
+                                    ?: stringResource(R.string.week_not_current),
+                            )
+                        }
+                    }
+                    if (uiStyle == UiStyle.MIUIX) {
+                        MiuixText(
+                            text = weekLine,
+                            style = MiuixTheme.textStyles.footnote1.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                            color = primaryTextColor,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    } else {
+                        Text(
+                            text = weekLine,
+                            style = MaterialTheme.typography.labelLarge.copy(lineHeight = 18.sp),
+                            // 周次与周几都用正文色：主题色在这行偏弱，容易只看见数字。
+                            color = primaryTextColor,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
 
@@ -396,7 +714,7 @@ private fun TimetableHeader(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     HeaderActionButton(
                         enabled = !exporting,
                         loading = exporting,
@@ -404,29 +722,53 @@ private fun TimetableHeader(
                         contentDescription = stringResource(R.string.action_export),
                         onClick = onExport,
                     )
-                    RefreshAction(
+                    TimetableRefreshButton(
                         loading = loading,
                         result = refreshResult,
                         contentDescription = stringResource(R.string.action_refresh),
                         onClick = onRefresh,
-                        modifier = Modifier.size(width = 40.dp, height = 30.dp).offset(y = HeaderIconLift),
+                        modifier = Modifier
+                            .size(width = 40.dp, height = 30.dp)
+                            .offset(y = HeaderIconLift),
                     )
                 }
                 when {
-                    stale -> MetaText(
-                        text = stringResource(R.string.data_stale_short, shortStamp(syncedAt)),
-                        emphasize = true,
-                    )
-                    syncedAt.isNotBlank() -> MetaText(
-                        stringResource(R.string.data_synced_at, shortStamp(syncedAt)),
-                    )
+                    stale -> {
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .clip(CircleShape)
+                                .background(semantic.errorContainer)
+                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.data_stale_short, shortStamp(syncedAt)),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                lineHeight = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = semantic.onErrorContainer,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    syncedAt.isNotBlank() -> {
+                        Text(
+                            text = stringResource(R.string.data_synced_at, shortStamp(syncedAt)),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontSize = 11.sp,
+                            color = secondaryTextColor,
+                            modifier = Modifier.padding(end = 6.dp),
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** 头部图标按钮：导出 / 刷新同构，只差图标、状态与回调。 */
+/** 头部图标按钮：导出操作，双风格接入 ui/kit/ 加载指示器。 */
 @Composable
 private fun HeaderActionButton(
     enabled: Boolean,
@@ -435,29 +777,178 @@ private fun HeaderActionButton(
     contentDescription: String,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(width = 40.dp, height = 30.dp)) {
+    val uiStyle = LocalUiStyle.current
+    val buttonModifier = Modifier.size(width = 40.dp, height = 30.dp)
+    val slotContent: @Composable () -> Unit = {
         // 30dp 高的点击框内图标垂直居中；微抬 2dp 与日期行中心对齐。
         if (loading) {
-            ExpressiveLoadingIndicator(size = 20.dp, modifier = Modifier.offset(y = HeaderIconLift))
+            StyleLoadingIndicator(
+                inlineButton = false,
+                size = 20.dp,
+                modifier = Modifier.offset(y = HeaderIconLift),
+            )
+        } else if (uiStyle == UiStyle.MIUIX) {
+            MiuixIcon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = MiuixTheme.colorScheme.onBackground,
+                modifier = Modifier
+                    .size(21.dp)
+                    .offset(y = HeaderIconLift),
+            )
         } else {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .size(21.dp)
                     .offset(y = HeaderIconLift),
             )
         }
     }
+
+    if (uiStyle == UiStyle.MIUIX) {
+        MiuixIconButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = buttonModifier,
+            content = slotContent,
+        )
+    } else {
+        IconButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = buttonModifier,
+            content = slotContent,
+        )
+    }
+}
+
+/** 课表头部刷新按钮：双风格原生 IconButton + ui/kit/ 加载态 + 集中式语义色结果反馈。 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TimetableRefreshButton(
+    loading: Boolean,
+    result: ActionFeedback?,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val uiStyle = LocalUiStyle.current
+    val semantic = LocalAppSemanticColors.current
+    val animated = animationsEnabled()
+    val visualState = when {
+        loading -> TimetableRefreshVisualState.Loading
+        result != null -> TimetableRefreshVisualState.Result(result)
+        else -> TimetableRefreshVisualState.Idle
+    }
+    val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+
+    val buttonContent: @Composable () -> Unit = {
+        AnimatedContent(
+            targetState = visualState,
+            transitionSpec = {
+                if (animated) {
+                    (fadeIn(effectsSpec) + scaleIn(initialScale = 0.72f, animationSpec = spatialSpec)) togetherWith
+                        (fadeOut(effectsSpec) + scaleOut(targetScale = 0.82f, animationSpec = spatialSpec))
+                } else {
+                    EnterTransition.None togetherWith ExitTransition.None
+                }
+            },
+            label = "timetableRefreshFeedback",
+        ) { current ->
+            when (current) {
+                TimetableRefreshVisualState.Loading -> {
+                    StyleLoadingIndicator(inlineButton = false, size = 20.dp)
+                }
+                TimetableRefreshVisualState.Idle -> {
+                    if (uiStyle == UiStyle.MIUIX) {
+                        MiuixIcon(
+                            imageVector = TabIcons.Refresh,
+                            contentDescription = contentDescription,
+                            tint = MiuixTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = TabIcons.Refresh,
+                            contentDescription = contentDescription,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                }
+                is TimetableRefreshVisualState.Result -> {
+                    val (resIcon, resTint, resDesc) = when (current.feedback) {
+                        ActionFeedback.SUCCESS -> Triple(
+                            TabIcons.Check,
+                            semantic.success,
+                            stringResource(R.string.action_succeeded),
+                        )
+                        ActionFeedback.FAILURE -> Triple(
+                            TabIcons.Clear,
+                            semantic.error,
+                            stringResource(R.string.action_failed),
+                        )
+                        ActionFeedback.UNAVAILABLE -> Triple(
+                            TabIcons.ExclamationMark,
+                            semantic.warning,
+                            stringResource(R.string.action_unavailable),
+                        )
+                    }
+                    if (uiStyle == UiStyle.MIUIX) {
+                        MiuixIcon(
+                            imageVector = resIcon,
+                            contentDescription = resDesc,
+                            tint = resTint,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = resIcon,
+                            contentDescription = resDesc,
+                            tint = resTint,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (uiStyle == UiStyle.MIUIX) {
+        MiuixIconButton(
+            onClick = onClick,
+            enabled = !loading,
+            modifier = modifier,
+            content = buttonContent,
+        )
+    } else {
+        IconButton(
+            onClick = onClick,
+            enabled = !loading,
+            modifier = modifier,
+            content = buttonContent,
+        )
+    }
 }
 
 /** 头部图标在 30dp 高点击框内的上抬量，让图标与日期那一行视觉对齐。 */
 private val HeaderIconLift = (-2).dp
 
-/** 周次与手势翻页共用同一个页码序列，底部面板不再引入另一套日期选择状态。 */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 周次选择底部弹层（双风格原生适配）：
+ * - Miuix：常驻组合树的 `OverlayBottomSheet`（带 `OverlaySessionGuard`）+ `Card` 分组，
+ *   选中周用 `primaryContainer`、当前周用 `tertiaryContainer` 区分，底部左取消右确认等宽 `20.dp` 间距；
+ * - MD3E：`ModalBottomSheet`（`28.dp` 顶角 + `DragHandle` + `ButtonDefaults.MediumContainerHeight` 形变按钮），
+ *   当前周瓷砖用 `largeIncreased (20.dp)` 与选中态 `CircleShape` 形成形状张力。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WeekPickerSheet(
+    show: Boolean,
     weeks: List<Int>,
     selectedWeek: Int?,
     currentWeek: Int?,
@@ -465,103 +956,284 @@ private fun WeekPickerSheet(
     onBackToCurrent: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val uiStyle = LocalUiStyle.current
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    val initialRowIndex = (weeks.indexOf(selectedWeek).coerceAtLeast(0) / 4) * 4
-    val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = initialRowIndex)
     val subtitle = currentWeek?.let { stringResource(R.string.week_actual_current, it) }
         ?: stringResource(R.string.week_not_current)
     val isViewingCurrent = selectedWeek != null && currentWeek != null && selectedWeek == currentWeek
 
-    ExpressiveModalBottomSheet(onDismissRequest = onDismiss) {
-        ExpressiveSheetHeader(
-            title = stringResource(R.string.timetable_pick_week),
-            subtitle = subtitle,
-        )
-        Spacer(Modifier.height(16.dp))
+    val guard = remember { OverlaySessionGuard() }
+    val activeToken = guard.onShowChanged(show)
+    val latestShow by rememberUpdatedState(show)
 
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
-            state = gridState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = screenHeight * 0.44f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(vertical = 2.dp),
-        ) {
-            items(weeks, key = { it }) { week ->
-                WeekPickerTile(
-                    week = week,
-                    selected = week == selectedWeek,
-                    isCurrent = week == currentWeek,
-                    onClick = { onSelect(week) },
-                )
+    when (uiStyle) {
+        UiStyle.MIUIX -> {
+            val initialRowIndex = (weeks.indexOf(selectedWeek).coerceAtLeast(0) / 4) * 4
+            val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = initialRowIndex)
+            LaunchedEffect(show, selectedWeek) {
+                if (show && weeks.isNotEmpty()) {
+                    val targetRow = (weeks.indexOf(selectedWeek).coerceAtLeast(0) / 4) * 4
+                    gridState.scrollToItem(targetRow)
+                }
             }
-        }
-
-        Spacer(Modifier.height(18.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            OutlinedButton(
-                onClick = onDismiss,
-                shape = CircleShape,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(ExpressiveSheetButtonHeight),
+            OverlayBottomSheet(
+                show = show,
+                title = stringResource(R.string.timetable_pick_week),
+                onDismissRequest = onDismiss,
+                onDismissFinished = {
+                    guard.shouldRunDismissCleanup(activeToken, latestShow)
+                },
             ) {
-                Text(
-                    text = stringResource(android.R.string.cancel),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            if (isViewingCurrent) {
-                FilledTonalButton(
-                    onClick = onBackToCurrent,
-                    shape = CircleShape,
+                Column(
                     modifier = Modifier
-                        .weight(1.4f)
-                        .height(ExpressiveSheetButtonHeight),
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.week_current),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
+                    MiuixText(
+                        text = subtitle,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(horizontal = 4.dp),
                     )
-                }
-            } else {
-                Button(
-                    onClick = onBackToCurrent,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .weight(1.4f)
-                        .height(ExpressiveSheetButtonHeight),
-                ) {
-                    Text(
-                        text = stringResource(R.string.week_current),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Spacer(Modifier.height(12.dp))
+                    MiuixCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        insideMargin = PaddingValues(12.dp),
+                    ) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(4),
+                            state = gridState,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = screenHeight * 0.42f),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(vertical = 2.dp),
+                        ) {
+                            items(weeks, key = { it }) { week ->
+                                MiuixWeekPickerTile(
+                                    week = week,
+                                    selected = week == selectedWeek,
+                                    isCurrent = week == currentWeek,
+                                    onClick = { onSelect(week) },
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        MiuixTextButton(
+                            text = stringResource(android.R.string.cancel),
+                            onClick = onDismiss,
+                            colors = MiuixButtonDefaults.textButtonColors(),
+                            modifier = Modifier.weight(1f),
+                        )
+                        MiuixTextButton(
+                            text = stringResource(R.string.week_current),
+                            onClick = onBackToCurrent,
+                            colors = if (isViewingCurrent) {
+                                MiuixButtonDefaults.textButtonColors()
+                            } else {
+                                MiuixButtonDefaults.textButtonColorsPrimary()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(20.dp))
+
+        UiStyle.M3E -> {
+            if (!show) return
+            val initialRowIndex = (weeks.indexOf(selectedWeek).coerceAtLeast(0) / 4) * 4
+            val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = initialRowIndex)
+            val sheetState = rememberBottomSheetState(
+                initialValue = SheetValue.Hidden,
+                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+            )
+            val buttonHeight = ButtonDefaults.MediumContainerHeight
+            val buttonShapes = ButtonDefaults.shapesFor(buttonHeight)
+            val buttonPadding = ButtonDefaults.contentPaddingFor(buttonHeight)
+            val buttonTextStyle = ButtonDefaults.textStyleFor(buttonHeight)
+
+            ModalBottomSheet(
+                onDismissRequest = onDismiss,
+                sheetState = sheetState,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                dragHandle = { BottomSheetDefaults.DragHandle() },
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 20.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.timetable_pick_week),
+                        style = MaterialTheme.typography.titleLargeEmphasized,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(16.dp))
+
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(4),
+                        state = gridState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = screenHeight * 0.44f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(vertical = 2.dp),
+                    ) {
+                        items(weeks, key = { it }) { week ->
+                            M3EWeekPickerTile(
+                                week = week,
+                                selected = week == selectedWeek,
+                                isCurrent = week == currentWeek,
+                                onClick = { onSelect(week) },
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(18.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            shapes = buttonShapes,
+                            contentPadding = buttonPadding,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = buttonHeight),
+                        ) {
+                            Text(
+                                text = stringResource(android.R.string.cancel),
+                                style = buttonTextStyle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (isViewingCurrent) {
+                            FilledTonalButton(
+                                onClick = onBackToCurrent,
+                                shapes = buttonShapes,
+                                contentPadding = buttonPadding,
+                                modifier = Modifier
+                                    .weight(1.4f)
+                                    .heightIn(min = buttonHeight),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.week_current),
+                                    style = buttonTextStyle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        } else {
+                            Button(
+                                onClick = onBackToCurrent,
+                                shapes = buttonShapes,
+                                contentPadding = buttonPadding,
+                                modifier = Modifier
+                                    .weight(1.4f)
+                                    .heightIn(min = buttonHeight),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.week_current),
+                                    style = buttonTextStyle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun WeekPickerTile(
+private fun MiuixWeekPickerTile(
     week: Int,
     selected: Boolean,
     isCurrent: Boolean,
     onClick: () -> Unit,
 ) {
+    // Miuix 选周瓷砖：选中周采用 primaryContainer、当前周采用 tertiaryContainer 区分。
+    val containerColor = when {
+        selected -> MiuixTheme.colorScheme.primaryContainer
+        isCurrent -> MiuixTheme.colorScheme.tertiaryContainer
+        else -> MiuixTheme.colorScheme.secondaryContainer
+    }
+    val contentColor = when {
+        selected -> MiuixTheme.colorScheme.onPrimaryContainer
+        isCurrent -> MiuixTheme.colorScheme.onTertiaryContainer
+        else -> MiuixTheme.colorScheme.onSurface
+    }
+    val currentBadgeColor = if (selected) {
+        MiuixTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+    } else {
+        MiuixTheme.colorScheme.primary
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .squircleBackground(color = containerColor, cornerRadius = 14.dp)
+            .squircleClip(14.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        MiuixText(
+            text = stringResource(R.string.week_only, week),
+            style = MiuixTheme.textStyles.body2,
+            fontWeight = if (selected || isCurrent) FontWeight.Bold else FontWeight.Medium,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (isCurrent) {
+            MiuixText(
+                text = stringResource(R.string.week_current_label),
+                style = MiuixTheme.textStyles.footnote2,
+                fontWeight = FontWeight.SemiBold,
+                color = currentBadgeColor,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun M3EWeekPickerTile(
+    week: Int,
+    selected: Boolean,
+    isCurrent: Boolean,
+    onClick: () -> Unit,
+) {
+    // MD3E 形状张力：选中态 CircleShape，本周瓷砖 largeIncreased (20dp)，常规周 large (16dp)。
     val shape = when {
         selected -> CircleShape
-        isCurrent -> RoundedCornerShape(20.dp)
-        else -> RoundedCornerShape(16.dp)
+        isCurrent -> MaterialTheme.shapes.largeIncreased
+        else -> MaterialTheme.shapes.large
     }
     val containerColor = when {
         selected -> MaterialTheme.colorScheme.primary
@@ -597,8 +1269,11 @@ private fun WeekPickerTile(
         ) {
             Text(
                 text = stringResource(R.string.week_only, week),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (selected || isCurrent) FontWeight.Bold else FontWeight.Medium,
+                style = if (selected || isCurrent) {
+                    MaterialTheme.typography.titleSmallEmphasized
+                } else {
+                    MaterialTheme.typography.titleSmall
+                },
                 color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -628,12 +1303,21 @@ private fun WeekStrip(
     days: List<DaySchedule>,
     todayDate: String,
 ) {
+    val uiStyle = LocalUiStyle.current
     val firstDate = days.firstOrNull()?.date
     val monthText = remember(firstDate) {
         firstDate?.substringAfter('-', "")?.substringBefore('-')?.toIntOrNull()?.toString().orEmpty()
     }
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+    val onSurface = if (uiStyle == UiStyle.MIUIX) {
+        MiuixTheme.colorScheme.onBackground
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val onSurfaceVariant = if (uiStyle == UiStyle.MIUIX) {
+        MiuixTheme.colorScheme.onSurfaceVariantSummary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
     val monthStyle = MaterialTheme.typography.titleSmall
     val weekdayStyle = MaterialTheme.typography.labelMedium
     val dayNumberStyle = MaterialTheme.typography.titleSmall
@@ -710,6 +1394,12 @@ private fun WeekGrid(
     bottomContentPadding: Dp,
     onCourseClick: (DaySchedule, Entry) -> Unit,
 ) {
+    val uiStyle = LocalUiStyle.current
+    val gutterColor = if (uiStyle == UiStyle.MIUIX) {
+        MiuixTheme.colorScheme.onSurfaceVariantSummary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
     val blockShape = RoundedCornerShape(10.dp)
     Row(
         modifier = Modifier
@@ -721,13 +1411,15 @@ private fun WeekGrid(
         Column(modifier = Modifier.width(GutterWidth)) {
             for (row in 1..TIMETABLE_ROWS) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(RowHeight),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(RowHeight),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = row.toString(),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = gutterColor,
                     )
                 }
             }
@@ -930,21 +1622,14 @@ private data class CourseDetailField(
     val supporting: String = "",
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CourseDetailSheet(
-    entry: Entry,
-    day: DaySchedule?,
-    onDismiss: () -> Unit,
-) {
-    val palette = coursePalette(entry.name)
-    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+private fun buildCourseDetailFields(entry: Entry): List<CourseDetailField> {
     val periodsText = if (entry.periods.isNotBlank()) {
         stringResource(R.string.detail_periods, entry.periods)
     } else {
         ""
     }
-    val detailFields = buildList {
+    return buildList {
         add(
             CourseDetailField(
                 label = stringResource(R.string.detail_time),
@@ -978,108 +1663,610 @@ private fun CourseDetailSheet(
             )
         }
     }
+}
 
-    ExpressiveModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = screenHeight * 0.66f)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            // 课程色块主视觉横幅：承接网格课程色，强化点击后的视觉连续性。
-            Surface(
-                shape = RoundedCornerShape(PageCorners.Nested),
-                color = palette.container,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
-                    val dateLabel = day?.let { "${prettyDate(it.date)} · 周${it.weekdayCn}" }.orEmpty()
-                    if (dateLabel.isNotBlank()) {
-                        Text(
-                            text = dateLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = palette.onContainer.copy(alpha = 0.78f),
-                        )
-                        Spacer(Modifier.height(6.dp))
+/**
+ * 课程详情底部弹层（双风格原生适配）：
+ * - Miuix：常驻组合树的 `OverlayBottomSheet(title = null)` + `OverlaySessionGuard` + 课程色横幅 + `Card` 分组；
+ * - MD3E：`ModalBottomSheet`（`28.dp` 顶角 + `DragHandle`）+ `2.dp` 窄缝分组 + `MediumContainerHeight` 形变按钮。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CourseDetailSheet(
+    show: Boolean,
+    target: CourseTarget?,
+    onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit,
+) {
+    val uiStyle = LocalUiStyle.current
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val guard = remember { OverlaySessionGuard() }
+    val activeToken = guard.onShowChanged(show)
+    val latestShow by rememberUpdatedState(show)
+    val latestOnDismissFinished by rememberUpdatedState(onDismissFinished)
+
+    when (uiStyle) {
+        UiStyle.MIUIX -> {
+            OverlayBottomSheet(
+                show = show && target != null,
+                title = null,
+                onDismissRequest = onDismiss,
+                onDismissFinished = {
+                    if (guard.shouldRunDismissCleanup(activeToken, latestShow)) {
+                        latestOnDismissFinished()
                     }
-                    Text(
-                        text = entry.name,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.onContainer,
-                    )
-                }
-            }
+                },
+            ) {
+                val item = target ?: return@OverlayBottomSheet
+                val entry = item.entry
+                val palette = coursePalette(entry.name)
+                val detailFields = buildCourseDetailFields(entry)
+                val dateLabel = "${prettyDate(item.day.date)} · 周${item.day.weekdayCn}"
 
-            Spacer(Modifier.height(12.dp))
-
-            detailFields.forEachIndexed { index, field ->
-                if (index > 0) GroupGap()
-                ExpressiveSheetGroupSurface(
-                    position = groupPositionFor(index, detailFields.size),
-                    modifier = Modifier.fillMaxWidth(),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp),
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                            .heightIn(max = screenHeight * 0.64f)
+                            .verticalScroll(rememberScrollState()),
                     ) {
-                        Text(
-                            text = field.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = field.value,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        if (field.supporting.isNotBlank()) {
-                            Text(
-                                text = field.supporting,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 2.dp),
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .squircleBackground(color = palette.container, cornerRadius = 16.dp)
+                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                        ) {
+                            if (dateLabel.isNotBlank()) {
+                                MiuixText(
+                                    text = dateLabel,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = palette.onContainer.copy(alpha = 0.78f),
+                                )
+                                Spacer(Modifier.height(6.dp))
+                            }
+                            MiuixText(
+                                text = entry.name,
+                                style = MiuixTheme.textStyles.title3,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.onContainer,
                             )
                         }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        MiuixCard(modifier = Modifier.fillMaxWidth()) {
+                            detailFields.forEachIndexed { index, field ->
+                                if (index > 0) {
+                                    MiuixHorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                ) {
+                                    MiuixText(
+                                        text = field.label,
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                    Spacer(Modifier.height(3.dp))
+                                    MiuixText(
+                                        text = field.value,
+                                        style = MiuixTheme.textStyles.body1,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MiuixTheme.colorScheme.onBackground,
+                                    )
+                                    if (field.supporting.isNotBlank()) {
+                                        MiuixText(
+                                            text = field.supporting,
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                            modifier = Modifier.padding(top = 2.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
+
+                    Spacer(Modifier.height(16.dp))
+                    MiuixTextButton(
+                        text = stringResource(R.string.action_ok),
+                        onClick = onDismiss,
+                        colors = MiuixButtonDefaults.textButtonColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
 
-        Spacer(Modifier.height(18.dp))
-        FilledTonalButton(
-            onClick = onDismiss,
-            shape = CircleShape,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(ExpressiveSheetButtonHeight),
-        ) {
-            Text(
-                text = stringResource(R.string.action_ok),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+        UiStyle.M3E -> {
+            if (!show || target == null) return
+            val entry = target.entry
+            val palette = coursePalette(entry.name)
+            val detailFields = buildCourseDetailFields(entry)
+            val dateLabel = "${prettyDate(target.day.date)} · 周${target.day.weekdayCn}"
+            val sheetState = rememberBottomSheetState(
+                initialValue = SheetValue.Hidden,
+                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
             )
+            val buttonHeight = ButtonDefaults.MediumContainerHeight
+            val buttonShapes = ButtonDefaults.shapesFor(buttonHeight)
+            val buttonPadding = ButtonDefaults.contentPaddingFor(buttonHeight)
+            val buttonTextStyle = ButtonDefaults.textStyleFor(buttonHeight)
+
+            ModalBottomSheet(
+                onDismissRequest = onDismiss,
+                sheetState = sheetState,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                dragHandle = { BottomSheetDefaults.DragHandle() },
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 20.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = screenHeight * 0.66f)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = palette.container,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+                                if (dateLabel.isNotBlank()) {
+                                    Text(
+                                        text = dateLabel,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = palette.onContainer.copy(alpha = 0.78f),
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                }
+                                Text(
+                                    text = entry.name,
+                                    style = MaterialTheme.typography.headlineSmallEmphasized,
+                                    color = palette.onContainer,
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(KitM3EGroupMetrics.SegmentedGap),
+                        ) {
+                            detailFields.forEachIndexed { index, field ->
+                                StyleGroupItem(
+                                    position = groupPositionFor(index, detailFields.size),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    outerCorner = 20.dp,
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                                    ) {
+                                        Text(
+                                            text = field.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(
+                                            text = field.value,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        if (field.supporting.isNotBlank()) {
+                                            Text(
+                                                text = field.supporting,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(top = 2.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(18.dp))
+                    FilledTonalButton(
+                        onClick = onDismiss,
+                        shapes = buttonShapes,
+                        contentPadding = buttonPadding,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = buttonHeight),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_ok),
+                            style = buttonTextStyle,
+                        )
+                    }
+                }
+            }
         }
-        Spacer(Modifier.height(20.dp))
     }
 }
 
-/** 本地还没有课表缓存时的空态：给出同步出口。 */
+/**
+ * 导出课表 CSV 确认弹层（经 `StyleBottomSheet` 双风格适配，Miuix 侧常驻组合树 + `OverlaySessionGuard`）。
+ * 保持 SAF 系统文件选择器与流式 UTF-8 写盘，无需存储权限。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MissingCacheHint(text: String, onSync: () -> Unit) {
-    Column(
-        modifier = Modifier.padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        EmptyHint(text = text)
-        Spacer(Modifier.height(12.dp))
-        androidx.compose.material3.Button(onClick = onSync, shape = CircleShape) {
-            Text(stringResource(R.string.action_sync))
+private fun TimetableExportConfirmSheet(
+    show: Boolean,
+    export: TimetableExport?,
+    onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit,
+) {
+    val uiStyle = LocalUiStyle.current
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    val latestExport by rememberUpdatedState(export)
+    val latestOnDismiss by rememberUpdatedState(onDismiss)
+
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(TIMETABLE_CSV_MIME_TYPE),
+    ) { uri ->
+        val currentExport = latestExport
+        if (uri == null || currentExport == null) {
+            saving = false
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            val ok = withContext(NonCancellable + Dispatchers.IO) {
+                writeTimetableCsv(appContext, uri, currentExport.csv)
+            }
+            saving = false
+            Toast.makeText(
+                appContext,
+                appContext.getString(if (ok) R.string.export_saved else R.string.export_failed),
+                Toast.LENGTH_SHORT,
+            ).show()
+            if (ok && isActive) latestOnDismiss()
         }
     }
+
+    StyleBottomSheet(
+        show = show && export != null,
+        onDismissRequest = { if (!saving) onDismiss() },
+        scope = OverlayScope.PAGE,
+        title = stringResource(R.string.export_title),
+        onDismissFinished = {
+            saving = false
+            onDismissFinished()
+        },
+    ) {
+        val currentExport = export ?: return@StyleBottomSheet
+        when (uiStyle) {
+            UiStyle.MIUIX -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    MiuixCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            MiuixText(
+                                text = stringResource(R.string.export_filename),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            MiuixText(
+                                text = currentExport.filename,
+                                style = MiuixTheme.textStyles.body2,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.onBackground,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        MiuixHorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                MiuixText(
+                                    text = stringResource(R.string.export_lessons),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                MiuixText(
+                                    text = stringResource(R.string.export_lessons_value, currentExport.lessonCount),
+                                    style = MiuixTheme.textStyles.body1,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MiuixTheme.colorScheme.primary,
+                                )
+                            }
+                            if (currentExport.syncedAt.isNotBlank()) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    MiuixText(
+                                        text = stringResource(R.string.export_synced_at),
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    MiuixText(
+                                        text = shortStamp(currentExport.syncedAt),
+                                        style = MiuixTheme.textStyles.body1,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MiuixTheme.colorScheme.onBackground,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    MiuixText(
+                        text = stringResource(R.string.export_hint),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    MiuixTextButton(
+                        text = stringResource(android.R.string.cancel),
+                        onClick = onDismiss,
+                        enabled = !saving,
+                        colors = MiuixButtonDefaults.textButtonColors(),
+                        modifier = Modifier.weight(1f),
+                    )
+                    MiuixButton(
+                        onClick = {
+                            saving = true
+                            picker.launch(currentExport.filename)
+                        },
+                        enabled = !saving,
+                        colors = MiuixButtonDefaults.buttonColorsPrimary(),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        if (saving) {
+                            StyleLoadingIndicator(
+                                inlineButton = true,
+                                color = MiuixTheme.colorScheme.onPrimary,
+                                size = 18.dp,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        MiuixText(
+                            text = stringResource(if (saving) R.string.export_saving else R.string.action_save),
+                            style = MiuixTheme.textStyles.button,
+                            color = MiuixTheme.colorScheme.onPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            UiStyle.M3E -> {
+                val buttonHeight = ButtonDefaults.MediumContainerHeight
+                val buttonShapes = ButtonDefaults.shapesFor(buttonHeight)
+                val buttonPadding = ButtonDefaults.contentPaddingFor(buttonHeight)
+                val buttonTextStyle = ButtonDefaults.textStyleFor(buttonHeight)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Surface(
+                        shape = m3eGroupShape(GroupPosition.FIRST, outerCorner = 20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.export_filename),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = currentExport.filename,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(KitM3EGroupMetrics.SegmentedGap))
+
+                    if (currentExport.syncedAt.isNotBlank()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(KitM3EGroupMetrics.SegmentedGap),
+                        ) {
+                            M3EExportMetricTile(
+                                label = stringResource(R.string.export_lessons),
+                                value = stringResource(R.string.export_lessons_value, currentExport.lessonCount),
+                                valueColor = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(
+                                    topStart = KitM3EGroupMetrics.InnerCorner,
+                                    topEnd = KitM3EGroupMetrics.InnerCorner,
+                                    bottomEnd = KitM3EGroupMetrics.InnerCorner,
+                                    bottomStart = 20.dp,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            )
+                            M3EExportMetricTile(
+                                label = stringResource(R.string.export_synced_at),
+                                value = shortStamp(currentExport.syncedAt),
+                                valueColor = MaterialTheme.colorScheme.onSurface,
+                                shape = RoundedCornerShape(
+                                    topStart = KitM3EGroupMetrics.InnerCorner,
+                                    topEnd = KitM3EGroupMetrics.InnerCorner,
+                                    bottomEnd = 20.dp,
+                                    bottomStart = KitM3EGroupMetrics.InnerCorner,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    } else {
+                        M3EExportMetricTile(
+                            label = stringResource(R.string.export_lessons),
+                            value = stringResource(R.string.export_lessons_value, currentExport.lessonCount),
+                            valueColor = MaterialTheme.colorScheme.primary,
+                            shape = m3eGroupShape(GroupPosition.LAST, outerCorner = 20.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.export_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    OutlinedButton(
+                        enabled = !saving,
+                        onClick = onDismiss,
+                        shapes = buttonShapes,
+                        contentPadding = buttonPadding,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = buttonHeight),
+                    ) {
+                        Text(
+                            text = stringResource(android.R.string.cancel),
+                            style = buttonTextStyle,
+                            maxLines = 1,
+                        )
+                    }
+                    Button(
+                        enabled = !saving,
+                        onClick = {
+                            saving = true
+                            picker.launch(currentExport.filename)
+                        },
+                        shapes = buttonShapes,
+                        contentPadding = buttonPadding,
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .heightIn(min = buttonHeight),
+                    ) {
+                        if (saving) {
+                            StyleLoadingIndicator(
+                                inlineButton = true,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                size = 18.dp,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            text = stringResource(if (saving) R.string.export_saving else R.string.action_save),
+                            style = buttonTextStyle,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun M3EExportMetricTile(
+    label: String,
+    value: String,
+    valueColor: Color,
+    shape: Shape,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier,
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                color = valueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private fun writeTimetableCsv(context: Context, uri: Uri, csv: String): Boolean {
+    for (mode in listOf("wt", "w")) {
+        try {
+            val out = context.contentResolver.openOutputStream(uri, mode) ?: continue
+            OutputStreamWriter(out, Charsets.UTF_8).buffered().use { writer ->
+                writer.write(csv)
+                writer.flush()
+            }
+            return true
+        } catch (_: IllegalArgumentException) {
+            continue
+        } catch (_: Exception) {
+            return false
+        }
+    }
+    return false
 }
 
 /** `2026-11-07` → `2026/11/7`：去掉前导零，与课表习惯一致。 */
