@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -84,6 +85,7 @@ import com.github.echoping07.kemaolife.ui.readAnimationsEnabled
 import com.github.echoping07.kemaolife.ui.rememberAppBackStack
 import com.github.echoping07.kemaolife.ui.theme.KemaolifeTheme
 import com.github.echoping07.kemaolife.ui.theme.LocalUiStyle
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 单 Activity + Jetpack Navigation 3 返回栈；顶层四 Tab 与二级页共享整屏边到边与预测性返回。 */
@@ -195,6 +197,10 @@ private fun AppRoot(
     var tab by rememberSaveable { mutableStateOf(Tab.TIMETABLE) }
     val backStack = rememberAppBackStack()
     val snackbar = remember { SnackbarHostState() }
+    val snackbarScope = rememberCoroutineScope()
+    val onShowMessage: (String) -> Unit = remember(snackbarScope, snackbar) {
+        { message -> snackbarScope.launch { snackbar.showSnackbar(message) } }
+    }
     val motionEnabled = animationsEnabled()
     val context = LocalContext.current
 
@@ -276,26 +282,21 @@ private fun AppRoot(
         }
     }
 
-    // 设置页三个功能域详情页的「测试」都进同一个底部面板，避免各写一套展示。
-    state.probe?.let { probe ->
-        ProbeSheet(
-            state = probe,
-            onClose = viewModel::closeProbe,
-            onRetry = { viewModel.runProbe(probe.target) },
-        )
-    }
+    // 全局诊断与更新弹层常驻组合树（严禁 if/let 销毁），确保 Miuix WindowBottomSheet 退场动画与守卫清理完整执行。
+    ProbeSheet(
+        state = state.probe,
+        onClose = viewModel::closeProbe,
+        onRetry = viewModel::runProbe,
+    )
 
-    // 版本更新底部弹层：关于页手动检查与系统更新通知点击共用同一入口。
-    state.updateCheck?.let { sheet ->
-        UpdateCheckSheet(
-            state = sheet,
-            onDismiss = viewModel::closeUpdateCheck,
-            onRetryCheck = { viewModel.openUpdateCheck(useCacheFirst = false) },
-            onDownload = viewModel::startUpdateDownload,
-            onInstall = viewModel::installDownloadedUpdate,
-            onOpenReleases = { openExternalLink(context, RELEASES_URL) },
-        )
-    }
+    UpdateCheckSheet(
+        state = state.updateCheck,
+        onDismiss = viewModel::closeUpdateCheck,
+        onRetryCheck = { viewModel.openUpdateCheck(useCacheFirst = false) },
+        onDownload = viewModel::startUpdateDownload,
+        onInstall = viewModel::installDownloadedUpdate,
+        onOpenReleases = { openExternalLink(context, RELEASES_URL, onFailed = onShowMessage) },
+    )
 
     val isOnHome = backStack.lastOrNull() == AppDestination.Home
     val snackbarBottomPadding = BottomBarMetrics.snackbarBottomPadding(
@@ -414,6 +415,7 @@ private fun AppRoot(
                                     onOpenLibraryLoans = onOpenLibraryLoans,
                                     onOpenLibraryShelves = onOpenLibraryShelves,
                                     onOpenSettings = onOpenSettings,
+                                    onShowMessage = onShowMessage,
                                 )
                             }
 
@@ -477,6 +479,7 @@ private fun AppRoot(
                                     state = state,
                                     viewModel = viewModel,
                                     onBack = onBack,
+                                    onShowMessage = onShowMessage,
                                 )
                             }
                         }
@@ -509,6 +512,7 @@ private fun AppHomeShell(
     onOpenLibraryLoans: () -> Unit,
     onOpenLibraryShelves: () -> Unit,
     onOpenSettings: (SettingsPage) -> Unit,
+    onShowMessage: (String) -> Unit,
 ) {
     val timetableLabel = stringResource(R.string.tab_timetable)
     val moreLabel = stringResource(R.string.tab_more)
@@ -571,6 +575,7 @@ private fun AppHomeShell(
                     viewModel = viewModel,
                     onGoSettings = onGoSettings,
                     bottomContentPadding = pageBottomPadding,
+                    onShowMessage = onShowMessage,
                 )
             }
 

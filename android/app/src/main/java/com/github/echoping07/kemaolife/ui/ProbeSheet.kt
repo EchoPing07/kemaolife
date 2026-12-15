@@ -5,13 +5,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,80 +22,120 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.CampusState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.echoping07.kemaolife.data.UiStyle
+import com.github.echoping07.kemaolife.ui.kit.OverlayScope
+import com.github.echoping07.kemaolife.ui.kit.StyleBottomSheet
+import com.github.echoping07.kemaolife.ui.kit.StyleButton
+import com.github.echoping07.kemaolife.ui.kit.StyleButtonVariant
+import com.github.echoping07.kemaolife.ui.kit.StyleLoadingIndicator
+import com.github.echoping07.kemaolife.ui.kit.m3eGroupShape
+import com.github.echoping07.kemaolife.ui.theme.LocalAppSemanticColors
+import com.github.echoping07.kemaolife.ui.theme.LocalUiStyle
+import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class ProbePhase { RUNNING, IDLE, PASSED, FAILED }
 
 /**
- * 「测试」底部面板：打开即跑一次，展示耗时、结果与实际返回值。
- *
- * 为什么要有它：课表 / 电费 / 校园网三条链路的失败原因差别很大（凭据错、网络不通、
- * 上游改字段、没绑房间……），只在界面弹一句「操作失败」没法自查。
- * 面板把 `*.probe` 的结构化回报摊开，用户截个图就能判断问题在哪。
- *
- * 展示内容全部来自 Go 侧已脱敏的字段（P2）：不出现 Cookie、`roomverify`、宿舍号。
+ * 全局「测试」底部弹层（常驻挂载于 `AppRoot` 组合树，严禁外层 `if` 销毁）：
+ * - Miuix 模式使用 `OverlayScope.GLOBAL`（`WindowBottomSheet`），带 `OverlaySessionGuard` 守卫退场清理；
+ * - MD3E 模式使用官方 `ModalBottomSheet`（`28.dp` 顶角 + `DragHandle` + `MaterialTheme.motionScheme`）；
+ * - 展示内容全部来自 Go 侧已脱敏字段（P2），不出现 Cookie、`roomverify`、宿舍号。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ProbeSheet(state: ProbeState, onClose: () -> Unit, onRetry: () -> Unit) {
-    // 面板只负责展示：测试由触发按钮那一侧发起（runProbe），
-    // 在这里再 LaunchedEffect 触发一次会变成两轮真实请求。
-    val target = state.target
-    val result = state.result
+internal fun ProbeSheet(
+    state: ProbeState?,
+    onClose: () -> Unit,
+    onRetry: (ProbeTarget) -> Unit,
+) {
+    var retained by remember { mutableStateOf<ProbeState?>(null) }
+    if (state != null) {
+        retained = state
+    }
+    val display = state ?: retained
+    val uiStyle = LocalUiStyle.current
     val motionEnabled = animationsEnabled()
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val title = display?.let { stringResource(R.string.probe_title, probeName(it.target)) }
 
-    val phase = when {
-        state.running -> ProbePhase.RUNNING
-        result == null -> ProbePhase.IDLE
-        result.ok -> ProbePhase.PASSED
-        else -> ProbePhase.FAILED
-    }
+    StyleBottomSheet(
+        show = state != null,
+        onDismissRequest = onClose,
+        scope = OverlayScope.GLOBAL,
+        title = title,
+        onDismissFinished = { retained = null },
+    ) {
+        val current = display ?: return@StyleBottomSheet
+        val result = current.result
+        val phase = when {
+            current.running -> ProbePhase.RUNNING
+            result == null -> ProbePhase.IDLE
+            result.ok -> ProbePhase.PASSED
+            else -> ProbePhase.FAILED
+        }
+        val subtitleText = stringResource(R.string.probe_subtitle)
 
-    ExpressiveModalBottomSheet(onDismissRequest = onClose) {
-        ExpressiveSheetHeader(
-            title = stringResource(R.string.probe_title, probeName(target)),
-            subtitle = stringResource(R.string.probe_subtitle),
-        )
-        Spacer(Modifier.height(16.dp))
+        if (uiStyle == UiStyle.MIUIX) {
+            MiuixText(
+                text = subtitleText,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+        } else {
+            Text(
+                text = subtitleText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 14.dp),
+            )
+        }
+
+        val sizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+        val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = screenHeight * 0.56f)
                 .verticalScroll(rememberScrollState())
-                .let { base ->
-                    if (motionEnabled) {
-                        base.animateContentSize(spring(dampingRatio = 0.78f, stiffness = 520f))
-                    } else {
-                        base
-                    }
-                },
+                .let { base -> if (motionEnabled) base.animateContentSize(sizeSpec) else base },
         ) {
             AnimatedContent(
                 targetState = phase,
                 transitionSpec = {
                     if (motionEnabled) {
-                        fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                        fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec)
                     } else {
                         EnterTransition.None togetherWith ExitTransition.None
                     }
@@ -111,7 +150,7 @@ internal fun ProbeSheet(state: ProbeState, onClose: () -> Unit, onRetry: () -> U
                 )
             }
 
-            val detailEntries = if (result != null && !state.running) {
+            val detailEntries = if (result != null && !current.running) {
                 result.detail.entries.toList()
             } else {
                 emptyList()
@@ -119,88 +158,148 @@ internal fun ProbeSheet(state: ProbeState, onClose: () -> Unit, onRetry: () -> U
             AnimatedVisibility(
                 visible = detailEntries.isNotEmpty(),
                 enter = if (motionEnabled) {
-                    fadeIn(tween(200)) + expandVertically(spring(dampingRatio = 0.78f, stiffness = 520f))
+                    fadeIn(effectsSpec) + expandVertically(sizeSpec)
                 } else {
                     EnterTransition.None
                 },
                 exit = if (motionEnabled) {
-                    fadeOut(tween(120)) + shrinkVertically(tween(150))
+                    fadeOut(effectsSpec) + shrinkVertically(sizeSpec)
                 } else {
                     ExitTransition.None
                 },
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(12.dp))
-                    // `ProbeResult.from` 已按白名单固定顺序写入 LinkedHashMap。
-                    detailEntries.forEachIndexed { index, (key, value) ->
-                        if (index > 0) GroupGap()
-                        ExpressiveSheetGroupSurface(
-                            position = groupPositionFor(index, detailEntries.size),
-                            modifier = Modifier.fillMaxWidth(),
+                ProbeDetailList(entries = detailEntries)
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        if (uiStyle == UiStyle.MIUIX) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                MiuixTextButton(
+                    text = stringResource(R.string.action_test_again),
+                    onClick = { onRetry(current.target) },
+                    enabled = !current.running,
+                    colors = MiuixButtonDefaults.textButtonColors(),
+                    modifier = Modifier.weight(1f),
+                )
+                MiuixTextButton(
+                    text = stringResource(R.string.action_ok),
+                    onClick = onClose,
+                    colors = MiuixButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                StyleButton(
+                    text = stringResource(R.string.action_test_again),
+                    onClick = { onRetry(current.target) },
+                    variant = StyleButtonVariant.TONAL,
+                    enabled = !current.running,
+                    mediumSize = true,
+                    modifier = Modifier.weight(1f),
+                )
+                StyleButton(
+                    text = stringResource(R.string.action_ok),
+                    onClick = onClose,
+                    variant = StyleButtonVariant.PRIMARY,
+                    mediumSize = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProbeDetailList(entries: List<Map.Entry<String, String>>) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp),
+    ) {
+        if (LocalUiStyle.current == UiStyle.MIUIX) {
+            MiuixCard(
+                modifier = Modifier.fillMaxWidth(),
+                colors = MiuixCardDefaults.defaultColors(
+                    color = MiuixTheme.colorScheme.surfaceContainer,
+                ),
+            ) {
+                entries.forEachIndexed { index, (key, value) ->
+                    if (index > 0) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MiuixText(
+                            text = probeFieldLabel(key),
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.width(16.dp))
+                        MiuixText(
+                            text = probeFieldValue(key, value),
+                            style = MiuixTheme.textStyles.body2,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onBackground,
+                            textAlign = TextAlign.End,
+                        )
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                entries.forEachIndexed { index, (key, value) ->
+                    val pos = when {
+                        entries.size <= 1 -> GroupPosition.ONLY
+                        index == 0 -> GroupPosition.FIRST
+                        index == entries.lastIndex -> GroupPosition.LAST
+                        else -> GroupPosition.MIDDLE
+                    }
+                    Surface(
+                        shape = m3eGroupShape(position = pos, outerCorner = 20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 13.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 18.dp, vertical = 13.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = probeFieldLabel(key),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.width(16.dp))
-                                Text(
-                                    text = probeFieldValue(key, value),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    textAlign = TextAlign.End,
-                                )
-                            }
+                            Text(
+                                text = probeFieldLabel(key),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.width(16.dp))
+                            Text(
+                                text = probeFieldValue(key, value),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.End,
+                            )
                         }
                     }
                 }
             }
         }
-
-        Spacer(Modifier.height(18.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            FilledTonalButton(
-                onClick = onRetry,
-                enabled = !state.running,
-                shape = CircleShape,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(ExpressiveSheetButtonHeight),
-            ) {
-                Text(
-                    text = stringResource(R.string.action_test_again),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-            }
-            Button(
-                onClick = onClose,
-                shape = CircleShape,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(ExpressiveSheetButtonHeight),
-            ) {
-                Text(
-                    text = stringResource(R.string.action_ok),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
-            }
-        }
-        Spacer(Modifier.height(20.dp))
     }
 }
 
@@ -211,104 +310,183 @@ private fun ProbeStatusBanner(
     errorCode: Int,
     errorMessage: String,
 ) {
+    val semantics = LocalAppSemanticColors.current
+    val uiStyle = LocalUiStyle.current
+
     val containerColor = when (phase) {
-        ProbePhase.PASSED -> MaterialTheme.colorScheme.primaryContainer
-        ProbePhase.FAILED -> MaterialTheme.colorScheme.errorContainer
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        ProbePhase.PASSED -> semantics.successContainer
+        ProbePhase.FAILED -> semantics.errorContainer
+        else -> if (uiStyle == UiStyle.MIUIX) {
+            MiuixTheme.colorScheme.surfaceContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        }
     }
-    Surface(
-        shape = RoundedCornerShape(PageCorners.Nested),
-        color = containerColor,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    val contentColor = when (phase) {
+        ProbePhase.PASSED -> semantics.onSuccessContainer
+        ProbePhase.FAILED -> semantics.onErrorContainer
+        else -> if (uiStyle == UiStyle.MIUIX) {
+            MiuixTheme.colorScheme.onBackground
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
+    }
+
+    val bannerModifier = if (uiStyle == UiStyle.MIUIX) {
+        Modifier
+            .fillMaxWidth()
+            .squircleBackground(color = containerColor, cornerRadius = 16.dp)
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .background(containerColor, RoundedCornerShape(16.dp))
+    }
+
+    Column(modifier = bannerModifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
         when (phase) {
             ProbePhase.RUNNING -> {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ExpressiveLoadingIndicator(size = 22.dp)
+                    StyleLoadingIndicator(size = 24.dp)
                     Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = stringResource(R.string.probe_running),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    if (uiStyle == UiStyle.MIUIX) {
+                        MiuixText(
+                            text = stringResource(R.string.probe_running),
+                            style = MiuixTheme.textStyles.headline2,
+                            color = contentColor,
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(R.string.probe_running),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = contentColor,
+                        )
+                    }
                 }
             }
 
             ProbePhase.IDLE -> {
-                Text(
-                    text = stringResource(R.string.probe_idle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-                )
-            }
-
-            ProbePhase.PASSED -> {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = TabIcons.CircleCheck,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(20.dp),
+                if (uiStyle == UiStyle.MIUIX) {
+                    MiuixText(
+                        text = stringResource(R.string.probe_idle),
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
-                    Spacer(Modifier.width(10.dp))
+                } else {
                     Text(
-                        text = stringResource(R.string.probe_passed, elapsedMs),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        text = stringResource(R.string.probe_idle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
 
-            ProbePhase.FAILED -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
+            ProbePhase.PASSED -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    if (uiStyle == UiStyle.MIUIX) {
+                        MiuixIcon(
+                            imageVector = TabIcons.CircleCheck,
+                            contentDescription = null,
+                            tint = contentColor,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = TabIcons.CircleCheck,
+                            contentDescription = null,
+                            tint = contentColor,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    if (uiStyle == UiStyle.MIUIX) {
+                        MiuixText(
+                            text = stringResource(R.string.probe_passed, elapsedMs),
+                            style = MiuixTheme.textStyles.headline2,
+                            fontWeight = FontWeight.SemiBold,
+                            color = contentColor,
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(R.string.probe_passed, elapsedMs),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = contentColor,
+                        )
+                    }
+                }
+            }
+
+            ProbePhase.FAILED -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (uiStyle == UiStyle.MIUIX) {
+                        MiuixIcon(
+                            imageVector = TabIcons.AlertCircle,
+                            contentDescription = null,
+                            tint = contentColor,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    } else {
                         Icon(
                             imageVector = TabIcons.AlertCircle,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            tint = contentColor,
                             modifier = Modifier.size(20.dp),
                         )
-                        Spacer(Modifier.width(10.dp))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    if (uiStyle == UiStyle.MIUIX) {
+                        MiuixText(
+                            text = stringResource(R.string.probe_failed, elapsedMs),
+                            style = MiuixTheme.textStyles.headline2,
+                            fontWeight = FontWeight.SemiBold,
+                            color = contentColor,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        MiuixText(
+                            text = stringResource(R.string.probe_error_code, errorCode),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = contentColor.copy(alpha = 0.8f),
+                        )
+                    } else {
                         Text(
                             text = stringResource(R.string.probe_failed, elapsedMs),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            color = contentColor,
                             modifier = Modifier.weight(1f),
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = stringResource(R.string.probe_error_code, errorCode),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
+                            color = contentColor.copy(alpha = 0.8f),
                         )
                     }
-                    if (errorMessage.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
+                }
+                if (errorMessage.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    if (uiStyle == UiStyle.MIUIX) {
+                        MiuixText(
+                            text = errorMessage,
+                            style = MiuixTheme.textStyles.body2,
+                            color = contentColor,
+                        )
+                    } else {
                         Text(
                             text = errorMessage,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            color = contentColor,
                         )
                     }
                 }
@@ -333,9 +511,7 @@ private fun probeFieldValue(key: String, value: String): String {
     if (value.isBlank()) return "—"
     return when (key) {
         "state" -> campusStateLabel(CampusState.from(value))
-        // RFC3339 → MM/dd HH:mm，与页面上的「同步于 / 数据截至」同一格式。
         "syncedAt", "collectedAt", "checkedAt" -> shortStamp(value)
-        // 纯日期 → yyyy/M/d，与课表日期同一格式。
         "week1Monday", "dataUntil" -> if (value.length == 10) prettyDate(value) else value
         else -> value
     }

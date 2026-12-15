@@ -8,19 +8,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextButton as M3TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,105 +31,167 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.github.echoping07.kemaolife.R
+import com.github.echoping07.kemaolife.data.UiStyle
 import com.github.echoping07.kemaolife.data.UpdateCheck
+import com.github.echoping07.kemaolife.ui.kit.OverlayScope
+import com.github.echoping07.kemaolife.ui.kit.StyleBottomSheet
+import com.github.echoping07.kemaolife.ui.kit.StyleButton
+import com.github.echoping07.kemaolife.ui.kit.StyleButtonVariant
+import com.github.echoping07.kemaolife.ui.kit.StyleLinearProgress
+import com.github.echoping07.kemaolife.ui.kit.StyleLoadingIndicator
+import com.github.echoping07.kemaolife.ui.kit.m3eGroupShape
+import com.github.echoping07.kemaolife.ui.theme.LocalUiStyle
+import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator as MiuixLinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 版本更新底部弹层（全局挂载在 `AppRoot`，关于页手动点击与系统通知点击共用）。
- *
- * 复用 [ExpressiveModalBottomSheet] 统一拖拽条、圆角与背景层次；内容区限高可滚动、底部按钮贴底。
+ * 全局版本更新底部弹层（常驻挂载于 `AppRoot` 组合树，关于页手动检查与系统通知点击共用）：
+ * - Miuix 模式使用 `OverlayScope.GLOBAL`（`WindowBottomSheet`），检查中用 `InfiniteProgressIndicator`，
+ *   下载进度用 `LinearProgressIndicator(progress = { ... })`；
+ * - MD3E 模式使用官方 `ModalBottomSheet`（`28.dp` 顶角 + `DragHandle`），检查更新用 `LoadingIndicator`，
+ *   独立触发的 APK 下载进度用 `LinearWavyProgressIndicator(progress = { ... })`（两阶段完全分离，不做同态变形）。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun UpdateCheckSheet(
-    state: UpdateCheckState,
+    state: UpdateCheckState?,
     onDismiss: () -> Unit,
     onRetryCheck: () -> Unit,
     onDownload: () -> Unit,
     onInstall: () -> Unit,
     onOpenReleases: () -> Unit,
 ) {
+    var retained by remember { mutableStateOf<UpdateCheckState?>(null) }
+    if (state != null) {
+        retained = state
+    }
+    val display = state ?: retained
     val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.78f
-    ExpressiveModalBottomSheet(onDismissRequest = onDismiss) {
+    val headerTitle = display?.let {
+        when (it.status) {
+            UpdateCheckStatus.UPDATE_AVAILABLE ->
+                it.remoteVersion?.let { ver -> stringResource(R.string.update_available, ver) }
+                    ?: stringResource(R.string.update_sheet_title)
+            else -> stringResource(R.string.update_sheet_title)
+        }
+    }
+
+    StyleBottomSheet(
+        show = state != null,
+        onDismissRequest = onDismiss,
+        scope = OverlayScope.GLOBAL,
+        title = headerTitle,
+        onDismissFinished = { retained = null },
+    ) {
+        val current = display ?: return@StyleBottomSheet
+        val uiStyle = LocalUiStyle.current
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = maxHeight),
         ) {
-            val headerTitle = when (state.status) {
-                UpdateCheckStatus.UPDATE_AVAILABLE ->
-                    state.remoteVersion?.let { stringResource(R.string.update_available, it) }
-                        ?: stringResource(R.string.update_sheet_title)
-                else -> stringResource(R.string.update_sheet_title)
-            }
-            ExpressiveSheetHeader(title = headerTitle)
-            Spacer(Modifier.height(14.dp))
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()),
             ) {
-                when (state.status) {
+                when (current.status) {
                     UpdateCheckStatus.RUNNING -> {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(vertical = 12.dp),
+                            modifier = Modifier.padding(vertical = 14.dp),
                         ) {
-                            ExpressiveLoadingIndicator(size = 24.dp)
+                            StyleLoadingIndicator(size = 28.dp)
                             Spacer(Modifier.width(14.dp))
+                            if (uiStyle == UiStyle.MIUIX) {
+                                MiuixText(
+                                    text = stringResource(R.string.update_checking),
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.update_checking),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
+                    UpdateCheckStatus.UPDATE_AVAILABLE -> {
+                        VersionSummaryGroup(state = current, includeNotes = true)
+                        Spacer(Modifier.height(12.dp))
+                        DownloadStatusSection(current)
+                    }
+
+                    UpdateCheckStatus.UP_TO_DATE -> {
+                        VersionSummaryGroup(state = current, includeNotes = false)
+                        Spacer(Modifier.height(14.dp))
+                        if (uiStyle == UiStyle.MIUIX) {
+                            MiuixText(
+                                text = stringResource(R.string.update_up_to_date),
+                                style = MiuixTheme.textStyles.headline2,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            MiuixText(
+                                text = stringResource(R.string.update_sheet_up_to_date_note),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        } else {
                             Text(
-                                text = stringResource(R.string.update_checking),
-                                style = MaterialTheme.typography.bodyLarge,
+                                text = stringResource(R.string.update_up_to_date),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = stringResource(R.string.update_sheet_up_to_date_note),
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
 
-                    UpdateCheckStatus.UPDATE_AVAILABLE -> {
-                        VersionSummaryGroup(state = state, includeNotes = true)
-                        Spacer(Modifier.height(12.dp))
-                        DownloadStatusSection(state)
-                    }
-
-                    UpdateCheckStatus.UP_TO_DATE -> {
-                        VersionSummaryGroup(state = state, includeNotes = false)
-                        Spacer(Modifier.height(14.dp))
-                        Text(
-                            text = stringResource(R.string.update_up_to_date),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(R.string.update_sheet_up_to_date_note),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-
                     UpdateCheckStatus.FAILED -> {
-                        VersionSummaryGroup(state = state, includeNotes = false)
+                        VersionSummaryGroup(state = current, includeNotes = false)
                         Spacer(Modifier.height(14.dp))
-                        Text(
-                            text = stringResource(R.string.update_failed),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.error,
-                        )
+                        if (uiStyle == UiStyle.MIUIX) {
+                            MiuixText(
+                                text = stringResource(R.string.update_failed),
+                                style = MiuixTheme.textStyles.headline2,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.error,
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.update_failed),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
                 }
             }
 
             Spacer(Modifier.height(18.dp))
             SheetActionFooter(
-                state = state,
+                state = current,
                 onRetryCheck = onRetryCheck,
                 onDownload = onDownload,
                 onInstall = onInstall,
                 onOpenReleases = onOpenReleases,
             )
-            Spacer(Modifier.height(20.dp))
         }
     }
 }
@@ -139,7 +202,6 @@ private data class VersionRowItem(
     val highlight: Boolean = false,
 )
 
-/** 窄缝分组展示版本信息（当前版本 / 最新版本 / 可选适配安装包 / 可选更新内容），每块之间由 [GroupGap] 留缝。 */
 @Composable
 private fun VersionSummaryGroup(
     state: UpdateCheckState,
@@ -171,68 +233,116 @@ private fun VersionSummaryGroup(
         }
     }
     val hasNotes = includeNotes && state.releaseNotes.isNotBlank()
-    val totalBlocks = rows.size + if (hasNotes) 1 else 0
 
-    rows.forEachIndexed { index, item ->
-        if (index > 0) GroupGap()
-        ExpressiveSheetGroupSurface(
-            position = groupPositionFor(index, totalBlocks),
+    if (LocalUiStyle.current == UiStyle.MIUIX) {
+        MiuixCard(
             modifier = Modifier.fillMaxWidth(),
+            colors = MiuixCardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer),
         ) {
-            VersionField(
-                label = item.label,
-                value = item.value,
-                valueColor = if (item.highlight) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-            )
+            rows.forEachIndexed { index, item ->
+                if (index > 0) {
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                }
+                VersionFieldMiuix(
+                    label = item.label,
+                    value = item.value,
+                    valueColor = if (item.highlight) {
+                        MiuixTheme.colorScheme.primary
+                    } else {
+                        MiuixTheme.colorScheme.onBackground
+                    },
+                )
+            }
         }
-    }
-    if (hasNotes) {
-        GroupGap()
-        ReleaseNotesCard(
-            notes = state.releaseNotes,
-            position = groupPositionFor(rows.size, totalBlocks),
-        )
+        if (hasNotes) {
+            Spacer(Modifier.height(10.dp))
+            MiuixCard(
+                modifier = Modifier.fillMaxWidth(),
+                colors = MiuixCardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer),
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    MiuixText(
+                        text = stringResource(R.string.update_notes_title),
+                        style = MiuixTheme.textStyles.subtitle,
+                        color = MiuixTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    MiuixText(
+                        text = state.releaseNotes,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onBackground,
+                    )
+                }
+            }
+        }
+    } else {
+        val totalBlocks = rows.size + if (hasNotes) 1 else 0
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            rows.forEachIndexed { index, item ->
+                val pos = positionFor(index, totalBlocks)
+                Surface(
+                    shape = m3eGroupShape(position = pos, outerCorner = 20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    VersionFieldM3E(
+                        label = item.label,
+                        value = item.value,
+                        valueColor = if (item.highlight) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                }
+            }
+            if (hasNotes) {
+                Surface(
+                    shape = m3eGroupShape(position = positionFor(rows.size, totalBlocks), outerCorner = 20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+                        Text(
+                            text = stringResource(R.string.update_notes_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = state.releaseNotes,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
-@Composable
-private fun ReleaseNotesCard(
-    notes: String,
-    position: GroupPosition,
-) {
-    ExpressiveSheetGroupSurface(
-        position = position,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-            Text(
-                text = stringResource(R.string.update_notes_title),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = notes,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-    }
-}
-
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DownloadStatusSection(state: UpdateCheckState) {
+    val uiStyle = LocalUiStyle.current
     if (state.assetDownloadUrl == null) {
-        Text(
-            text = stringResource(R.string.update_no_matching_abi),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (uiStyle == UiStyle.MIUIX) {
+            MiuixText(
+                text = stringResource(R.string.update_no_matching_abi),
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.update_no_matching_abi),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         return
     }
     when (state.downloadPhase) {
@@ -249,56 +359,104 @@ private fun DownloadStatusSection(state: UpdateCheckState) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = if (hasDeterminate) {
-                        stringResource(R.string.update_downloading_progress, percent)
-                    } else {
-                        stringResource(R.string.update_downloading)
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                if (hasDeterminate) {
-                    Text(
-                        text = "${UpdateCheck.formatFileSize(downloaded)} / ${UpdateCheck.formatFileSize(total)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                val statusLabel = if (hasDeterminate) {
+                    stringResource(R.string.update_downloading_progress, percent)
+                } else {
+                    stringResource(R.string.update_downloading)
+                }
+                if (uiStyle == UiStyle.MIUIX) {
+                    MiuixText(
+                        text = statusLabel,
+                        style = MiuixTheme.textStyles.subtitle,
+                        color = MiuixTheme.colorScheme.primary,
                     )
+                    if (hasDeterminate) {
+                        MiuixText(
+                            text = "${UpdateCheck.formatFileSize(downloaded)} / ${UpdateCheck.formatFileSize(total)}",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = statusLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    if (hasDeterminate) {
+                        Text(
+                            text = "${UpdateCheck.formatFileSize(downloaded)} / ${UpdateCheck.formatFileSize(total)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))
             if (hasDeterminate) {
-                LinearProgressIndicator(
+                // Miuix 走 LinearProgressIndicator(progress = { ... })，MD3E 走 LinearWavyProgressIndicator(progress = { ... })。
+                StyleLinearProgress(
                     progress = { fraction },
+                    wavy = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                if (uiStyle == UiStyle.MIUIX) {
+                    MiuixLinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                } else if (animationsEnabled()) {
+                    LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+                } else {
+                    androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
             }
             Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.update_downloading_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (uiStyle == UiStyle.MIUIX) {
+                MiuixText(
+                    text = stringResource(R.string.update_downloading_hint),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.update_downloading_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         UpdateDownloadPhase.READY_TO_INSTALL -> Unit
 
         UpdateDownloadPhase.NEED_INSTALL_PERMISSION -> {
-            Text(
-                text = stringResource(R.string.update_install_permission_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            if (uiStyle == UiStyle.MIUIX) {
+                MiuixText(
+                    text = stringResource(R.string.update_install_permission_hint),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.primary,
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.update_install_permission_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
 
         UpdateDownloadPhase.FAILED -> {
-            Text(
-                text = stringResource(R.string.update_download_failed),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
+            if (uiStyle == UiStyle.MIUIX) {
+                MiuixText(
+                    text = stringResource(R.string.update_download_failed),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.error,
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.update_download_failed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
         }
     }
 }
@@ -315,7 +473,7 @@ private fun SheetActionFooter(
         UpdateCheckStatus.UPDATE_AVAILABLE -> {
             val hasAsset = state.assetDownloadUrl != null && state.assetFileName != null
             if (hasAsset) {
-                val (label, icon, enabled, action) = when (state.downloadPhase) {
+                val spec = when (state.downloadPhase) {
                     UpdateDownloadPhase.IDLE -> ActionSpec(
                         label = stringResource(R.string.update_download_action),
                         icon = TabIcons.Export,
@@ -347,17 +505,12 @@ private fun SheetActionFooter(
                         onClick = onDownload,
                     )
                 }
-                PrimarySheetButton(label = label, icon = icon, enabled = enabled, onClick = action)
-                Spacer(Modifier.height(6.dp))
-                TextButton(
+                PrimarySheetButton(label = spec.label, icon = spec.icon, enabled = spec.enabled, onClick = spec.onClick)
+                Spacer(Modifier.height(8.dp))
+                SecondarySheetLinkButton(
+                    label = stringResource(R.string.update_go_releases),
                     onClick = onOpenReleases,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = stringResource(R.string.update_go_releases),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
+                )
             } else {
                 PrimarySheetButton(
                     label = stringResource(R.string.update_go_releases),
@@ -375,16 +528,11 @@ private fun SheetActionFooter(
                 enabled = true,
                 onClick = onRetryCheck,
             )
-            Spacer(Modifier.height(6.dp))
-            TextButton(
+            Spacer(Modifier.height(8.dp))
+            SecondarySheetLinkButton(
+                label = stringResource(R.string.update_go_releases),
                 onClick = onOpenReleases,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = stringResource(R.string.update_go_releases),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
+            )
         }
 
         UpdateCheckStatus.RUNNING,
@@ -414,33 +562,74 @@ private fun PrimarySheetButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    Button(
+    StyleButton(
+        text = label,
         onClick = onClick,
+        variant = StyleButtonVariant.PRIMARY,
         enabled = enabled,
-        shape = CircleShape,
+        mediumSize = true,
+        icon = icon,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun SecondarySheetLinkButton(
+    label: String,
+    onClick: () -> Unit,
+) {
+    if (LocalUiStyle.current == UiStyle.MIUIX) {
+        MiuixTextButton(
+            text = label,
+            onClick = onClick,
+            colors = MiuixButtonDefaults.textButtonColors(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    } else {
+        M3TextButton(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VersionFieldMiuix(
+    label: String,
+    value: String,
+    valueColor: Color,
+) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(ExpressiveSheetButtonHeight),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
+        MiuixText(
             text = label,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.weight(1f),
+        )
+        MiuixText(
+            text = value,
+            style = MiuixTheme.textStyles.body2,
+            fontWeight = FontWeight.SemiBold,
+            color = valueColor,
         )
     }
 }
 
 @Composable
-private fun VersionField(
+private fun VersionFieldM3E(
     label: String,
     value: String,
-    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    valueColor: Color,
 ) {
     Row(
         modifier = Modifier
@@ -461,4 +650,11 @@ private fun VersionField(
             color = valueColor,
         )
     }
+}
+
+private fun positionFor(index: Int, count: Int): GroupPosition = when {
+    count <= 1 -> GroupPosition.ONLY
+    index == 0 -> GroupPosition.FIRST
+    index == count - 1 -> GroupPosition.LAST
+    else -> GroupPosition.MIDDLE
 }
