@@ -1,17 +1,21 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
     namespace = "com.github.echoping07.kemaolife"
-    compileSdk = 36
+    buildToolsVersion = "37.0.0"
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.github.echoping07.kemaolife"
         minSdk = 24
-        targetSdk = 34
+        targetSdk = 37
         // release.yml 从 vX.Y.Z tag 计算 versionCode 并用 -PversionCode 注入；
         // 本地构建不给该参数时退回 1，仅用于调试，不保证覆盖安装。
         versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
@@ -74,12 +78,8 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 
     testOptions {
@@ -93,6 +93,10 @@ android {
     }
 }
 
+kotlin {
+    jvmToolchain(21)
+}
+
 dependencies {
     // gomobile bind 产出的门面（cmd/kemaolife-mobile → android/app/libs/kemaolife.aar）。
     // 重新生成：gomobile bind -target=android -androidapi 24 -javapkg ...（见 android/README.md §2）。
@@ -103,9 +107,16 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
 
-    implementation(platform("androidx.compose:compose-bom:2026.03.01"))
+    implementation(platform("androidx.compose:compose-bom:2026.11.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
+
+    // Miuix 0.9.5-rc06：双风格（Miuix × MD3 Expressive）UI 呈现层底座。
+    // miuix-ui-android 传递带入 miuix-squircle；显式引入 miuix-material-android 提供 isRuntimeShaderSupported() 与 EdgeStrokes。
+    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.5-rc06")
+    implementation("top.yukonga.miuix.kmp:miuix-preference-android:0.9.5-rc06")
+    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.5-rc06")
+    implementation("top.yukonga.miuix.kmp:miuix-material-android:0.9.5-rc06")
 
     // Jetpack Navigation 3：统一管理页面返回栈与预测性返回转场（替代手写 PredictiveBackHandler）。
     implementation("androidx.navigation3:navigation3-runtime:1.2.2")
