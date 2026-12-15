@@ -1,9 +1,12 @@
 package com.github.echoping07.kemaolife.ui.theme
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -17,14 +20,20 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
-import com.github.echoping07.kemaolife.data.DEFAULT_CONTINUOUS_CORNERS
-import com.github.echoping07.kemaolife.data.DEFAULT_CUSTOM_THEME_COLOR
-import com.github.echoping07.kemaolife.data.DEFAULT_DYNAMIC_COLOR
 import com.github.echoping07.kemaolife.data.THEME_COLOR_CUSTOM
 import com.github.echoping07.kemaolife.data.THEME_MODE_DARK
 import com.github.echoping07.kemaolife.data.THEME_MODE_LIGHT
+import com.github.echoping07.kemaolife.data.ThemeSettings
+import com.github.echoping07.kemaolife.data.UiStyle
 import com.github.echoping07.kemaolife.data.isDarkTheme
+import com.github.echoping07.kemaolife.data.normalizeCustomThemeColor
 import com.github.echoping07.kemaolife.data.normalizeThemeColor
+import com.github.echoping07.kemaolife.data.normalizeThemeMode
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import top.yukonga.miuix.kmp.theme.Colors
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -228,8 +237,75 @@ private fun ColorScheme.withLightPageSurfaces(): ColorScheme = copy(
 
 private fun Color.darken(amount: Float) = Color(ColorUtils.blendARGB(toArgb(), android.graphics.Color.BLACK, amount))
 
-private val AppTypography = Typography().let { base ->
-    Typography(
+/**
+ * Miuix AMOLED 深色表面覆写：仅在 `dark && amoled` 时应用，
+ * 将页面画布压至纯黑并保留清晰的容器阶梯与原有强调色/文字前景对比度。
+ */
+internal fun Colors.withMiuixAmoledSurfaces(): Colors = copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceVariant = Color(0xFF080808),
+    surfaceContainer = Color(0xFF101010),
+    surfaceContainerHigh = Color(0xFF181818),
+    surfaceContainerHighest = Color(0xFF202020),
+)
+
+/**
+ * 解析 Miuix 侧的 `(ColorSchemeMode, keyColor)` 映射（纯函数，供 JVM 单测覆盖）。
+ *
+ * - 莫奈动态取色开启且 API >= 31：`MonetSystem / MonetLight / MonetDark` 且 `keyColor = null`（走系统壁纸动态色）；
+ * - 自定义色：`Monet*` + 归一化后的 `customThemeColor`；
+ * - `MONOCHROMATIC` 预设：采用 Miuix 默认静态 `System / Light / Dark`（`keyColor = null`），
+ *   绝不将 AOSP 单色占位 seed（`0xFFFFFF00` 黄色）直接传入 `keyColor`；
+ * - 其余 7 个 AOSP 彩色预设：`Monet*` + 预设主 seed（经适度压深以保证 Miuix 强调色饱和度）。
+ */
+internal data class MiuixThemeSpec(
+    val mode: ColorSchemeMode,
+    val keyColor: Color?,
+)
+
+internal fun resolveMiuixThemeSpec(
+    settings: ThemeSettings,
+    dynamicAvailable: Boolean,
+): MiuixThemeSpec {
+    val normalizedMode = normalizeThemeMode(settings.themeMode)
+    val normalizedColor = normalizeThemeColor(settings.themeColor)
+
+    fun staticMode(): ColorSchemeMode = when (normalizedMode) {
+        THEME_MODE_LIGHT -> ColorSchemeMode.Light
+        THEME_MODE_DARK -> ColorSchemeMode.Dark
+        else -> ColorSchemeMode.System
+    }
+
+    fun monetMode(): ColorSchemeMode = when (normalizedMode) {
+        THEME_MODE_LIGHT -> ColorSchemeMode.MonetLight
+        THEME_MODE_DARK -> ColorSchemeMode.MonetDark
+        else -> ColorSchemeMode.MonetSystem
+    }
+
+    if (settings.dynamicColor && dynamicAvailable) {
+        return MiuixThemeSpec(mode = monetMode(), keyColor = null)
+    }
+    if (normalizedColor == THEME_COLOR_CUSTOM) {
+        return MiuixThemeSpec(
+            mode = monetMode(),
+            keyColor = Color(normalizeCustomThemeColor(settings.customThemeColor)),
+        )
+    }
+    val preset = AppThemeColor.entries.firstOrNull { it.name == normalizedColor }
+        ?: AppThemeColor.MONOCHROMATIC
+    if (preset == AppThemeColor.MONOCHROMATIC) {
+        return MiuixThemeSpec(mode = staticMode(), keyColor = null)
+    }
+    return MiuixThemeSpec(mode = monetMode(), keyColor = preset.color)
+}
+
+/**
+ * M3E 排版：保留 `MaterialExpressiveTheme` 默认的 15 基线 + 15 `*Emphasized` 槽位，
+ * 仅对中文标题字距做轻微收敛，不破坏任何 `*Emphasized` 槽位。
+ */
+internal val AppM3ETypography = Typography().let { base ->
+    base.copy(
         displaySmall = base.displaySmall.copy(letterSpacing = 0.sp),
         headlineLarge = base.headlineLarge.copy(letterSpacing = 0.sp),
         headlineMedium = base.headlineMedium.copy(fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = 0.sp),
@@ -240,47 +316,151 @@ private val AppTypography = Typography().let { base ->
     )
 }
 
-@Composable
-fun KemaolifeTheme(
-    themeColor: String = AppThemeColor.MONOCHROMATIC.name,
-    customThemeColor: Int = DEFAULT_CUSTOM_THEME_COLOR,
-    /** 兼容旧调用；新的 themeMode 未显式传入时沿用这个有效深色值。 */
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    themeMode: String = if (darkTheme) THEME_MODE_DARK else THEME_MODE_LIGHT,
-    dynamicColor: Boolean = DEFAULT_DYNAMIC_COLOR,
-    amoled: Boolean = false,
-    continuousCorners: Boolean = DEFAULT_CONTINUOUS_CORNERS,
-    content: @Composable () -> Unit,
-) {
-    val dark = isDarkTheme(themeMode, darkTheme)
-    val normalizedTheme = normalizeThemeColor(themeColor)
-    val context = LocalContext.current
-    val target = remember(context, dynamicColor, dark, amoled, normalizedTheme, customThemeColor) {
-        when {
-            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-                val dynamic = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-                when {
-                    dark && amoled -> dynamic.withAmoledSurfaces()
-                    !dark -> dynamic.withLightPageSurfaces()
-                    else -> dynamic
-                }
-            }
-            normalizedTheme == THEME_COLOR_CUSTOM -> customColorScheme(customThemeColor, dark, amoled)
-            else -> {
-                val theme = AppThemeColor.entries.firstOrNull { it.name == normalizedTheme }
-                    ?: AppThemeColor.MONOCHROMATIC
-                presetColorScheme(theme, dark, amoled)
+internal fun resolveM3EColorScheme(
+    context: Context,
+    settings: ThemeSettings,
+    dark: Boolean,
+): ColorScheme {
+    val normalizedTheme = normalizeThemeColor(settings.themeColor)
+    return when {
+        settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            val dynamic = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            when {
+                dark && settings.amoled -> dynamic.withAmoledSurfaces()
+                !dark -> dynamic.withLightPageSurfaces()
+                else -> dynamic
             }
         }
+        normalizedTheme == THEME_COLOR_CUSTOM -> customColorScheme(settings.customThemeColor, dark, settings.amoled)
+        else -> {
+            val preset = AppThemeColor.entries.firstOrNull { it.name == normalizedTheme }
+                ?: AppThemeColor.MONOCHROMATIC
+            presetColorScheme(preset, dark, settings.amoled)
+        }
     }
-    // 形状入口 appShape 读 LocalCornerStyle，必须包住整个 content。
-    // AlertDialog / ModalBottomSheet 的 shape 参数在父组合求值，不依赖子组合继承。
-    CompositionLocalProvider(LocalCornerStyle provides continuousCorners) {
-        MaterialTheme(
-            colorScheme = target,
-            typography = AppTypography,
-            shapes = if (continuousCorners) SmoothShapes else RoundedShapes,
-            content = content,
+}
+
+@Composable
+internal fun rememberMiuixColors(
+    settings: ThemeSettings,
+    dark: Boolean,
+): Colors {
+    val dynamicAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val spec = remember(
+        settings.themeMode,
+        settings.dynamicColor,
+        settings.themeColor,
+        settings.customThemeColor,
+        dynamicAvailable,
+    ) {
+        resolveMiuixThemeSpec(settings, dynamicAvailable)
+    }
+    val controller = remember(spec) {
+        ThemeController(
+            colorSchemeMode = spec.mode,
+            keyColor = spec.keyColor,
         )
+    }
+    val derived = controller.currentColors()
+    return remember(derived, dark, settings.amoled) {
+        if (dark && settings.amoled) derived.withMiuixAmoledSurfaces() else derived
+    }
+}
+
+/**
+ * 轻量 Miuix 主题包裹：供 `HomeShell` 的独立 Miuix 底栏在「M3E 页面 + Miuix 底栏」混搭时使用，
+ * 从同一份 `ThemeSettings` 派生色彩并保持状态同步。
+ */
+@Composable
+internal fun MiuixChromeTheme(
+    settings: ThemeSettings,
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    val dark = isDarkTheme(settings.themeMode, darkTheme)
+    val miuixColors = rememberMiuixColors(settings = settings, dark = dark)
+    MiuixTheme(colors = miuixColors, content = content)
+}
+
+/**
+ * 轻量 MD3 Expressive 主题包裹：供 `HomeShell` 的独立 M3E 底栏在「Miuix 页面 + M3E 底栏」混搭时使用，
+ * 恢复 M3E 的 `MotionScheme.expressive()`、色彩与交互指示器。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun M3EChromeTheme(
+    settings: ThemeSettings,
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    val dark = isDarkTheme(settings.themeMode, darkTheme)
+    val context = LocalContext.current
+    val m3eColors = remember(
+        context,
+        settings.dynamicColor,
+        dark,
+        settings.amoled,
+        settings.themeColor,
+        settings.customThemeColor,
+    ) {
+        resolveM3EColorScheme(context = context, settings = settings, dark = dark)
+    }
+    MaterialExpressiveTheme(
+        colorScheme = m3eColors,
+        motionScheme = MotionScheme.expressive(),
+        shapes = AppM3EShapes,
+        typography = AppM3ETypography,
+        content = content,
+    )
+}
+
+/**
+ * 全应用唯一根主题入口：由单一 [ThemeSettings] 同时驱动 MD3 Expressive 与 Miuix 色彩、
+ * 动效、形状、业务语义色与顶底栏模糊能力状态。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun KemaolifeTheme(
+    settings: ThemeSettings = ThemeSettings(),
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    val dark = isDarkTheme(settings.themeMode, darkTheme)
+    val context = LocalContext.current
+    val m3eColors = remember(
+        context,
+        settings.dynamicColor,
+        dark,
+        settings.amoled,
+        settings.themeColor,
+        settings.customThemeColor,
+    ) {
+        resolveM3EColorScheme(context = context, settings = settings, dark = dark)
+    }
+    val semanticColors = remember(dark, settings.uiStyle) {
+        appSemanticColors(dark = dark, uiStyle = settings.uiStyle)
+    }
+    val blurActive = remember(settings.miuixBlurEnabled, settings.usesMiuixChrome) {
+        settings.miuixBlurEnabled && settings.usesMiuixChrome && isRuntimeShaderSupported()
+    }
+
+    CompositionLocalProvider(
+        LocalUiStyle provides settings.uiStyle,
+        LocalAppSemanticColors provides semanticColors,
+        LocalMiuixBlurActive provides blurActive,
+    ) {
+        MaterialExpressiveTheme(
+            colorScheme = m3eColors,
+            motionScheme = MotionScheme.expressive(),
+            shapes = AppM3EShapes,
+            typography = AppM3ETypography,
+        ) {
+            if (settings.uiStyle == UiStyle.MIUIX) {
+                val miuixColors = rememberMiuixColors(settings = settings, dark = dark)
+                MiuixTheme(colors = miuixColors, content = content)
+            } else {
+                content()
+            }
+        }
     }
 }

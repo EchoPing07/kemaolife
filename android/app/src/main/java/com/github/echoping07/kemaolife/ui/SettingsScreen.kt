@@ -76,7 +76,7 @@ import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.AppPreferences
 import com.github.echoping07.kemaolife.data.Credentials
 import com.github.echoping07.kemaolife.data.ElectricityNotifier
-import com.github.echoping07.kemaolife.ui.theme.appShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 /** 带右下角悬浮保存钮的二级页尾部留白（56dp FAB + 20dp 外距 + 20dp 呼吸空隙，不含导航栏 inset）。 */
 private val FabBottomClearance = 96.dp
@@ -1071,7 +1071,7 @@ private fun SaveFab(
             tapCount++
             onSave()
         },
-        shape = if (saved) CircleShape else appShape(16.dp),
+        shape = if (saved) CircleShape else RoundedCornerShape(16.dp),
         containerColor =
             if (saved) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primary,
         contentColor =
@@ -1216,7 +1216,7 @@ private fun AppTextField(
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
             ),
-        shape = appShape(PageCorners.Field),
+        shape = RoundedCornerShape(PageCorners.Field),
         modifier = Modifier.fillMaxWidth(),
     )
 }

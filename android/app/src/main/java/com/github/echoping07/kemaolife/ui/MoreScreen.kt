@@ -69,7 +69,7 @@ import com.github.echoping07.kemaolife.data.CampusState
 import com.github.echoping07.kemaolife.data.DaySchedule
 import com.github.echoping07.kemaolife.data.DayUsage
 import com.github.echoping07.kemaolife.data.ElectricityReport
-import com.github.echoping07.kemaolife.ui.theme.appShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.github.echoping07.kemaolife.widget.WidgetPinPostCheck
 import com.github.echoping07.kemaolife.widget.WidgetPinRequestResult
 import com.github.echoping07.kemaolife.widget.WidgetUpdater
@@ -303,7 +303,7 @@ private fun TimetableWidgetPinSheet(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(appShape(15.dp))
+                        .clip(RoundedCornerShape(15.dp))
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -602,7 +602,7 @@ private fun MetricCell(
 ) {
     Column(
         modifier = modifier
-            .clip(appShape(PageCorners.Nested))
+            .clip(RoundedCornerShape(PageCorners.Nested))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
@@ -740,7 +740,7 @@ private fun CampusCard(state: AppState, viewModel: AppViewModel) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(appShape(PageCorners.GroupInner))
+                    .clip(RoundedCornerShape(PageCorners.GroupInner))
                     .clickable { showDetails = !showDetails }
                     .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -836,7 +836,7 @@ private fun CampusButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = appShape(PageCorners.Field),
+        shape = RoundedCornerShape(PageCorners.Field),
         colors = if (emphasized) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
         elevation = if (emphasized) ButtonDefaults.buttonElevation() else ButtonDefaults.filledTonalButtonElevation(),
         modifier = modifier.height(44.dp),
@@ -910,7 +910,7 @@ private fun PickupShortcutSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = appShape(PageCorners.Card),
+        shape = RoundedCornerShape(PageCorners.Card),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
@@ -970,10 +970,10 @@ private fun PickupShortcutSheetItem(
     val outer = PageCorners.Nested
     val inner = PageCorners.GroupInner
     val shape = when (position) {
-        GroupPosition.ONLY -> appShape(outer)
-        GroupPosition.FIRST -> appShape(outer, inner)
-        GroupPosition.MIDDLE -> appShape(inner)
-        GroupPosition.LAST -> appShape(inner, outer)
+        GroupPosition.ONLY -> RoundedCornerShape(outer)
+        GroupPosition.FIRST -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomEnd = inner, bottomStart = inner)
+        GroupPosition.MIDDLE -> RoundedCornerShape(inner)
+        GroupPosition.LAST -> RoundedCornerShape(topStart = inner, topEnd = inner, bottomEnd = outer, bottomStart = outer)
     }
     Surface(
         onClick = onClick,
@@ -990,7 +990,7 @@ private fun PickupShortcutSheetItem(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(appShape(15.dp))
+                    .clip(RoundedCornerShape(15.dp))
                     .background(Brush.linearGradient(listOf(gradientStart, gradientEnd))),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1044,7 +1044,7 @@ private fun PickupButton(
     val context = LocalContext.current
     FilledTonalButton(
         onClick = { openPickupCode(context, destination, label) },
-        shape = appShape(PageCorners.Field),
+        shape = RoundedCornerShape(PageCorners.Field),
         modifier = modifier.height(44.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
     ) {

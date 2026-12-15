@@ -81,7 +81,7 @@ import com.github.echoping07.kemaolife.data.LibraryCoverLoader
 import com.github.echoping07.kemaolife.data.LibraryHolding
 import com.github.echoping07.kemaolife.data.LibraryLoan
 import com.github.echoping07.kemaolife.data.LibraryShelf
-import com.github.echoping07.kemaolife.ui.theme.appShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -465,7 +465,7 @@ internal fun LibraryScreen(
                                                 }
                                             },
                                             singleLine = true,
-                                            shape = appShape(PageCorners.Field),
+                                            shape = RoundedCornerShape(PageCorners.Field),
                                             colors = OutlinedTextFieldDefaults.colors(
                                                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                                                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -817,7 +817,7 @@ private fun LibraryBookCover(
             bitmap = LibraryCoverLoader.loadCover(isbn)
         }
     }
-    val shape = appShape(12.dp)
+    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
             .size(width = width, height = height)
@@ -899,7 +899,7 @@ private fun LibrarySearchCard(
                     keyboard?.hide()
                     onSearch()
                 }),
-                shape = appShape(PageCorners.Field),
+                shape = RoundedCornerShape(PageCorners.Field),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1176,7 +1176,7 @@ private fun LibraryLoansSummaryCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = appShape(PageCorners.Card),
+        shape = RoundedCornerShape(PageCorners.Card),
         color = MaterialTheme.colorScheme.primaryContainer,
         modifier = modifier,
     ) {
@@ -1200,7 +1200,7 @@ private fun LibraryLoansSummaryCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Surface(
-                    shape = appShape(PageCorners.Nested),
+                    shape = RoundedCornerShape(PageCorners.Nested),
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
                     modifier = Modifier.weight(1f),
                 ) {
@@ -1219,7 +1219,7 @@ private fun LibraryLoansSummaryCard(
                     }
                 }
                 Surface(
-                    shape = appShape(PageCorners.Nested),
+                    shape = RoundedCornerShape(PageCorners.Nested),
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
                     modifier = Modifier.weight(1f),
                 ) {
@@ -2117,7 +2117,7 @@ private fun LibraryShelfEditorSheet(
             onValueChange = { name = it },
             label = { Text(stringResource(R.string.library_shelves_name_label)) },
             singleLine = true,
-            shape = appShape(PageCorners.Field),
+            shape = RoundedCornerShape(PageCorners.Field),
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(12.dp))
@@ -2126,7 +2126,7 @@ private fun LibraryShelfEditorSheet(
             onValueChange = { remark = it },
             label = { Text(stringResource(R.string.library_shelves_remark_label)) },
             singleLine = true,
-            shape = appShape(PageCorners.Field),
+            shape = RoundedCornerShape(PageCorners.Field),
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(18.dp))

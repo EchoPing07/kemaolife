@@ -38,9 +38,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.TimetableExport
-import com.github.echoping07.kemaolife.ui.theme.appShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.isActive
@@ -146,7 +146,7 @@ internal fun TimetableExportSheet(state: TimetableExport, onDismiss: () -> Unit)
                         label = stringResource(R.string.export_lessons),
                         value = stringResource(R.string.export_lessons_value, state.lessonCount),
                         valueColor = MaterialTheme.colorScheme.primary,
-                        shape = appShape(
+                        shape = RoundedCornerShape(
                             topStart = PageCorners.GroupInner,
                             topEnd = PageCorners.GroupInner,
                             bottomEnd = PageCorners.GroupInner,
@@ -158,7 +158,7 @@ internal fun TimetableExportSheet(state: TimetableExport, onDismiss: () -> Unit)
                         label = stringResource(R.string.export_synced_at),
                         value = shortStamp(state.syncedAt),
                         valueColor = MaterialTheme.colorScheme.onSurface,
-                        shape = appShape(
+                        shape = RoundedCornerShape(
                             topStart = PageCorners.GroupInner,
                             topEnd = PageCorners.GroupInner,
                             bottomEnd = PageCorners.Nested,
@@ -172,7 +172,12 @@ internal fun TimetableExportSheet(state: TimetableExport, onDismiss: () -> Unit)
                     label = stringResource(R.string.export_lessons),
                     value = stringResource(R.string.export_lessons_value, state.lessonCount),
                     valueColor = MaterialTheme.colorScheme.primary,
-                    shape = appShape(top = PageCorners.GroupInner, bottom = PageCorners.Nested),
+                    shape = RoundedCornerShape(
+                        topStart = PageCorners.GroupInner,
+                        topEnd = PageCorners.GroupInner,
+                        bottomEnd = PageCorners.Nested,
+                        bottomStart = PageCorners.Nested,
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

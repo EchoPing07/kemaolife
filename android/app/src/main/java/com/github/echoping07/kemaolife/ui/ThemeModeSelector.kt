@@ -46,7 +46,6 @@ import com.github.echoping07.kemaolife.data.THEME_MODE_DARK
 import com.github.echoping07.kemaolife.data.THEME_MODE_LIGHT
 import com.github.echoping07.kemaolife.data.THEME_MODE_SYSTEM
 import com.github.echoping07.kemaolife.data.normalizeThemeMode
-import com.github.echoping07.kemaolife.ui.theme.appShape
 
 /**
  * 连体钮的尺寸与动效参数，对齐 MD3 Expressive 的 connected button group 与
@@ -194,24 +193,12 @@ private fun <T> RowScope.ConnectedSegment(
     )
     val startCorner = if (leading) outerCorner else corner
     val endCorner = if (trailing) outerCorner else corner
-    // 静止态复用 remember 缓存的 appShape；圆角过渡帧走 RoundedCornerShape，
-    // 避免逐帧构造 SmoothCornerShape 与超椭圆 Path。
-    val shape =
-        if (corner == targetCorner) {
-            appShape(
-                topStart = startCorner,
-                topEnd = endCorner,
-                bottomEnd = endCorner,
-                bottomStart = startCorner,
-            )
-        } else {
-            RoundedCornerShape(
-                topStart = startCorner,
-                topEnd = endCorner,
-                bottomEnd = endCorner,
-                bottomStart = startCorner,
-            )
-        }
+    val shape = RoundedCornerShape(
+        topStart = startCorner,
+        topEnd = endCorner,
+        bottomEnd = endCorner,
+        bottomStart = startCorner,
+    )
     val container by animateColorAsState(
         targetValue =
             if (selected) {

@@ -16,14 +16,65 @@ class ThemeSettingsTest {
                 themeMode = "SYSTEM",
                 dynamicColor = true,
                 amoled = false,
-                continuousCorners = false,
+                uiStyle = UiStyle.MIUIX,
+                bottomBarUiStyle = UiStyle.MIUIX,
                 floatingBottomBar = true,
+                miuixBlurEnabled = true,
                 showBottomBarLabels = true,
                 predictiveBackEnabled = true,
                 customThemeColor = DEFAULT_CUSTOM_THEME_COLOR,
             ),
             ThemeSettings(),
         )
+    }
+
+    @Test
+    fun uiStyleAndBottomBarStyleDefaultsAndNormalization() {
+        assertEquals(UiStyle.MIUIX, DEFAULT_UI_STYLE)
+        assertEquals(UiStyle.MIUIX, DEFAULT_BOTTOM_BAR_UI_STYLE)
+        assertEquals(UiStyle.MIUIX, ThemeSettings().uiStyle)
+        assertEquals(UiStyle.MIUIX, ThemeSettings().bottomBarUiStyle)
+        assertEquals(BottomBarStyle.MIUIX_FLOATING, ThemeSettings().bottomBarStyle)
+
+        assertEquals(UiStyle.M3E, normalizeUiStyle("M3E"))
+        assertEquals(UiStyle.M3E, normalizeUiStyle(" m3e "))
+        assertEquals(UiStyle.MIUIX, normalizeUiStyle("MIUIX"))
+        assertEquals(UiStyle.MIUIX, normalizeUiStyle(" miuix "))
+        listOf(null, "", "  ", "LEGACY", "HYPEROS").forEach {
+            assertEquals(UiStyle.MIUIX, normalizeUiStyle(it))
+        }
+    }
+
+    @Test
+    fun bottomBarStyleDerivesAllFourCombinationsIndependentlyOfUiStyle() {
+        assertEquals(BottomBarStyle.MIUIX_FLOATING, resolveBottomBarStyle(UiStyle.MIUIX, floatingBottomBar = true))
+        assertEquals(BottomBarStyle.MIUIX_DOCKED, resolveBottomBarStyle(UiStyle.MIUIX, floatingBottomBar = false))
+        assertEquals(BottomBarStyle.M3E_FLOATING, resolveBottomBarStyle(UiStyle.M3E, floatingBottomBar = true))
+        assertEquals(BottomBarStyle.M3E_DOCKED, resolveBottomBarStyle(UiStyle.M3E, floatingBottomBar = false))
+
+        // 切换全局 uiStyle 不影响独立配置的底栏组合。
+        val mixed = ThemeSettings(
+            uiStyle = UiStyle.M3E,
+            bottomBarUiStyle = UiStyle.MIUIX,
+            floatingBottomBar = false,
+        )
+        assertEquals(BottomBarStyle.MIUIX_DOCKED, mixed.bottomBarStyle)
+        assertTrue(mixed.usesMiuixChrome)
+
+        val pureM3e = ThemeSettings(
+            uiStyle = UiStyle.M3E,
+            bottomBarUiStyle = UiStyle.M3E,
+            floatingBottomBar = true,
+        )
+        assertEquals(BottomBarStyle.M3E_FLOATING, pureM3e.bottomBarStyle)
+        assertFalse(pureM3e.usesMiuixChrome)
+    }
+
+    @Test
+    fun miuixBlurEnabledByDefaultAndCanBeDisabled() {
+        assertTrue(DEFAULT_MIUIX_BLUR_ENABLED)
+        assertTrue(ThemeSettings().miuixBlurEnabled)
+        assertFalse(ThemeSettings(miuixBlurEnabled = false).miuixBlurEnabled)
     }
 
     @Test
@@ -45,17 +96,6 @@ class ThemeSettingsTest {
         assertTrue(DEFAULT_PREDICTIVE_BACK)
         assertTrue(ThemeSettings().predictiveBackEnabled)
         assertFalse(ThemeSettings(predictiveBackEnabled = false).predictiveBackEnabled)
-    }
-
-    @Test
-    fun continuousCornersIsDisabledByDefault() {
-        assertFalse(DEFAULT_CONTINUOUS_CORNERS)
-        assertFalse(ThemeSettings().continuousCorners)
-    }
-
-    @Test
-    fun continuousCornersCanBeTurnedOnExplicitly() {
-        assertTrue(ThemeSettings(continuousCorners = true).continuousCorners)
     }
 
     @Test

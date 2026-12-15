@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -26,7 +27,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.github.echoping07.kemaolife.ui.theme.appShape
 
 /** 底部面板主 / 次胶囊操作钮统一高度，对齐 MD3 Expressive 中大号按钮手感。 */
 internal val ExpressiveSheetButtonHeight: Dp = 50.dp
@@ -47,7 +47,7 @@ internal fun ExpressiveModalBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        shape = appShape(top = PageCorners.Card, bottom = 0.dp),
+        shape = RoundedCornerShape(topStart = PageCorners.Card, topEnd = PageCorners.Card, bottomEnd = 0.dp, bottomStart = 0.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.42f),
         dragHandle = {
@@ -116,10 +116,10 @@ internal fun ExpressiveSheetGroupSurface(
     val outer = PageCorners.Nested
     val inner = PageCorners.GroupInner
     val shape = when (position) {
-        GroupPosition.ONLY -> appShape(outer)
-        GroupPosition.FIRST -> appShape(outer, inner)
-        GroupPosition.MIDDLE -> appShape(inner)
-        GroupPosition.LAST -> appShape(inner, outer)
+        GroupPosition.ONLY -> RoundedCornerShape(outer)
+        GroupPosition.FIRST -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomEnd = inner, bottomStart = inner)
+        GroupPosition.MIDDLE -> RoundedCornerShape(inner)
+        GroupPosition.LAST -> RoundedCornerShape(topStart = inner, topEnd = inner, bottomEnd = outer, bottomStart = outer)
     }
     if (onClick == null) {
         Surface(

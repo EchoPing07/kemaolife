@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +43,6 @@ import com.github.echoping07.kemaolife.data.formatThemeColorHex
 import com.github.echoping07.kemaolife.data.isDarkTheme
 import com.github.echoping07.kemaolife.data.normalizeThemeColor
 import com.github.echoping07.kemaolife.ui.theme.AppThemeColor
-import com.github.echoping07.kemaolife.ui.theme.appShape
 import com.github.echoping07.kemaolife.ui.theme.customColorScheme
 import com.github.echoping07.kemaolife.ui.theme.previewColorScheme
 import kotlin.math.min
@@ -99,17 +99,6 @@ internal fun AppearanceScreen(state: AppState, viewModel: AppViewModel) {
                 // 偏好随时可设；纯黑背景只由 KemaolifeTheme 在深色下应用。
                 enabled = true,
                 onCheckedChange = viewModel::setAmoled,
-            )
-        }
-        GroupGap()
-        GroupSurface(GroupPosition.MIDDLE, modifier = Modifier.fillMaxWidth()) {
-            AppearanceSwitchRow(
-                title = AppearanceText.ContinuousCorners,
-                summary = if (state.continuousCorners) AppearanceText.ContinuousCornersEnabledSummary
-                else AppearanceText.ContinuousCornersDisabledSummary,
-                checked = state.continuousCorners,
-                enabled = true,
-                onCheckedChange = viewModel::setContinuousCorners,
             )
         }
         GroupGap()
@@ -341,7 +330,7 @@ private fun ThemeDonutWheel(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .clip(appShape(PageCorners.Field))
+            .clip(RoundedCornerShape(PageCorners.Field))
             .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
             .padding(vertical = 8.dp),
     ) {

@@ -64,7 +64,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.LogEntry
 import com.github.echoping07.kemaolife.data.LogSummary
-import com.github.echoping07.kemaolife.ui.theme.appShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -291,7 +291,7 @@ internal fun LogsScreen(
                             ) {
                                 EmptyHint(
                                     text = stringResource(R.string.logs_empty),
-                                    shape = appShape(PageCorners.Card),
+                                    shape = RoundedCornerShape(PageCorners.Card),
                                     modifier = Modifier
                                         .widthIn(max = LogsContentMaxWidth)
                                         .fillMaxWidth(),
@@ -502,9 +502,9 @@ private fun LogDetailSheet(entry: LogEntry, onDismiss: () -> Unit) {
     val responseHeadersTitle = stringResource(R.string.logs_response_headers)
     val responseBodyTitle = stringResource(R.string.logs_response_body)
 
-    val onlyBlockShape = appShape(PageCorners.Field)
-    val topBlockShape = appShape(PageCorners.Field, 0.dp)
-    val bottomBlockShape = appShape(0.dp, PageCorners.Field)
+    val onlyBlockShape = RoundedCornerShape(PageCorners.Field)
+    val topBlockShape = RoundedCornerShape(topStart = PageCorners.Field, topEnd = PageCorners.Field, bottomEnd = 0.dp, bottomStart = 0.dp)
+    val bottomBlockShape = RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomEnd = PageCorners.Field, bottomStart = PageCorners.Field)
     val blockBackgroundColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val baseBodySmall = MaterialTheme.typography.bodySmall
     val monoBlockStyle = remember(baseBodySmall) {
@@ -518,7 +518,7 @@ private fun LogDetailSheet(entry: LogEntry, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = appShape(PageCorners.Card),
+        shape = RoundedCornerShape(PageCorners.Card),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Box(

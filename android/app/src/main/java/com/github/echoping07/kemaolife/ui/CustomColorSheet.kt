@@ -62,7 +62,7 @@ import com.github.echoping07.kemaolife.data.formatThemeColorHex
 import com.github.echoping07.kemaolife.data.normalizeCustomThemeColor
 import com.github.echoping07.kemaolife.data.parseThemeColorHex
 import com.github.echoping07.kemaolife.ui.theme.CustomThemePalette
-import com.github.echoping07.kemaolife.ui.theme.appShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.github.echoping07.kemaolife.ui.theme.customColorScheme
 
 private data class QuickPickSeed(
@@ -164,7 +164,7 @@ internal fun CustomColorSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = appShape(PageCorners.Card),
+        shape = RoundedCornerShape(PageCorners.Card),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
@@ -186,12 +186,12 @@ internal fun CustomColorSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(appShape(PageCorners.Nested))
+                    .clip(RoundedCornerShape(PageCorners.Nested))
                     .background(previewScheme.surface)
                     .border(
                         width = 1.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        shape = appShape(PageCorners.Nested),
+                        shape = RoundedCornerShape(PageCorners.Nested),
                     )
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -365,7 +365,7 @@ internal fun CustomColorSheet(
                             ),
                     )
                 },
-                shape = appShape(PageCorners.Field),
+                shape = RoundedCornerShape(PageCorners.Field),
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Characters,
                     imeAction = ImeAction.Done,
@@ -472,7 +472,7 @@ private fun SaturationValuePanel(
     val density = LocalDensity.current
     val outerStroke = remember(density) { Stroke(width = with(density) { 2.dp.toPx() }) }
     val innerStroke = remember(density) { Stroke(width = with(density) { 2.5.dp.toPx() }) }
-    val shape = appShape(PageCorners.Nested)
+    val shape = RoundedCornerShape(PageCorners.Nested)
     val latestOnChange by rememberUpdatedState(onChange)
 
     fun update(position: Offset, size: IntSize) {

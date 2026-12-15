@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -52,7 +53,6 @@ import androidx.compose.ui.unit.sp
 import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.CampusState
 import com.github.echoping07.kemaolife.data.Entry
-import com.github.echoping07.kemaolife.ui.theme.appShape
 import com.github.echoping07.kemaolife.ui.theme.coursePalette
 import kotlin.math.cos
 import kotlin.math.min
@@ -78,7 +78,7 @@ internal fun SectionCard(
             CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ),
-        shape = appShape(PageCorners.Card),
+        shape = RoundedCornerShape(PageCorners.Card),
     ) {
         Column(modifier = Modifier.padding(top = 10.dp, bottom = 14.dp)) {
             Row(
@@ -279,7 +279,7 @@ internal fun EntryRow(
                 Modifier
                     .width(4.dp)
                     .height(34.dp)
-                    .clip(appShape(2.dp))
+                    .clip(RoundedCornerShape(2.dp))
                     .background(palette.container),
         )
         Spacer(Modifier.width(12.dp))

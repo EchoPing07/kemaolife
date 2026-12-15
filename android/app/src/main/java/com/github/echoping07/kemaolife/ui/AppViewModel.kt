@@ -38,8 +38,10 @@ import com.github.echoping07.kemaolife.data.Repository
 import com.github.echoping07.kemaolife.data.THEME_COLOR_CUSTOM
 import com.github.echoping07.kemaolife.data.TenSkillsCache
 import com.github.echoping07.kemaolife.data.TenSkillsReport
+import com.github.echoping07.kemaolife.data.BottomBarStyle
 import com.github.echoping07.kemaolife.data.ThemePreferences
 import com.github.echoping07.kemaolife.data.ThemeSettings
+import com.github.echoping07.kemaolife.data.UiStyle
 import com.github.echoping07.kemaolife.data.TimetableCache
 import com.github.echoping07.kemaolife.data.TimetableExport
 import com.github.echoping07.kemaolife.data.UpdateCheck
@@ -2918,9 +2920,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setAmoled(value: Boolean) = updateThemeSettings { it.copy(amoled = value) }
 
-    fun setContinuousCorners(value: Boolean) = updateThemeSettings { it.copy(continuousCorners = value) }
+    fun setUiStyle(value: UiStyle) = updateThemeSettings { it.copy(uiStyle = value) }
+
+    fun setBottomBarUiStyle(value: UiStyle) = updateThemeSettings { it.copy(bottomBarUiStyle = value) }
 
     fun setFloatingBottomBar(value: Boolean) = updateThemeSettings { it.copy(floatingBottomBar = value) }
+
+    fun setMiuixBlurEnabled(value: Boolean) = updateThemeSettings { it.copy(miuixBlurEnabled = value) }
 
     fun setShowBottomBarLabels(value: Boolean) = updateThemeSettings { it.copy(showBottomBarLabels = value) }
 
@@ -3149,8 +3155,11 @@ data class AppState(
     val themeMode: String get() = theme.themeMode
     val dynamicColor: Boolean get() = theme.dynamicColor
     val amoled: Boolean get() = theme.amoled
-    val continuousCorners: Boolean get() = theme.continuousCorners
+    val uiStyle: UiStyle get() = theme.uiStyle
+    val bottomBarUiStyle: UiStyle get() = theme.bottomBarUiStyle
+    val bottomBarStyle: BottomBarStyle get() = theme.bottomBarStyle
     val floatingBottomBar: Boolean get() = theme.floatingBottomBar
+    val miuixBlurEnabled: Boolean get() = theme.miuixBlurEnabled
     val showBottomBarLabels: Boolean get() = theme.showBottomBarLabels
     val predictiveBackEnabled: Boolean get() = theme.predictiveBackEnabled
 

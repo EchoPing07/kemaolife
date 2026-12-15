@@ -79,7 +79,7 @@ import com.github.echoping07.kemaolife.data.TenSkillsItem
 import com.github.echoping07.kemaolife.data.TenSkillsModule
 import com.github.echoping07.kemaolife.data.TenSkillsSummary
 import com.github.echoping07.kemaolife.data.TenSkillsWarning
-import com.github.echoping07.kemaolife.ui.theme.appShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.github.echoping07.kemaolife.ui.theme.courseBarColorArgb
 import kotlin.math.roundToInt
 
@@ -278,7 +278,7 @@ internal fun TenSkillsScreen(
                                 EmptyHint(
                                     text = stringResource(R.string.tenskills_empty_filtered),
                                     icon = TabIcons.Trophy,
-                                    shape = appShape(PageCorners.Card),
+                                    shape = RoundedCornerShape(PageCorners.Card),
                                     modifier = blockModifier,
                                 )
                             }
@@ -386,7 +386,7 @@ private fun TenSkillsEmptyGuideCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = appShape(PageCorners.Card),
+        shape = RoundedCornerShape(PageCorners.Card),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier,
     ) {
@@ -399,7 +399,7 @@ private fun TenSkillsEmptyGuideCard(
             Box(
                 modifier = Modifier
                     .size(72.dp)
-                    .clip(appShape(PageCorners.Nested))
+                    .clip(RoundedCornerShape(PageCorners.Nested))
                     .background(MaterialTheme.colorScheme.secondaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
@@ -474,7 +474,7 @@ private fun TenSkillsHeroCard(
     }
 
     Surface(
-        shape = appShape(PageCorners.Card),
+        shape = RoundedCornerShape(PageCorners.Card),
         color = MaterialTheme.colorScheme.primaryContainer,
         modifier = modifier,
     ) {
@@ -553,10 +553,10 @@ private fun TenSkillsHeroCard(
                         val outer = PageCorners.Nested
                         val inner = PageCorners.GroupInner
                         val shape = when (groupPositionFor(index, rightRows.size)) {
-                            GroupPosition.ONLY -> appShape(outer)
-                            GroupPosition.FIRST -> appShape(outer, inner)
-                            GroupPosition.MIDDLE -> appShape(inner)
-                            GroupPosition.LAST -> appShape(inner, outer)
+                            GroupPosition.ONLY -> RoundedCornerShape(outer)
+                            GroupPosition.FIRST -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomEnd = inner, bottomStart = inner)
+                            GroupPosition.MIDDLE -> RoundedCornerShape(inner)
+                            GroupPosition.LAST -> RoundedCornerShape(topStart = inner, topEnd = inner, bottomEnd = outer, bottomStart = outer)
                         }
                         Row(
                             modifier = Modifier
@@ -681,7 +681,7 @@ private fun TenSkillsWarningCard(
 
     if (!hasIssues) {
         Surface(
-            shape = appShape(PageCorners.Card),
+            shape = RoundedCornerShape(PageCorners.Card),
             color = MaterialTheme.colorScheme.secondaryContainer,
             modifier = modifier,
         ) {
@@ -725,7 +725,7 @@ private fun TenSkillsWarningCard(
     }
 
     Surface(
-        shape = appShape(PageCorners.Card),
+        shape = RoundedCornerShape(PageCorners.Card),
         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.88f),
         modifier = modifier,
     ) {
@@ -1149,7 +1149,7 @@ private fun TenSkillsItemRow(
             }
             Spacer(Modifier.width(12.dp))
             Surface(
-                shape = appShape(TenSkillsScoreBadgeCorner),
+                shape = RoundedCornerShape(TenSkillsScoreBadgeCorner),
                 color = when {
                     isDeduction -> MaterialTheme.colorScheme.errorContainer
                     isRequired -> MaterialTheme.colorScheme.tertiaryContainer
@@ -1246,7 +1246,7 @@ private fun TenSkillsDetailSheet(
                 .verticalScroll(rememberScrollState()),
         ) {
             Surface(
-                shape = appShape(PageCorners.Nested),
+                shape = RoundedCornerShape(PageCorners.Nested),
                 color = bannerContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -1315,7 +1315,7 @@ private fun TenSkillsDetailSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(appShape(PageCorners.Field))
+                            .clip(RoundedCornerShape(PageCorners.Field))
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
@@ -1358,7 +1358,7 @@ private fun TenSkillsDetailSection(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(appShape(PageCorners.Field))
+                            .clip(RoundedCornerShape(PageCorners.Field))
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {

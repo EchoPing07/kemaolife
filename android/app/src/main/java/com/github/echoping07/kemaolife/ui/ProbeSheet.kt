@@ -42,7 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.CampusState
-import com.github.echoping07.kemaolife.ui.theme.appShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 private enum class ProbePhase { RUNNING, IDLE, PASSED, FAILED }
 
@@ -217,7 +217,7 @@ private fun ProbeStatusBanner(
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
     Surface(
-        shape = appShape(PageCorners.Nested),
+        shape = RoundedCornerShape(PageCorners.Nested),
         color = containerColor,
         modifier = Modifier.fillMaxWidth(),
     ) {

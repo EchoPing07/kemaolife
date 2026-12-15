@@ -65,7 +65,7 @@ import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.DaySchedule
 import com.github.echoping07.kemaolife.data.Entry
 import com.github.echoping07.kemaolife.ui.theme.coursePalette
-import com.github.echoping07.kemaolife.ui.theme.appShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlinx.coroutines.launch
 
 private val RowHeight = 52.dp
@@ -560,8 +560,8 @@ private fun WeekPickerTile(
 ) {
     val shape = when {
         selected -> CircleShape
-        isCurrent -> appShape(20.dp)
-        else -> appShape(16.dp)
+        isCurrent -> RoundedCornerShape(20.dp)
+        else -> RoundedCornerShape(16.dp)
     }
     val containerColor = when {
         selected -> MaterialTheme.colorScheme.primary
@@ -710,7 +710,7 @@ private fun WeekGrid(
     bottomContentPadding: Dp,
     onCourseClick: (DaySchedule, Entry) -> Unit,
 ) {
-    val blockShape = appShape(10.dp)
+    val blockShape = RoundedCornerShape(10.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -988,7 +988,7 @@ private fun CourseDetailSheet(
         ) {
             // 课程色块主视觉横幅：承接网格课程色，强化点击后的视觉连续性。
             Surface(
-                shape = appShape(PageCorners.Nested),
+                shape = RoundedCornerShape(PageCorners.Nested),
                 color = palette.container,
                 modifier = Modifier.fillMaxWidth(),
             ) {

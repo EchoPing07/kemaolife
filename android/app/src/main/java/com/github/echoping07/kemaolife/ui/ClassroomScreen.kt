@@ -69,7 +69,7 @@ import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.ClassroomItem
 import com.github.echoping07.kemaolife.data.ClassroomOption
 import com.github.echoping07.kemaolife.data.ClassroomReport
-import com.github.echoping07.kemaolife.ui.theme.appShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -245,7 +245,7 @@ internal fun ClassroomScreen(
                                     EmptyHint(
                                         text = stringResource(R.string.classroom_empty_result),
                                         icon = TabIcons.Building,
-                                        shape = appShape(PageCorners.Card),
+                                        shape = RoundedCornerShape(PageCorners.Card),
                                         modifier = blockModifier,
                                     )
                                 }
@@ -275,7 +275,7 @@ internal fun ClassroomScreen(
                                 EmptyHint(
                                     text = stringResource(R.string.classroom_idle_hint),
                                     icon = TabIcons.Building,
-                                    shape = appShape(PageCorners.Card),
+                                    shape = RoundedCornerShape(PageCorners.Card),
                                     modifier = blockModifier,
                                 )
                             }
@@ -423,7 +423,7 @@ private fun ClassroomMissingAccountCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = appShape(PageCorners.Card),
+        shape = RoundedCornerShape(PageCorners.Card),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier,
     ) {
@@ -436,7 +436,7 @@ private fun ClassroomMissingAccountCard(
             Box(
                 modifier = Modifier
                     .size(72.dp)
-                    .clip(appShape(PageCorners.Nested))
+                    .clip(RoundedCornerShape(PageCorners.Nested))
                     .background(MaterialTheme.colorScheme.secondaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
@@ -499,7 +499,7 @@ private fun ClassroomFilterCard(
     val dateValid = state.classroomMode == ClassroomQueryMode.WEEK || isValidIsoDate(state.classroomDate)
 
     Surface(
-        shape = appShape(PageCorners.Card),
+        shape = RoundedCornerShape(PageCorners.Card),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier,
     ) {
@@ -588,7 +588,7 @@ private fun ClassroomFilterCard(
                     } else {
                         null
                     },
-                    shape = appShape(PageCorners.Field),
+                    shape = RoundedCornerShape(PageCorners.Field),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -664,7 +664,7 @@ private fun ClassroomFilterCard(
                     null
                 },
                 singleLine = true,
-                shape = appShape(PageCorners.Field),
+                shape = RoundedCornerShape(PageCorners.Field),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -730,7 +730,7 @@ private fun ClassroomSelectorTile(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = appShape(PageCorners.Field),
+        shape = RoundedCornerShape(PageCorners.Field),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (enabled) 1f else 0.55f),
         onClick = onClick,
         enabled = enabled,
@@ -872,7 +872,7 @@ private fun ClassroomErrorCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = appShape(PageCorners.Nested),
+        shape = RoundedCornerShape(PageCorners.Nested),
         color = MaterialTheme.colorScheme.errorContainer,
         modifier = modifier,
     ) {

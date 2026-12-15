@@ -2,9 +2,11 @@ package com.github.echoping07.kemaolife
 
 import android.Manifest
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -22,6 +24,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -61,6 +64,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.github.echoping07.kemaolife.data.ElectricityNotifier
 import com.github.echoping07.kemaolife.data.ThemeSettings
 import com.github.echoping07.kemaolife.data.UpdateNotifier
+import com.github.echoping07.kemaolife.data.isDarkTheme
 import com.github.echoping07.kemaolife.ui.AcademicScreen
 import com.github.echoping07.kemaolife.ui.AppBackStackOps
 import com.github.echoping07.kemaolife.ui.AppDestination
@@ -113,6 +117,25 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val theme by viewModel.themeSettings.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val dark = isDarkTheme(theme.themeMode, systemDark)
+            // 按解析后的实际深浅色实时同步状态栏与导航栏图标外观，避免强制浅/深色时图标与底色同色；
+            // enableEdgeToEdge 内部会重置对比度遮罩，必须在之后再次关闭 isNavigationBarContrastEnforced。
+            DisposableEffect(dark) {
+                val barStyle = if (dark) {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                }
+                enableEdgeToEdge(
+                    statusBarStyle = barStyle,
+                    navigationBarStyle = barStyle,
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    window.isNavigationBarContrastEnforced = false
+                }
+                onDispose {}
+            }
             // 仅在初始化与回到前台时读一次系统动画缩放，避免每次组合 / 滚动反复触发 Settings Binder IPC。
             var animationsEnabled by remember { mutableStateOf(readAnimationsEnabled(this@MainActivity)) }
             val lifecycleOwner = LocalLifecycleOwner.current
@@ -128,12 +151,8 @@ class MainActivity : ComponentActivity() {
             }
             CompositionLocalProvider(LocalAnimationsEnabled provides animationsEnabled) {
                 KemaolifeTheme(
-                    themeColor = theme.themeColor,
-                    customThemeColor = theme.customThemeColor,
-                    themeMode = theme.themeMode,
-                    dynamicColor = theme.dynamicColor,
-                    amoled = theme.amoled,
-                    continuousCorners = theme.continuousCorners,
+                    settings = theme,
+                    darkTheme = systemDark,
                 ) {
                     XiaomiPredictiveBackFix {
                         AppRoot(

@@ -73,7 +73,7 @@ import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.GradeItem
 import com.github.echoping07.kemaolife.data.GradeReport
 import com.github.echoping07.kemaolife.data.GradeSummary
-import com.github.echoping07.kemaolife.ui.theme.appShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlin.math.roundToInt
 
 private val GradesContentMaxWidth = 600.dp
@@ -249,7 +249,7 @@ internal fun GradesScreen(
                                 EmptyHint(
                                     text = stringResource(R.string.grades_empty_filtered),
                                     icon = TabIcons.Award,
-                                    shape = appShape(PageCorners.Card),
+                                    shape = RoundedCornerShape(PageCorners.Card),
                                     modifier = blockModifier,
                                 )
                             }
@@ -377,7 +377,7 @@ private fun GradesEmptyGuideCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = appShape(PageCorners.Card),
+        shape = RoundedCornerShape(PageCorners.Card),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier,
     ) {
@@ -390,7 +390,7 @@ private fun GradesEmptyGuideCard(
             Box(
                 modifier = Modifier
                     .size(72.dp)
-                    .clip(appShape(PageCorners.Nested))
+                    .clip(RoundedCornerShape(PageCorners.Nested))
                     .background(MaterialTheme.colorScheme.secondaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
@@ -454,7 +454,7 @@ private fun GradesHeroSummaryCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = appShape(PageCorners.Card),
+        shape = RoundedCornerShape(PageCorners.Card),
         color = MaterialTheme.colorScheme.primaryContainer,
         modifier = modifier,
     ) {
@@ -563,10 +563,10 @@ private fun HeroStatGroup(
             val inner = PageCorners.GroupInner
             val shape =
                 when (groupPositionFor(index, stats.size)) {
-                    GroupPosition.ONLY -> appShape(outer)
-                    GroupPosition.FIRST -> appShape(outer, inner)
-                    GroupPosition.MIDDLE -> appShape(inner)
-                    GroupPosition.LAST -> appShape(inner, outer)
+                    GroupPosition.ONLY -> RoundedCornerShape(outer)
+                    GroupPosition.FIRST -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomEnd = inner, bottomStart = inner)
+                    GroupPosition.MIDDLE -> RoundedCornerShape(inner)
+                    GroupPosition.LAST -> RoundedCornerShape(topStart = inner, topEnd = inner, bottomEnd = outer, bottomStart = outer)
                 }
             Row(
                 modifier =
@@ -793,7 +793,7 @@ private fun GradesTermPicker(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = appShape(PageCorners.Nested),
+            shape = RoundedCornerShape(PageCorners.Nested),
         ) {
             DropdownMenuItem(
                 text = { Text(allLabel) },
@@ -1007,7 +1007,7 @@ private fun GradeScoreBadge(item: GradeItem) {
                     item.score?.let(::formatNumber) ?: stringResource(R.string.update_value_unknown)
                 }
             Surface(
-                shape = appShape(GradesScoreBadgeCorner),
+                shape = RoundedCornerShape(GradesScoreBadgeCorner),
                 color =
                     if (item.passed) {
                         MaterialTheme.colorScheme.secondaryContainer
@@ -1102,7 +1102,7 @@ private fun GradeDetailSheet(
                     .verticalScroll(rememberScrollState()),
         ) {
             Surface(
-                shape = appShape(PageCorners.Nested),
+                shape = RoundedCornerShape(PageCorners.Nested),
                 color = bannerContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -1254,7 +1254,7 @@ private fun GradeDetailCell(
     Column(
         modifier =
             modifier
-                .clip(appShape(PageCorners.Field))
+                .clip(RoundedCornerShape(PageCorners.Field))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {

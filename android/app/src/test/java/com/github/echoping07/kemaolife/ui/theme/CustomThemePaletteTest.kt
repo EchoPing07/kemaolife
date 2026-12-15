@@ -1,8 +1,18 @@
 package com.github.echoping07.kemaolife.ui.theme
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.github.echoping07.kemaolife.data.THEME_COLOR_CUSTOM
+import com.github.echoping07.kemaolife.data.THEME_MODE_DARK
+import com.github.echoping07.kemaolife.data.THEME_MODE_LIGHT
+import com.github.echoping07.kemaolife.data.THEME_MODE_SYSTEM
+import com.github.echoping07.kemaolife.data.ThemeSettings
+import com.github.echoping07.kemaolife.data.UiStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import kotlin.math.abs
 
 class CustomThemePaletteTest {
@@ -106,6 +116,96 @@ class CustomThemePaletteTest {
             CustomThemePalette.generate(0xFF26A69A.toInt(), dark = false),
             CustomThemePalette.generate(0x0026A69A, dark = false),
         )
+    }
+
+    @Test
+    fun miuixMonochromaticUsesStaticModeWithoutYellowSeed() {
+        val lightSpec = resolveMiuixThemeSpec(
+            ThemeSettings(themeColor = "MONOCHROMATIC", themeMode = THEME_MODE_LIGHT, dynamicColor = false),
+            dynamicAvailable = true,
+        )
+        assertEquals(ColorSchemeMode.Light, lightSpec.mode)
+        assertNull(lightSpec.keyColor)
+
+        val darkSpec = resolveMiuixThemeSpec(
+            ThemeSettings(themeColor = "MONOCHROMATIC", themeMode = THEME_MODE_DARK, dynamicColor = false),
+            dynamicAvailable = true,
+        )
+        assertEquals(ColorSchemeMode.Dark, darkSpec.mode)
+        assertNull(darkSpec.keyColor)
+
+        val systemSpec = resolveMiuixThemeSpec(
+            ThemeSettings(themeColor = "MONOCHROMATIC", themeMode = THEME_MODE_SYSTEM, dynamicColor = true),
+            dynamicAvailable = false,
+        )
+        assertEquals(ColorSchemeMode.System, systemSpec.mode)
+        assertNull(systemSpec.keyColor)
+    }
+
+    @Test
+    fun miuixDynamicAndCustomColorSpecsResolveAccurately() {
+        val dynamicSpec = resolveMiuixThemeSpec(
+            ThemeSettings(themeColor = "BLUE", themeMode = THEME_MODE_SYSTEM, dynamicColor = true),
+            dynamicAvailable = true,
+        )
+        assertEquals(ColorSchemeMode.MonetSystem, dynamicSpec.mode)
+        assertNull(dynamicSpec.keyColor)
+
+        val customSpec = resolveMiuixThemeSpec(
+            ThemeSettings(
+                themeColor = THEME_COLOR_CUSTOM,
+                customThemeColor = 0x0026A69A,
+                themeMode = THEME_MODE_DARK,
+                dynamicColor = false,
+            ),
+            dynamicAvailable = true,
+        )
+        assertEquals(ColorSchemeMode.MonetDark, customSpec.mode)
+        assertEquals(Color(0xFF26A69A), customSpec.keyColor)
+
+        val blueSpec = resolveMiuixThemeSpec(
+            ThemeSettings(themeColor = "BLUE", themeMode = THEME_MODE_LIGHT, dynamicColor = false),
+            dynamicAvailable = true,
+        )
+        assertEquals(ColorSchemeMode.MonetLight, blueSpec.mode)
+        assertEquals(AppThemeColor.BLUE.color, blueSpec.keyColor)
+    }
+
+    @Test
+    fun semanticColorsMeetWcagContrastAcrossStylesAndModes() {
+        for (style in UiStyle.entries) {
+            for (dark in listOf(false, true)) {
+                val colors = appSemanticColors(dark = dark, uiStyle = style)
+                assertTrue(
+                    "success container contrast ($style, dark=$dark)",
+                    CustomThemePalette.contrastRatio(
+                        colors.successContainer.toArgb(),
+                        colors.onSuccessContainer.toArgb(),
+                    ) >= 4.5,
+                )
+                assertTrue(
+                    "warning container contrast ($style, dark=$dark)",
+                    CustomThemePalette.contrastRatio(
+                        colors.warningContainer.toArgb(),
+                        colors.onWarningContainer.toArgb(),
+                    ) >= 4.5,
+                )
+                assertTrue(
+                    "info container contrast ($style, dark=$dark)",
+                    CustomThemePalette.contrastRatio(
+                        colors.infoContainer.toArgb(),
+                        colors.onInfoContainer.toArgb(),
+                    ) >= 4.5,
+                )
+                assertTrue(
+                    "error container contrast ($style, dark=$dark)",
+                    CustomThemePalette.contrastRatio(
+                        colors.errorContainer.toArgb(),
+                        colors.onErrorContainer.toArgb(),
+                    ) >= 4.5,
+                )
+            }
+        }
     }
 
     private fun assertColorClose(expected: Int, actual: Int) {

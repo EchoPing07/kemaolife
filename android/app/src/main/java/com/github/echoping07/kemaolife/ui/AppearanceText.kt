@@ -17,10 +17,6 @@ internal object AppearanceText {
     const val AmoledActiveSummary = "深色背景使用纯黑，保留清晰的色彩层次"
     const val AmoledInactiveSummary = "可随时开启，纯黑背景仅在深色界面生效"
 
-    const val ContinuousCorners = "连续曲率圆角"
-    const val ContinuousCornersEnabledSummary = "卡片与按钮使用连续曲率圆角"
-    const val ContinuousCornersDisabledSummary = "当前使用标准圆弧圆角，开启后全 App 改为连续曲率"
-
     const val FloatingBottomBar = "悬浮底栏"
     const val FloatingBottomBarEnabledSummary = "使用胶囊形悬浮底栏，页面内容透出到底边"
     const val FloatingBottomBarDisabledSummary = "使用贴底导航栏，页面内容与底栏上下分区"

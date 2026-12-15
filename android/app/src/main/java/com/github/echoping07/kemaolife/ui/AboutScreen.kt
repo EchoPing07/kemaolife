@@ -22,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -31,7 +32,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.github.echoping07.kemaolife.BuildConfig
 import com.github.echoping07.kemaolife.R
-import com.github.echoping07.kemaolife.ui.theme.appShape
 
 /** 公开的项目地址，不拼任何本机数据（P1 / P2）。 */
 private const val WEBSITE_URL = "https://echoping07.github.io/kemaolife/"
@@ -47,7 +47,7 @@ internal fun AboutScreen(state: AppState, viewModel: AppViewModel) {
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(shape = appShape(PageCorners.Logo), modifier = Modifier.padding(top = 4.dp).size(104.dp)) {
+        Surface(shape = RoundedCornerShape(PageCorners.Logo), modifier = Modifier.padding(top = 4.dp).size(104.dp)) {
             Image(
                 painter = painterResource(R.drawable.ic_about_logo),
                 contentDescription = stringResource(R.string.app_name),

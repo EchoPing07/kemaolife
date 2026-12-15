@@ -14,16 +14,36 @@ const val DEFAULT_CUSTOM_THEME_COLOR: Int = 0xFF26A69A.toInt()
 /** 莫奈取色的唯一默认来源；偏好里已显式存过 false 时仍以本机值为准。 */
 const val DEFAULT_DYNAMIC_COLOR = true
 
+/** 界面设计风格：Miuix（默认）或 Material 3 Expressive。 */
+enum class UiStyle {
+    MIUIX,
+    M3E,
+}
+
 /**
- * 连续曲率圆角的唯一默认来源：关闭时用标准圆弧。
+ * 派生底栏形态（由 `bottomBarUiStyle` × `floatingBottomBar` 自然组合产生）。
  *
- * 键不存在时按本默认值处理，不区分新装与升级 —— 老版本没有这个键，
- * 升级后也直接落到普通圆弧，不做偏好迁移（docs/android.md tab3）。
+ * 持久化层按两项独立设置存储；HomeShell、底栏渲染、SnackbarHost 避让高度与单测
+ * 统一消费此派生枚举，避免各处重复拼装四分支判断。
  */
-const val DEFAULT_CONTINUOUS_CORNERS = false
+enum class BottomBarStyle {
+    MIUIX_FLOATING,
+    MIUIX_DOCKED,
+    M3E_FLOATING,
+    M3E_DOCKED,
+}
+
+/** 全局界面风格的唯一默认来源：新装默认 Miuix。 */
+val DEFAULT_UI_STYLE: UiStyle = UiStyle.MIUIX
+
+/** 底栏风格的唯一默认来源：与全局界面风格解耦，新装默认 Miuix。 */
+val DEFAULT_BOTTOM_BAR_UI_STYLE: UiStyle = UiStyle.MIUIX
 
 /** 悬浮底栏的唯一默认来源：默认开启，可在「设置 → 外观」切回贴底导航栏。 */
 const val DEFAULT_FLOATING_BOTTOM_BAR = true
+
+/** Miuix 顶底栏模糊开关的唯一默认来源：默认开启，运行时按系统 RuntimeShader 能力门控。 */
+const val DEFAULT_MIUIX_BLUR_ENABLED = true
 
 /** 底栏文字标签的唯一默认来源：默认显示图标 + 文字，可在「设置 → 外观」切到纯图标。 */
 const val DEFAULT_SHOW_BOTTOM_BAR_LABELS = true
@@ -37,12 +57,22 @@ data class ThemeSettings(
     val themeMode: String = THEME_MODE_SYSTEM,
     val dynamicColor: Boolean = DEFAULT_DYNAMIC_COLOR,
     val amoled: Boolean = false,
-    val continuousCorners: Boolean = DEFAULT_CONTINUOUS_CORNERS,
+    val uiStyle: UiStyle = DEFAULT_UI_STYLE,
+    val bottomBarUiStyle: UiStyle = DEFAULT_BOTTOM_BAR_UI_STYLE,
     val floatingBottomBar: Boolean = DEFAULT_FLOATING_BOTTOM_BAR,
+    val miuixBlurEnabled: Boolean = DEFAULT_MIUIX_BLUR_ENABLED,
     val showBottomBarLabels: Boolean = DEFAULT_SHOW_BOTTOM_BAR_LABELS,
     val predictiveBackEnabled: Boolean = DEFAULT_PREDICTIVE_BACK,
     val customThemeColor: Int = DEFAULT_CUSTOM_THEME_COLOR,
-)
+) {
+    /** 派生底栏 4 组合形态，供 HomeShell、底栏渲染与 SnackbarHost 避让统一消费。 */
+    val bottomBarStyle: BottomBarStyle
+        get() = resolveBottomBarStyle(bottomBarUiStyle, floatingBottomBar)
+
+    /** 任意页面或底栏使用 Miuix 风格时，Miuix 模糊管线才具备启用意义。 */
+    val usesMiuixChrome: Boolean
+        get() = uiStyle == UiStyle.MIUIX || bottomBarUiStyle == UiStyle.MIUIX
+}
 
 private val supportedThemeColors = setOf(
     // AOSP ThemePicker/ThemesStub 的 8 个基础色 + 用户自定义色；旧值通过 legacyThemeColorAliases 迁移。
@@ -76,6 +106,20 @@ fun normalizeThemeMode(value: String?): String = when (value?.trim()?.uppercase(
     THEME_MODE_DARK -> THEME_MODE_DARK
     else -> THEME_MODE_SYSTEM
 }
+
+/** 损坏或未知的界面风格回落默认值（MIUIX），保证旧数据与未来版本安全降级。 */
+fun normalizeUiStyle(value: String?): UiStyle = when (value?.trim()?.uppercase()) {
+    UiStyle.M3E.name -> UiStyle.M3E
+    UiStyle.MIUIX.name -> UiStyle.MIUIX
+    else -> DEFAULT_UI_STYLE
+}
+
+/** 将「底栏风格」与「悬浮底栏开关」映射为统一的 4 组合底栏枚举。 */
+fun resolveBottomBarStyle(bottomBarUiStyle: UiStyle, floatingBottomBar: Boolean): BottomBarStyle =
+    when (bottomBarUiStyle) {
+        UiStyle.MIUIX -> if (floatingBottomBar) BottomBarStyle.MIUIX_FLOATING else BottomBarStyle.MIUIX_DOCKED
+        UiStyle.M3E -> if (floatingBottomBar) BottomBarStyle.M3E_FLOATING else BottomBarStyle.M3E_DOCKED
+    }
 
 /** 颜色模式的唯一判态入口；SYSTEM 始终尊重当前系统深色配置。 */
 fun isDarkTheme(themeMode: String, systemDark: Boolean): Boolean = when (normalizeThemeMode(themeMode)) {
