@@ -3,31 +3,25 @@ package com.github.echoping07.kemaolife.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.height
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarDefaults
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarDefaults
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.github.echoping07.kemaolife.data.BottomBarStyle
 
 /**
- * 贴底导航栏尺寸常量。
- *
- * Material 3 的 NavigationBar 默认内容高 80dp（NavigationBarTokens.ContainerHeight）。
- * 带标签 item 的内容高 = 32dp 指示器 + 4dp 指示器内边距 + 4dp 到标签 + 16dp 标签行 = 56dp，
- * placeLabelAndIcon 再把上下留白补到至少 4dp，所以 64dp 是不裁标签的下限；再低会挤压图标与文字。
- * 纯图标模式仅 32dp 指示器垂直居中，56dp 留出上下各 12dp，形态更紧凑。
+ * 贴底导航栏尺寸常量（对齐 MD3E `ShortNavigationBar` 64dp 官方高度与纯图标紧凑态）。
  */
 internal object DockedNavBarMetrics {
     val ContentHeightWithLabel: Dp = 64.dp
@@ -39,11 +33,63 @@ internal object DockedNavBarMetrics {
 }
 
 /**
- * 传统贴底导航栏（Material 3 [NavigationBar]）。
- *
- * 在「设置 → 外观 → 显示与色彩」关闭「悬浮底栏」时启用；
- * 与 [FloatingNavBar] 共用条目数据与「底栏文字标签」开关，并归属 [AppDestination.Home] 根场景。
+ * 统一 4 组合底栏的尺寸、页面尾部避让与全局 `SnackbarHost` 抬高计算（纯函数，便于单测全覆盖）。
  */
+internal object BottomBarMetrics {
+    /** Miuix `FloatingNavigationBar` 自身内容占用高度估计（不含系统底边安全区）。 */
+    val MiuixFloatingHeightWithLabel: Dp = 64.dp
+    val MiuixFloatingHeightIconOnly: Dp = 56.dp
+    val MiuixFloatingBottomMargin: Dp = 12.dp
+
+    /** Miuix `NavigationBar` 基准高度（对齐 `NavigationBarDefaults.ItemHeight = 56.dp`）。 */
+    val MiuixDockedHeightWithLabel: Dp = 60.dp
+    val MiuixDockedHeightIconOnly: Dp = 56.dp
+
+    private val ScrollBreathingGap: Dp = 16.dp
+    private val SnackbarGap: Dp = 8.dp
+    private val SubPageSnackbarPadding: Dp = 16.dp
+
+    /** 悬浮形态是否需要让内容区滚至底栏后方并增加尾部避让。 */
+    fun isFloating(style: BottomBarStyle): Boolean = when (style) {
+        BottomBarStyle.MIUIX_FLOATING, BottomBarStyle.M3E_FLOATING -> true
+        BottomBarStyle.MIUIX_DOCKED, BottomBarStyle.M3E_DOCKED -> false
+    }
+
+    /** 底栏自身占用高度（不含系统手势区 inset）。 */
+    fun reservedHeight(style: BottomBarStyle, showLabels: Boolean): Dp = when (style) {
+        BottomBarStyle.MIUIX_FLOATING ->
+            (if (showLabels) MiuixFloatingHeightWithLabel else MiuixFloatingHeightIconOnly) + MiuixFloatingBottomMargin
+        BottomBarStyle.MIUIX_DOCKED ->
+            if (showLabels) MiuixDockedHeightWithLabel else MiuixDockedHeightIconOnly
+        BottomBarStyle.M3E_FLOATING ->
+            FloatingNavBarMetrics.reservedHeight(showLabels)
+        BottomBarStyle.M3E_DOCKED ->
+            DockedNavBarMetrics.contentHeight(showLabels)
+    }
+
+    /** 悬浮模式下列表 / 课表网格需要的尾部滚动留白（不含系统手势区 inset）。 */
+    fun floatingScrollClearance(style: BottomBarStyle, showLabels: Boolean): Dp =
+        reservedHeight(style, showLabels) + ScrollBreathingGap
+
+    /** 全局 `SnackbarHost` 的底部抬高距离（不含由 `windowInsetsPadding` 独立处理的导航栏 / IME inset）。 */
+    fun snackbarBottomPadding(
+        isOnHome: Boolean,
+        style: BottomBarStyle,
+        showLabels: Boolean,
+    ): Dp = if (!isOnHome) {
+        SubPageSnackbarPadding
+    } else {
+        reservedHeight(style, showLabels) + SnackbarGap
+    }
+}
+
+/**
+ * MD3 Expressive 官方贴底短导航栏（`ShortNavigationBar` + `ShortNavigationBarItem`）：
+ * - 容器色 `surfaceContainer`，胶囊指示器 `secondaryContainer`，选中图标 `onSecondaryContainer`，
+ *   选中文字 `secondary`；
+ * - 兼容应用既有的 `showLabels` 独立开关（纯图标模式传 `label = null` 并提供完整 `contentDescription`）。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DockedNavBar(
     items: List<FloatingNavItemData>,
@@ -52,20 +98,15 @@ internal fun DockedNavBar(
     modifier: Modifier = Modifier,
 ) {
     if (items.isEmpty()) return
+    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
-    val bottomInset =
-        NavigationBarDefaults.windowInsets
-            .asPaddingValues()
-            .calculateBottomPadding()
-    val contentHeight = DockedNavBarMetrics.contentHeight(showLabels)
-
-    NavigationBar(
-        modifier = modifier.height(contentHeight + bottomInset),
+    ShortNavigationBar(
+        modifier = modifier,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 0.dp,
+        windowInsets = ShortNavigationBarDefaults.windowInsets,
     ) {
         items.forEach { item ->
-            NavigationBarItem(
+            ShortNavigationBarItem(
                 selected = item.selected,
                 onClick = item.onClick,
                 icon = {
@@ -73,35 +114,41 @@ internal fun DockedNavBar(
                         targetState = item.selected,
                         transitionSpec = {
                             if (motionEnabled) {
-                                fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                                fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec)
                             } else {
                                 EnterTransition.None togetherWith ExitTransition.None
                             }
                         },
-                        label = "dockedNavIcon",
+                        label = "shortNavIcon",
                     ) { isSelected ->
                         Icon(
                             imageVector = if (isSelected) item.selectedIcon else item.icon,
-                            // 纯图标模式下向无障碍读屏提供完整 tab 名称。
                             contentDescription = if (showLabels) null else item.label,
                         )
                     }
                 },
-                label =
-                    if (showLabels) {
-                        { Text(item.label) }
-                    } else {
-                        null
-                    },
-                colors =
-                    NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                        // 官方指示器形状与交互不变；主色容器比中性次容器更清楚地体现当前主题。
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
+                label = if (showLabels) {
+                    {
+                        Text(
+                            text = item.label,
+                            style = if (item.selected) {
+                                MaterialTheme.typography.labelMediumEmphasized
+                            } else {
+                                MaterialTheme.typography.labelMedium
+                            },
+                        )
+                    }
+                } else {
+                    null
+                },
+                colors = ShortNavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    selectedTextColorTopIconPosition = MaterialTheme.colorScheme.secondary,
+                    selectedTextColorStartIconPosition = MaterialTheme.colorScheme.secondary,
+                    selectedIndicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
             )
         }
     }

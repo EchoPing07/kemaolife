@@ -13,24 +13,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -49,12 +36,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -63,6 +47,7 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import com.github.echoping07.kemaolife.data.ElectricityNotifier
 import com.github.echoping07.kemaolife.data.ThemeSettings
+import com.github.echoping07.kemaolife.data.UiStyle
 import com.github.echoping07.kemaolife.data.UpdateNotifier
 import com.github.echoping07.kemaolife.data.isDarkTheme
 import com.github.echoping07.kemaolife.ui.AcademicScreen
@@ -72,17 +57,13 @@ import com.github.echoping07.kemaolife.ui.AppNavTransitions
 import com.github.echoping07.kemaolife.ui.AppOpenGate
 import com.github.echoping07.kemaolife.ui.AppState
 import com.github.echoping07.kemaolife.ui.AppViewModel
+import com.github.echoping07.kemaolife.ui.BottomBarMetrics
 import com.github.echoping07.kemaolife.ui.ClassroomScreen
-import com.github.echoping07.kemaolife.ui.DockedNavBar
-import com.github.echoping07.kemaolife.ui.DockedNavBarMetrics
-import com.github.echoping07.kemaolife.ui.FloatingNavBar
-import com.github.echoping07.kemaolife.ui.FloatingNavBarMetrics
 import com.github.echoping07.kemaolife.ui.FloatingNavItemData
 import com.github.echoping07.kemaolife.ui.GradesScreen
 import com.github.echoping07.kemaolife.ui.LibraryScreen
 import com.github.echoping07.kemaolife.ui.LocalAnimationsEnabled
 import com.github.echoping07.kemaolife.ui.MoreScreen
-import com.github.echoping07.kemaolife.ui.PageBottomPadding
 import com.github.echoping07.kemaolife.ui.ProbeSheet
 import com.github.echoping07.kemaolife.ui.RELEASES_URL
 import com.github.echoping07.kemaolife.ui.SettingsChildScreen
@@ -94,10 +75,14 @@ import com.github.echoping07.kemaolife.ui.TimetableScreen
 import com.github.echoping07.kemaolife.ui.UpdateCheckSheet
 import com.github.echoping07.kemaolife.ui.XiaomiPredictiveBackFix
 import com.github.echoping07.kemaolife.ui.animationsEnabled
+import com.github.echoping07.kemaolife.ui.kit.HomeShell
+import com.github.echoping07.kemaolife.ui.kit.StyleSnackbar
 import com.github.echoping07.kemaolife.ui.openExternalLink
 import com.github.echoping07.kemaolife.ui.readAnimationsEnabled
 import com.github.echoping07.kemaolife.ui.rememberAppBackStack
 import com.github.echoping07.kemaolife.ui.theme.KemaolifeTheme
+import com.github.echoping07.kemaolife.ui.theme.LocalUiStyle
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 单 Activity + Jetpack Navigation 3 返回栈；顶层四 Tab 与二级页共享整屏边到边与预测性返回。 */
 class MainActivity : ComponentActivity() {
@@ -310,15 +295,17 @@ private fun AppRoot(
         )
     }
 
-    val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val navScrollClearance = FloatingNavBarMetrics.scrollClearance(theme.showBottomBarLabels) + navBottomInset
     val isOnHome = backStack.lastOrNull() == AppDestination.Home
-    val snackbarBottomPadding =
-        when {
-            !isOnHome -> 16.dp
-            theme.floatingBottomBar -> FloatingNavBarMetrics.reservedHeight(theme.showBottomBarLabels) + 8.dp
-            else -> DockedNavBarMetrics.contentHeight(theme.showBottomBarLabels) + 8.dp
-        }
+    val snackbarBottomPadding = BottomBarMetrics.snackbarBottomPadding(
+        isOnHome = isOnHome,
+        style = theme.bottomBarStyle,
+        showLabels = theme.showBottomBarLabels,
+    )
+    val rootSurfaceColor = if (LocalUiStyle.current == UiStyle.MIUIX) {
+        MiuixTheme.colorScheme.surface
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
     val onSelectTab: (Tab) -> Unit =
         remember(viewModel) {
             { next ->
@@ -364,6 +351,7 @@ private fun AppRoot(
                     Modifier
                         .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                         .padding(bottom = snackbarBottomPadding),
+                snackbar = { data -> StyleSnackbar(snackbarData = data) },
             )
         },
     ) { _ ->
@@ -372,7 +360,7 @@ private fun AppRoot(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface),
+                    .background(rootSurfaceColor),
         ) {
             NavDisplay(
                 backStack = backStack,
@@ -402,12 +390,11 @@ private fun AppRoot(
                     NavEntry(key = destination, contentKey = destination.routeId) { key ->
                         when (key) {
                             AppDestination.Home -> {
-                                HomeShell(
+                                AppHomeShell(
                                     tab = tab,
                                     theme = theme,
                                     state = state,
                                     viewModel = viewModel,
-                                    navScrollClearance = navScrollClearance,
                                     motionEnabled = motionEnabled,
                                     onSelectTab = onSelectTab,
                                     onOpenGrades = onOpenGrades,
@@ -478,12 +465,11 @@ private fun AppRoot(
 }
 
 @Composable
-private fun HomeShell(
+private fun AppHomeShell(
     tab: Tab,
     theme: ThemeSettings,
     state: AppState,
     viewModel: AppViewModel,
-    navScrollClearance: Dp,
     motionEnabled: Boolean,
     onSelectTab: (Tab) -> Unit,
     onOpenGrades: () -> Unit,
@@ -496,136 +482,86 @@ private fun HomeShell(
     val moreLabel = stringResource(R.string.tab_more)
     val academicLabel = stringResource(R.string.tab_academic)
     val settingsLabel = stringResource(R.string.tab_settings)
-    val navItems =
-        remember(tab, timetableLabel, moreLabel, academicLabel, settingsLabel, onSelectTab) {
-            listOf(
-                FloatingNavItemData(
-                    label = timetableLabel,
-                    icon = TabIcons.Timetable,
-                    selectedIcon = TabIcons.TimetableFilled,
-                    selected = tab == Tab.TIMETABLE,
-                    onClick = { onSelectTab(Tab.TIMETABLE) },
-                ),
-                FloatingNavItemData(
-                    label = moreLabel,
-                    icon = TabIcons.More,
-                    selectedIcon = TabIcons.MoreFilled,
-                    selected = tab == Tab.MORE,
-                    onClick = { onSelectTab(Tab.MORE) },
-                ),
-                FloatingNavItemData(
-                    label = academicLabel,
-                    icon = TabIcons.Services,
-                    selectedIcon = TabIcons.ServicesFilled,
-                    selected = tab == Tab.ACADEMIC,
-                    onClick = { onSelectTab(Tab.ACADEMIC) },
-                ),
-                FloatingNavItemData(
-                    label = settingsLabel,
-                    icon = TabIcons.Settings,
-                    selectedIcon = TabIcons.SettingsFilled,
-                    selected = tab == Tab.SETTINGS,
-                    onClick = { onSelectTab(Tab.SETTINGS) },
-                ),
-            )
-        }
+    val tabs = remember { Tab.entries }
+    val navItems = remember(tab, timetableLabel, moreLabel, academicLabel, settingsLabel, onSelectTab) {
+        listOf(
+            FloatingNavItemData(
+                label = timetableLabel,
+                icon = TabIcons.Timetable,
+                selectedIcon = TabIcons.TimetableFilled,
+                selected = tab == Tab.TIMETABLE,
+                onClick = { onSelectTab(Tab.TIMETABLE) },
+            ),
+            FloatingNavItemData(
+                label = moreLabel,
+                icon = TabIcons.More,
+                selectedIcon = TabIcons.MoreFilled,
+                selected = tab == Tab.MORE,
+                onClick = { onSelectTab(Tab.MORE) },
+            ),
+            FloatingNavItemData(
+                label = academicLabel,
+                icon = TabIcons.Services,
+                selectedIcon = TabIcons.ServicesFilled,
+                selected = tab == Tab.ACADEMIC,
+                onClick = { onSelectTab(Tab.ACADEMIC) },
+            ),
+            FloatingNavItemData(
+                label = settingsLabel,
+                icon = TabIcons.Settings,
+                selectedIcon = TabIcons.SettingsFilled,
+                selected = tab == Tab.SETTINGS,
+                onClick = { onSelectTab(Tab.SETTINGS) },
+            ),
+        )
+    }
     val onGoSettings = remember(onSelectTab) { { onSelectTab(Tab.SETTINGS) } }
-    // 悬浮模式下内容滚至底栏后方，需要留出底栏与手势区高度；贴底模式下底栏独立占位，内容区按常规留白即可。
-    val timetableBottomPadding = if (theme.floatingBottomBar) navScrollClearance else 16.dp
-    val pageBottomPadding = if (theme.floatingBottomBar) navScrollClearance else PageBottomPadding
 
-    // 保持内容区在组合树中的位置恒定，切换底栏形态时不重建各 Tab 及其滚动状态。
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface),
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-            ) {
-                AnimatedContent(
-                    targetState = tab,
-                    transitionSpec = {
-                        val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                        if (motionEnabled) {
-                            // 平级 tab 要立刻响应：新旧页面同时进退，不等待淡出，也不叠加缩放。
-                            (
-                                fadeIn(tween(160)) +
-                                    slideInHorizontally(tween(200, easing = FastOutSlowInEasing)) { direction * it / 18 }
-                            ) togetherWith
-                                (
-                                    fadeOut(tween(160)) +
-                                        slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { -direction * it / 28 }
-                                )
-                        } else {
-                            EnterTransition.None togetherWith ExitTransition.None
-                        }
-                    },
-                    label = "tabTransition",
-                ) { currentTab ->
-                    when (currentTab) {
-                        Tab.TIMETABLE -> {
-                            TimetableScreen(
-                                state = state,
-                                viewModel = viewModel,
-                                bottomContentPadding = timetableBottomPadding,
-                            )
-                        }
-
-                        Tab.MORE -> {
-                            MoreScreen(
-                                state = state,
-                                viewModel = viewModel,
-                                onGoSettings = onGoSettings,
-                                bottomContentPadding = pageBottomPadding,
-                            )
-                        }
-
-                        Tab.ACADEMIC -> {
-                            AcademicScreen(
-                                state = state,
-                                viewModel = viewModel,
-                                onOpenGrades = onOpenGrades,
-                                onOpenClassroom = onOpenClassroom,
-                                onOpenTenSkills = onOpenTenSkills,
-                                onOpenLibrary = onOpenLibrary,
-                                bottomContentPadding = pageBottomPadding,
-                            )
-                        }
-
-                        Tab.SETTINGS -> {
-                            SettingsOverviewScreen(
-                                state = state,
-                                viewModel = viewModel,
-                                rootBottomPadding = pageBottomPadding,
-                                onOpen = onOpenSettings,
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (!theme.floatingBottomBar) {
-                DockedNavBar(
-                    items = navItems,
-                    showLabels = theme.showBottomBarLabels,
-                    motionEnabled = motionEnabled,
+    HomeShell(
+        selectedTabIndex = tab.ordinal,
+        items = navItems,
+        theme = theme,
+        motionEnabled = motionEnabled,
+        onSelectTab = { index -> tabs.getOrNull(index)?.let(onSelectTab) },
+    ) { pageIndex, timetableBottomPadding, pageBottomPadding ->
+        when (tabs.getOrNull(pageIndex) ?: Tab.TIMETABLE) {
+            Tab.TIMETABLE -> {
+                TimetableScreen(
+                    state = state,
+                    viewModel = viewModel,
+                    bottomContentPadding = timetableBottomPadding,
                 )
             }
-        }
 
-        if (theme.floatingBottomBar) {
-            FloatingNavBar(
-                items = navItems,
-                showLabels = theme.showBottomBarLabels,
-                motionEnabled = motionEnabled,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
+            Tab.MORE -> {
+                MoreScreen(
+                    state = state,
+                    viewModel = viewModel,
+                    onGoSettings = onGoSettings,
+                    bottomContentPadding = pageBottomPadding,
+                )
+            }
+
+            Tab.ACADEMIC -> {
+                AcademicScreen(
+                    state = state,
+                    viewModel = viewModel,
+                    onOpenGrades = onOpenGrades,
+                    onOpenClassroom = onOpenClassroom,
+                    onOpenTenSkills = onOpenTenSkills,
+                    onOpenLibrary = onOpenLibrary,
+                    bottomContentPadding = pageBottomPadding,
+                )
+            }
+
+            Tab.SETTINGS -> {
+                SettingsOverviewScreen(
+                    state = state,
+                    viewModel = viewModel,
+                    rootBottomPadding = pageBottomPadding,
+                    onOpen = onOpenSettings,
+                )
+            }
         }
     }
 }

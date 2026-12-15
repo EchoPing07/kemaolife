@@ -102,6 +102,8 @@
     <string name="settings_library_configured">图书馆账号已配置</string>
     <string name="settings_campus_configured">校园网账号已配置</string>
     <string name="action_back">返回</string>
+    <string name="action_show_password">显示密码</string>
+    <string name="action_hide_password">隐藏密码</string>
     <string name="settings_personalization">个性化</string>
     <string name="settings_appearance">外观</string>
     <string name="settings_theme_hint">莫奈取色、AMOLED深色模式、主题等</string>

@@ -8,7 +8,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -17,7 +16,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +31,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,15 +47,16 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.coroutineScope
@@ -64,7 +64,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
 
-/** 悬浮底栏条目描述：供主界面四 tab 复用。 */
+/** 悬浮底栏与贴底导航共用的条目描述：供主界面四 tab 复用。 */
 internal data class FloatingNavItemData(
     val label: String,
     val icon: ImageVector,
@@ -74,10 +74,9 @@ internal data class FloatingNavItemData(
 )
 
 /**
- * 悬浮底栏尺寸与底部避让高度常量。
+ * MD3E 悬浮底栏尺寸与底部避让高度常量。
  *
- * 内容区不再被外层 Scaffold 硬切平，而是滚动到底栏后方并由各页尾部留白
- * 加上此避让高度，确保最后一项可以完整滚出底栏上方。
+ * 内容区滚动到底栏后方并由各页尾部留白加上此避让高度，确保最后一项可以完整滚出底栏上方。
  */
 internal object FloatingNavBarMetrics {
     val BottomMargin: Dp = 12.dp
@@ -152,12 +151,12 @@ internal object FloatingNavIndicatorMath {
 }
 
 /**
- * 胶囊形悬浮底栏（MD3 Expressive 风格）。
- *
- * - 选中背景是共享滑动胶囊，由左右双弹簧在绘制阶段驱动，切 tab（含跨 tab）平滑滑过并带弹性拉伸。
- * - `showLabels` 由「设置 → 外观」的独立开关控制，开启显示图标 + 文字，关闭切为紧凑纯图标胶囊。
- * - 归属 [AppDestination.Home] 根场景：推入或预测性返回二级页时随根场景整体退场与回归。
+ * 胶囊形悬浮底栏（MD3 Expressive 风格）：
+ * - 去除生硬描边，使用 `surfaceContainerHigh` 胶囊 + `secondaryContainer` 流体滑动指示器；
+ * - 位移 / 尺寸 / 缩放全部迁至 `MaterialTheme.motionScheme.fastSpatialSpec()` / `defaultSpatialSpec()`；
+ * - 颜色 / 透明度淡入淡出严格使用 `MaterialTheme.motionScheme.defaultEffectsSpec()`（无过冲）。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun FloatingNavBar(
     items: List<FloatingNavItemData>,
@@ -168,12 +167,16 @@ internal fun FloatingNavBar(
     if (items.isEmpty()) return
 
     val density = LocalDensity.current
+    val motionScheme = MaterialTheme.motionScheme
+    val leadSpatialSpec = motionScheme.fastSpatialSpec<Float>()
+    val trailSpatialSpec = motionScheme.defaultSpatialSpec<Float>()
+    val sizeSpatialSpec = motionScheme.fastSpatialSpec<Dp>()
 
     val selectedIndex = items.indexOfFirst { it.selected }.coerceAtLeast(0)
     val leftSlot = remember { Animatable(selectedIndex.toFloat()) }
     val rightSlot = remember { Animatable(selectedIndex.toFloat()) }
 
-    LaunchedEffect(selectedIndex, motionEnabled) {
+    LaunchedEffect(selectedIndex, motionEnabled, leadSpatialSpec, trailSpatialSpec) {
         val target = selectedIndex.toFloat()
         if (!motionEnabled) {
             leftSlot.snapTo(target)
@@ -181,15 +184,12 @@ internal fun FloatingNavBar(
         } else {
             val currentCenter = (leftSlot.value + rightSlot.value) / 2f
             val movingRight = target >= currentCenter
-            // 前导边先发、后随边紧跟：横跨多 tab 时拉出流体胶囊感，落位时轻微过冲回弹。
-            val leadSpec = spring<Float>(dampingRatio = 0.72f, stiffness = 560f)
-            val trailSpec = spring<Float>(dampingRatio = 0.78f, stiffness = 310f)
             coroutineScope {
                 launch {
-                    leftSlot.animateTo(target, if (movingRight) trailSpec else leadSpec)
+                    leftSlot.animateTo(target, if (movingRight) trailSpatialSpec else leadSpatialSpec)
                 }
                 launch {
-                    rightSlot.animateTo(target, if (movingRight) leadSpec else trailSpec)
+                    rightSlot.animateTo(target, if (movingRight) leadSpatialSpec else trailSpatialSpec)
                 }
             }
         }
@@ -197,24 +197,22 @@ internal fun FloatingNavBar(
 
     val itemHeight by animateDpAsState(
         targetValue = if (showLabels) FloatingNavBarMetrics.ItemHeightWithLabel else FloatingNavBarMetrics.ItemHeightIconOnly,
-        animationSpec = if (motionEnabled) spring(dampingRatio = 0.78f, stiffness = 700f) else tween(0),
+        animationSpec = if (motionEnabled) sizeSpatialSpec else tween(0),
         label = "floatingNavItemHeight",
     )
     val itemSlotWidth by animateDpAsState(
         targetValue = if (showLabels) FloatingNavBarMetrics.ItemWidthWithLabel else FloatingNavBarMetrics.ItemWidthIconOnly,
-        animationSpec = if (motionEnabled) spring(dampingRatio = 0.78f, stiffness = 700f) else tween(0),
+        animationSpec = if (motionEnabled) sizeSpatialSpec else tween(0),
         label = "floatingNavItemWidth",
     )
-    val indicatorColor = MaterialTheme.colorScheme.primaryContainer
+    val indicatorColor = MaterialTheme.colorScheme.secondaryContainer
     val itemGapPx = with(density) { FloatingNavBarMetrics.ItemGap.toPx() }
-    // 允许边缘 tab 落位时有约 2.5dp 弹性回弹空间（落在 6dp 容器内边距内，不触外边框）。
     val overshootLimitPx = with(density) { 2.5.dp.toPx() }
 
     Box(
-        modifier =
-            modifier
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = FloatingNavBarMetrics.BottomMargin),
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = FloatingNavBarMetrics.BottomMargin),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -222,37 +220,34 @@ internal fun FloatingNavBar(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 0.dp,
             shadowElevation = 6.dp,
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         ) {
             val preferredWidth =
                 itemSlotWidth * items.size + FloatingNavBarMetrics.ItemGap * (items.size - 1)
             Row(
-                modifier =
-                    Modifier
-                        .padding(FloatingNavBarMetrics.ContainerPadding)
-                        .widthIn(max = preferredWidth)
-                        .selectableGroup()
-                        .drawBehind {
-                            val bounds =
-                                FloatingNavIndicatorMath.bounds(
-                                    leftSlot = leftSlot.value,
-                                    rightSlot = rightSlot.value,
-                                    itemCount = items.size,
-                                    totalWidthPx = size.width,
-                                    gapPx = itemGapPx,
-                                    overshootLimitPx = overshootLimitPx,
-                                    isRtl = layoutDirection == LayoutDirection.Rtl,
-                                )
-                            if (bounds.widthPx > 0f && size.height > 0f) {
-                                val radius = size.height / 2f
-                                drawRoundRect(
-                                    color = indicatorColor,
-                                    topLeft = Offset(bounds.leftPx, 0f),
-                                    size = Size(bounds.widthPx, size.height),
-                                    cornerRadius = CornerRadius(radius, radius),
-                                )
-                            }
-                        },
+                modifier = Modifier
+                    .padding(FloatingNavBarMetrics.ContainerPadding)
+                    .widthIn(max = preferredWidth)
+                    .selectableGroup()
+                    .drawBehind {
+                        val bounds = FloatingNavIndicatorMath.bounds(
+                            leftSlot = leftSlot.value,
+                            rightSlot = rightSlot.value,
+                            itemCount = items.size,
+                            totalWidthPx = size.width,
+                            gapPx = itemGapPx,
+                            overshootLimitPx = overshootLimitPx,
+                            isRtl = layoutDirection == LayoutDirection.Rtl,
+                        )
+                        if (bounds.widthPx > 0f && size.height > 0f) {
+                            val radius = size.height / 2f
+                            drawRoundRect(
+                                color = indicatorColor,
+                                topLeft = Offset(bounds.leftPx, 0f),
+                                size = Size(bounds.widthPx, size.height),
+                                cornerRadius = CornerRadius(radius, radius),
+                            )
+                        }
+                    },
                 horizontalArrangement = Arrangement.spacedBy(FloatingNavBarMetrics.ItemGap),
             ) {
                 items.forEach { item ->
@@ -260,7 +255,9 @@ internal fun FloatingNavBar(
                         item = item,
                         showLabel = showLabels,
                         motionEnabled = motionEnabled,
-                        modifier = Modifier.weight(1f).height(itemHeight),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(itemHeight),
                     )
                 }
             }
@@ -268,6 +265,7 @@ internal fun FloatingNavBar(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FloatingNavBarItem(
     item: FloatingNavItemData,
@@ -275,49 +273,49 @@ private fun FloatingNavBarItem(
     motionEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val motionScheme = MaterialTheme.motionScheme
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = if (motionEnabled) spring(dampingRatio = 0.60f, stiffness = 760f) else tween(0),
+        animationSpec = if (motionEnabled) motionScheme.fastSpatialSpec<Float>() else tween(0),
         label = "floatingNavPressScale",
     )
+    // 颜色动画严守 EffectsSpec（damping = 1.0，绝不过冲）。
     val contentTint by animateColorAsState(
-        targetValue =
-            if (item.selected) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        animationSpec = if (motionEnabled) tween(200) else tween(0),
+        targetValue = if (item.selected) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = if (motionEnabled) motionScheme.defaultEffectsSpec<Color>() else tween(0),
         label = "floatingNavContentTint",
     )
+    val iconAlphaSpec = motionScheme.fastEffectsSpec<Float>()
+    val iconScaleSpec = motionScheme.fastSpatialSpec<Float>()
+    val labelSizeSpec = motionScheme.fastSpatialSpec<IntSize>()
 
     Box(
-        modifier =
-            modifier
-                .clip(CircleShape)
-                .semantics {
-                    // 纯图标模式下仍向无障碍读屏提供完整 tab 名称。
-                    if (!showLabel) contentDescription = item.label
-                }
-                .selectable(
-                    selected = item.selected,
-                    interactionSource = interactionSource,
-                    // 关闭点击水波纹 / 按压灰底遮罩，仅保留平滑滑动胶囊与图标动效。
-                    indication = null,
-                    role = Role.Tab,
-                    onClick = item.onClick,
-                )
-                .padding(horizontal = if (showLabel) 12.dp else 14.dp),
+        modifier = modifier
+            .clip(CircleShape)
+            .semantics {
+                if (!showLabel) contentDescription = item.label
+            }
+            .selectable(
+                selected = item.selected,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Tab,
+                onClick = item.onClick,
+            )
+            .padding(horizontal = if (showLabel) 12.dp else 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            modifier =
-                Modifier.graphicsLayer {
-                    scaleX = pressScale
-                    scaleY = pressScale
-                },
+            modifier = Modifier.graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -326,16 +324,12 @@ private fun FloatingNavBarItem(
                 transitionSpec = {
                     if (motionEnabled) {
                         (
-                            fadeIn(tween(150)) +
-                                scaleIn(
-                                    animationSpec = spring(dampingRatio = 0.54f, stiffness = 540f),
-                                    initialScale = 0.78f,
-                                )
-                        ) togetherWith
-                            (
-                                fadeOut(tween(100)) +
-                                    scaleOut(tween(100), targetScale = 0.84f)
-                            )
+                            fadeIn(iconAlphaSpec) +
+                                scaleIn(animationSpec = iconScaleSpec, initialScale = 0.78f)
+                        ) togetherWith (
+                            fadeOut(iconAlphaSpec) +
+                                scaleOut(animationSpec = iconAlphaSpec, targetScale = 0.84f)
+                        )
                     } else {
                         EnterTransition.None togetherWith ExitTransition.None
                     }
@@ -351,25 +345,26 @@ private fun FloatingNavBarItem(
             }
             AnimatedVisibility(
                 visible = showLabel,
-                enter =
-                    if (motionEnabled) {
-                        expandVertically(tween(180)) + fadeIn(tween(160))
-                    } else {
-                        EnterTransition.None
-                    },
-                exit =
-                    if (motionEnabled) {
-                        shrinkVertically(tween(160)) + fadeOut(tween(110))
-                    } else {
-                        ExitTransition.None
-                    },
+                enter = if (motionEnabled) {
+                    expandVertically(labelSizeSpec) + fadeIn(iconAlphaSpec)
+                } else {
+                    EnterTransition.None
+                },
+                exit = if (motionEnabled) {
+                    shrinkVertically(labelSizeSpec) + fadeOut(iconAlphaSpec)
+                } else {
+                    ExitTransition.None
+                },
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = item.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (item.selected) FontWeight.SemiBold else FontWeight.Medium,
+                        style = if (item.selected) {
+                            MaterialTheme.typography.labelSmallEmphasized
+                        } else {
+                            MaterialTheme.typography.labelSmall
+                        },
                         color = contentTint,
                         maxLines = 1,
                         softWrap = false,
