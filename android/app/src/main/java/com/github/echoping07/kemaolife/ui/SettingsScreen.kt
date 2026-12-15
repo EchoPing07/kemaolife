@@ -10,17 +10,20 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -32,17 +35,22 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingActionButton as M3FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -51,8 +59,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -61,11 +69,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
@@ -76,19 +86,28 @@ import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.AppPreferences
 import com.github.echoping07.kemaolife.data.Credentials
 import com.github.echoping07.kemaolife.data.ElectricityNotifier
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.github.echoping07.kemaolife.data.UiStyle
+import com.github.echoping07.kemaolife.ui.kit.LocalTabReselectEvent
+import com.github.echoping07.kemaolife.ui.kit.StyleCollapsingScaffold
+import com.github.echoping07.kemaolife.ui.kit.StyleGroupCard
+import com.github.echoping07.kemaolife.ui.kit.StyleGroupItem
+import com.github.echoping07.kemaolife.ui.kit.StyleListRow
+import com.github.echoping07.kemaolife.ui.kit.StylePasswordField
+import com.github.echoping07.kemaolife.ui.kit.StyleSectionHeader
+import com.github.echoping07.kemaolife.ui.kit.StyleSwitchRow
+import com.github.echoping07.kemaolife.ui.kit.StyleTextField
+import com.github.echoping07.kemaolife.ui.theme.LocalUiStyle
+import kotlinx.coroutines.delay
+import top.yukonga.miuix.kmp.basic.FloatingActionButton as MiuixFloatingActionButton
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 带右下角悬浮保存钮的二级页尾部留白（56dp FAB + 20dp 外距 + 20dp 呼吸空隙，不含导航栏 inset）。 */
 private val FabBottomClearance = 96.dp
-
-private val PasswordMask = PasswordVisualTransformation()
-private val SaveFabEnterSpec = spring<Float>(dampingRatio = 0.62f, stiffness = 460f)
-private val SaveFabPulseUpSpec = tween<Float>(durationMillis = 95, easing = FastOutSlowInEasing)
-private val SaveFabPulseDownSpec = spring<Float>(dampingRatio = 0.5f, stiffness = 460f)
-private val SaveFabIconEnter =
-    fadeIn(tween(160)) + scaleIn(spring(dampingRatio = 0.56f, stiffness = 520f), initialScale = 0.6f)
-private val SaveFabIconExit = fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.65f)
-private val SaveFabNoTransition = EnterTransition.None togetherWith ExitTransition.None
+private const val SETTINGS_TAB_INDEX = 3
 
 /** 设置总览（位于 [AppDestination.Home] 的设置 Tab 内）；二级页路由与预测性返回由外层 NavDisplay 统一管理。 */
 @Composable
@@ -98,8 +117,22 @@ internal fun SettingsOverviewScreen(
     rootBottomPadding: Dp = PageBottomPadding,
     onOpen: (SettingsPage) -> Unit,
 ) {
-    CollapsingScreen(
+    val scrollState = rememberScrollState()
+    val reselectEvent = LocalTabReselectEvent.current
+    val motionEnabled = animationsEnabled()
+    LaunchedEffect(reselectEvent.sequence) {
+        if (reselectEvent.sequence > 0L && reselectEvent.tabIndex == SETTINGS_TAB_INDEX && scrollState.value > 0) {
+            if (motionEnabled) {
+                scrollState.animateScrollTo(0)
+            } else {
+                scrollState.scrollTo(0)
+            }
+        }
+    }
+
+    StyleCollapsingScaffold(
         title = stringResource(R.string.tab_settings),
+        scrollState = scrollState,
         bottomContentPadding = rootBottomPadding,
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -119,8 +152,9 @@ internal fun SettingsChildScreen(
     state: AppState,
     viewModel: AppViewModel,
     onBack: () -> Unit,
+    onShowMessage: (String) -> Unit = {},
 ) {
-    // 日志页自带可折叠顶栏与 LazyColumn 虚拟化列表，不可再外包 verticalScroll 的 CollapsingScreen。
+    // 日志页自带 StyleLazyScaffold 与 LazyColumn 虚拟化列表，不可再外包 StyleCollapsingScaffold。
     if (page == SettingsPage.LOGS) {
         LogsScreen(state = state, viewModel = viewModel, onBack = onBack)
         return
@@ -136,7 +170,7 @@ internal fun SettingsChildScreen(
         SettingsPage.LIBRARY -> LibrarySettings(state, viewModel, onBack, fabBottomPadding)
         SettingsPage.CAMPUS -> CampusSettings(state, viewModel, onBack, fabBottomPadding)
         SettingsPage.APPEARANCE -> {
-            CollapsingScreen(
+            StyleCollapsingScaffold(
                 title = stringResource(R.string.settings_appearance),
                 onBack = onBack,
                 bottomContentPadding = simpleBottomPadding,
@@ -146,13 +180,13 @@ internal fun SettingsChildScreen(
             }
         }
         SettingsPage.ABOUT -> {
-            CollapsingScreen(
+            StyleCollapsingScaffold(
                 title = stringResource(R.string.settings_about),
                 onBack = onBack,
                 bottomContentPadding = simpleBottomPadding,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                AboutScreen(state, viewModel)
+                AboutScreen(state, viewModel, onShowMessage)
             }
         }
         SettingsPage.LOGS -> Unit
@@ -161,17 +195,34 @@ internal fun SettingsChildScreen(
 
 @Composable
 private fun ProbeTestAction(onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
-        Icon(
-            imageVector = TabIcons.PlugConnected,
-            contentDescription = stringResource(R.string.action_test),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(23.dp),
-        )
+    when (LocalUiStyle.current) {
+        UiStyle.MIUIX -> {
+            MiuixIconButton(
+                onClick = onClick,
+                modifier = Modifier.padding(end = 12.dp),
+            ) {
+                MiuixIcon(
+                    imageVector = TabIcons.PlugConnected,
+                    contentDescription = stringResource(R.string.action_test),
+                    tint = MiuixTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+        UiStyle.M3E -> {
+            IconButton(onClick = onClick) {
+                Icon(
+                    imageVector = TabIcons.PlugConnected,
+                    contentDescription = stringResource(R.string.action_test),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(23.dp),
+                )
+            }
+        }
     }
 }
 
-/** 教务 / 电费 / 校园网共用详情页骨架：顶栏「测试」动作 + 右下角悬浮保存钮 + 保存后回调。 */
+/** 教务 / 电费 / 图书馆 / 校园网共用详情页骨架：顶栏「测试」动作 + 右下角悬浮保存钮 + 保存后回调。 */
 @Composable
 private fun DomainSettingsScreen(
     title: String,
@@ -188,7 +239,7 @@ private fun DomainSettingsScreen(
     LaunchedEffect(state.settingsSaved) {
         if (state.settingsSaved) latestOnSaved?.invoke()
     }
-    CollapsingScreen(
+    StyleCollapsingScaffold(
         title = title,
         onBack = onBack,
         actions = { ProbeTestAction { viewModel.runProbe(probeTarget) } },
@@ -217,256 +268,195 @@ private fun SettingsOverview(
     val chooserTitle = stringResource(R.string.share_chooser_title)
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        SettingsGroupLabel(stringResource(R.string.settings_accounts))
-        SettingsRow(
-            icon = TabIcons.Timetable,
-            title = stringResource(R.string.section_edu),
-            supporting =
-                if (state.credentials.studentId.isBlank()) {
-                    stringResource(R.string.settings_not_configured)
-                } else {
-                    stringResource(R.string.settings_edu_configured)
-                },
-            onClick = { onOpen(SettingsPage.EDUCATION) },
-            position = GroupPosition.FIRST,
-        )
-        GroupGap()
-        SettingsRow(
-            icon = TabIcons.Bolt,
-            title = stringResource(R.string.section_power),
-            supporting =
-                if (state.credentials.electricityAccount.isBlank()) {
-                    stringResource(R.string.settings_not_configured)
-                } else if (state.credentials.electricityInheritEducation) {
-                    stringResource(R.string.settings_electricity_inherited)
-                } else {
-                    stringResource(R.string.settings_electricity_own_account)
-                },
-            onClick = { onOpen(SettingsPage.ELECTRICITY) },
-            position = GroupPosition.MIDDLE,
-        )
-        GroupGap()
-        SettingsRow(
-            icon = TabIcons.Book,
-            title = stringResource(R.string.section_library),
-            supporting =
-                if (state.credentials.libraryUser.isBlank()) {
-                    stringResource(R.string.settings_not_configured)
-                } else {
-                    stringResource(R.string.settings_library_configured)
-                },
-            onClick = { onOpen(SettingsPage.LIBRARY) },
-            position = GroupPosition.MIDDLE,
-        )
-        GroupGap()
-        SettingsRow(
-            icon = TabIcons.Campus,
-            title = stringResource(R.string.section_portal),
-            supporting =
-                if (state.credentials.campusUser.isBlank()) {
-                    stringResource(R.string.settings_not_configured)
-                } else {
-                    stringResource(R.string.settings_campus_configured)
-                },
-            onClick = { onOpen(SettingsPage.CAMPUS) },
-            position = GroupPosition.LAST,
-        )
+        StyleSectionHeader(stringResource(R.string.settings_accounts))
+        StyleGroupCard {
+            StyleListRow(
+                title = stringResource(R.string.section_edu),
+                summary =
+                    if (state.credentials.studentId.isBlank()) {
+                        stringResource(R.string.settings_not_configured)
+                    } else {
+                        stringResource(R.string.settings_edu_configured)
+                    },
+                startAction = { OverviewRowIcon(TabIcons.Timetable) },
+                position = GroupPosition.FIRST,
+                onClick = { onOpen(SettingsPage.EDUCATION) },
+            )
+            StyleListRow(
+                title = stringResource(R.string.section_power),
+                summary =
+                    if (state.credentials.electricityAccount.isBlank()) {
+                        stringResource(R.string.settings_not_configured)
+                    } else if (state.credentials.electricityInheritEducation) {
+                        stringResource(R.string.settings_electricity_inherited)
+                    } else {
+                        stringResource(R.string.settings_electricity_own_account)
+                    },
+                startAction = { OverviewRowIcon(TabIcons.Bolt) },
+                position = GroupPosition.MIDDLE,
+                onClick = { onOpen(SettingsPage.ELECTRICITY) },
+            )
+            StyleListRow(
+                title = stringResource(R.string.section_library),
+                summary =
+                    if (state.credentials.libraryUser.isBlank()) {
+                        stringResource(R.string.settings_not_configured)
+                    } else {
+                        stringResource(R.string.settings_library_configured)
+                    },
+                startAction = { OverviewRowIcon(TabIcons.Book) },
+                position = GroupPosition.MIDDLE,
+                onClick = { onOpen(SettingsPage.LIBRARY) },
+            )
+            StyleListRow(
+                title = stringResource(R.string.section_portal),
+                summary =
+                    if (state.credentials.campusUser.isBlank()) {
+                        stringResource(R.string.settings_not_configured)
+                    } else {
+                        stringResource(R.string.settings_campus_configured)
+                    },
+                startAction = { OverviewRowIcon(TabIcons.Campus) },
+                position = GroupPosition.LAST,
+                onClick = { onOpen(SettingsPage.CAMPUS) },
+            )
+        }
 
-        SettingsGroupLabel(stringResource(R.string.settings_personalization))
-        // 颜色模式放在外观入口上方：它是本组最常改的一项，可直接在总览切换，
-        // 外观页只保留配色类设置（莫奈取色 / AMOLED / 连续曲率圆角 / 预设主题）。
-        ThemeModeSelector(themeMode = state.themeMode, onSelect = onThemeMode)
-        GroupGap()
-        SettingsRow(
-            icon = TabIcons.Appearance,
-            title = stringResource(R.string.settings_appearance),
-            supporting = stringResource(R.string.settings_theme_hint),
-            onClick = { onOpen(SettingsPage.APPEARANCE) },
-            position = GroupPosition.MIDDLE,
-        )
-        GroupGap()
-        SettingsSwitchRow(
-            icon = TabIcons.HandMove,
-            title = stringResource(R.string.settings_predictive_back),
-            supporting = stringResource(R.string.settings_predictive_back_hint),
-            checked = state.predictiveBackEnabled,
-            onCheckedChange = onPredictiveBackEnabled,
-            position = GroupPosition.LAST,
-        )
+        StyleSectionHeader(stringResource(R.string.settings_personalization))
+        StyleGroupCard {
+            // 颜色模式保留在「个性化」组首项；ThemeModeSelector 内部按 LocalUiStyle 分发。
+            ThemeModeSelector(themeMode = state.themeMode, onSelect = onThemeMode)
+            StyleListRow(
+                title = stringResource(R.string.settings_appearance),
+                summary = stringResource(R.string.settings_theme_hint),
+                startAction = { OverviewRowIcon(TabIcons.Appearance) },
+                position = GroupPosition.MIDDLE,
+                onClick = { onOpen(SettingsPage.APPEARANCE) },
+            )
+            StyleSwitchRow(
+                title = stringResource(R.string.settings_predictive_back),
+                summary = stringResource(R.string.settings_predictive_back_hint),
+                startAction = { OverviewRowIcon(TabIcons.HandMove) },
+                checked = state.predictiveBackEnabled,
+                onCheckedChange = onPredictiveBackEnabled,
+                position = GroupPosition.LAST,
+            )
+        }
 
-        // 关于、日志、交流与分享归为「关于与支持」：它们不影响账号、也不影响外观，
-        // 单独一组避免混在「个性化」里让外观项被挤成半组。
-        SettingsGroupLabel(stringResource(R.string.settings_about_support))
-        SettingsRow(
-            icon = TabIcons.Info,
-            title = stringResource(R.string.settings_about),
-            supporting =
-                state.availableUpdateVersion?.let {
-                    stringResource(R.string.about_update_found_hint, it)
-                } ?: stringResource(R.string.settings_about_hint),
-            onClick = { onOpen(SettingsPage.ABOUT) },
-            position = GroupPosition.FIRST,
-        )
-        GroupGap()
-        SettingsRow(
-            icon = TabIcons.Bug,
-            title = stringResource(R.string.settings_logs),
-            supporting =
-                if (state.requestLogEnabled) {
-                    stringResource(R.string.settings_logs_hint)
-                } else {
-                    stringResource(R.string.settings_logs_idle)
+        StyleSectionHeader(stringResource(R.string.settings_about_support))
+        StyleGroupCard {
+            val newVersion = state.availableUpdateVersion
+            StyleListRow(
+                title = stringResource(R.string.settings_about),
+                summary =
+                    newVersion?.let {
+                        stringResource(R.string.about_update_found_hint, it)
+                    } ?: stringResource(R.string.settings_about_hint),
+                startAction = { OverviewRowIcon(TabIcons.Info) },
+                endActions = newVersion?.let { version ->
+                    {
+                        OverviewUpdateHint(version = version)
+                    }
                 },
-            onClick = { onOpen(SettingsPage.LOGS) },
-            position = GroupPosition.MIDDLE,
-        )
-        GroupGap()
-        // 交流只跳 QQ 交流群，不带任何本机数据；加群逻辑见 joinQQGroup。
-        SettingsRow(
-            icon = TabIcons.QQ,
-            title = stringResource(R.string.settings_contact),
-            supporting = stringResource(R.string.settings_contact_hint, QQ_GROUP_NUMBER),
-            onClick = { joinQQGroup(context) },
-            position = GroupPosition.MIDDLE,
-        )
-        GroupGap()
-        // 分享只发固定的公开项目信息，不读取任何查询结果 / 日志 / 凭据。
-        SettingsRow(
-            icon = TabIcons.Share,
-            title = stringResource(R.string.settings_share),
-            supporting = stringResource(R.string.settings_share_hint),
-            onClick = { shareProject(context, appName, chooserTitle) },
-            position = GroupPosition.LAST,
-        )
+                position = GroupPosition.FIRST,
+                onClick = { onOpen(SettingsPage.ABOUT) },
+            )
+            StyleListRow(
+                title = stringResource(R.string.settings_logs),
+                summary =
+                    if (state.requestLogEnabled) {
+                        stringResource(R.string.settings_logs_hint)
+                    } else {
+                        stringResource(R.string.settings_logs_idle)
+                    },
+                startAction = { OverviewRowIcon(TabIcons.Bug) },
+                position = GroupPosition.MIDDLE,
+                onClick = { onOpen(SettingsPage.LOGS) },
+            )
+            // 交流只跳 QQ 交流群，不带任何本机数据；加群逻辑见 joinQQGroup。
+            StyleListRow(
+                title = stringResource(R.string.settings_contact),
+                summary = stringResource(R.string.settings_contact_hint, QQ_GROUP_NUMBER),
+                startAction = { OverviewRowIcon(TabIcons.QQ) },
+                position = GroupPosition.MIDDLE,
+                onClick = { joinQQGroup(context) },
+            )
+            // 分享只发固定的公开项目信息，不读取任何查询结果 / 日志 / 凭据。
+            StyleListRow(
+                title = stringResource(R.string.settings_share),
+                summary = stringResource(R.string.settings_share_hint),
+                startAction = { OverviewRowIcon(TabIcons.Share) },
+                position = GroupPosition.LAST,
+                onClick = { shareProject(context, appName, chooserTitle) },
+            )
+        }
 
         if (!state.bridgeReady && state.bridgeError != null) {
-            Text(
-                text = state.bridgeError,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(16.dp),
+            when (LocalUiStyle.current) {
+                UiStyle.MIUIX -> {
+                    MiuixText(
+                        text = state.bridgeError,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                    )
+                }
+                UiStyle.M3E -> {
+                    Text(
+                        text = state.bridgeError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 设置总览行图标：保持极简无彩色底托轮廓，与服务页形成明确视觉区分。 */
+@Composable
+private fun OverviewRowIcon(imageVector: ImageVector) {
+    when (LocalUiStyle.current) {
+        UiStyle.MIUIX -> {
+            MiuixIcon(
+                imageVector = imageVector,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                modifier = Modifier
+                    .padding(end = 16.dp)
+                    .size(22.dp),
+            )
+        }
+        UiStyle.M3E -> {
+            Icon(
+                imageVector = imageVector,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
             )
         }
     }
 }
 
 @Composable
-private fun SettingsGroupLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
-        // 页面已在 16dp 内容边距内，分组标题不再额外缩进，与大标题共用左边线。
-        modifier = Modifier.padding(top = 22.dp, bottom = 8.dp),
-    )
-}
-
-/** 通用设置列表行：支持可选左侧图标、强调着色、右侧自定义区或默认箭头。 */
-@Composable
-internal fun SettingsRow(
-    title: String,
-    supporting: String,
-    onClick: (() -> Unit)? = null,
-    position: GroupPosition = GroupPosition.ONLY,
-    icon: ImageVector? = null,
-    tint: Color = Color.Unspecified,
-    showChevron: Boolean = onClick != null,
-    trailing: (@Composable () -> Unit)? = null,
-) {
-    val iconTint = if (tint != Color.Unspecified) tint else MaterialTheme.colorScheme.onSurfaceVariant
-    GroupSurface(position = position, onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(25.dp),
-                )
-                Spacer(Modifier.width(18.dp))
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = tint,
-                )
-                Text(
-                    text = supporting,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 3.dp),
-                )
-            }
-            when {
-                trailing != null -> trailing()
-                showChevron -> Icon(
-                    imageVector = TabIcons.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(21.dp),
-                )
-            }
+private fun OverviewUpdateHint(version: String) {
+    when (LocalUiStyle.current) {
+        UiStyle.MIUIX -> {
+            MiuixText(
+                text = "v$version",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.primary,
+                modifier = Modifier.padding(end = 6.dp),
+            )
         }
-    }
-}
-
-/**
- * 统一开关行：支持可选左侧图标与禁用态，整行作为单个开关语义。
- *
- * toggleable 位于 padding 之前，水波纹铺满整张圆角卡片；内边距留在行内避免削字。
- */
-@Composable
-internal fun SettingsSwitchRow(
-    title: String,
-    supporting: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    position: GroupPosition = GroupPosition.ONLY,
-    icon: ImageVector? = null,
-    enabled: Boolean = true,
-) {
-    GroupSurface(position = position, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .toggleable(
-                        value = checked,
-                        enabled = enabled,
-                        role = Role.Switch,
-                        onValueChange = onCheckedChange,
-                    ).padding(start = 20.dp, end = 16.dp, top = 15.dp, bottom = 15.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(25.dp),
-                )
-                Spacer(Modifier.width(18.dp))
-            }
-            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(text = title, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = supporting,
-                    style = MaterialTheme.typography.bodySmall,
-                    color =
-                        if (enabled) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                        },
-                    modifier = Modifier.padding(top = 3.dp),
-                )
-            }
-            Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        UiStyle.M3E -> {
+            Text(
+                text = "v$version",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }
@@ -478,9 +468,21 @@ private fun EducationSettings(
     onBack: () -> Unit,
     bottomContentPadding: Dp,
 ) {
-    var studentId by remember(state.credentials.studentId) { mutableStateOf(state.credentials.studentId) }
-    var password by remember { mutableStateOf("") }
-    var interval by remember(state.timetableInterval) { mutableStateOf(state.timetableInterval.toString()) }
+    val studentIdState = rememberTextFieldState(state.credentials.studentId)
+    val passwordState = rememberTextFieldState()
+    val intervalState = rememberTextFieldState(state.timetableInterval.toString())
+
+    LaunchedEffect(state.credentials.studentId) {
+        if (studentIdState.text.toString() != state.credentials.studentId) {
+            studentIdState.setTextAndPlaceCursorAtEnd(state.credentials.studentId)
+        }
+    }
+    LaunchedEffect(state.timetableInterval) {
+        val text = state.timetableInterval.toString()
+        if (intervalState.text.toString() != text) {
+            intervalState.setTextAndPlaceCursorAtEnd(text)
+        }
+    }
 
     DomainSettingsScreen(
         title = stringResource(R.string.section_edu),
@@ -489,97 +491,98 @@ private fun EducationSettings(
         viewModel = viewModel,
         onBack = onBack,
         bottomContentPadding = bottomContentPadding,
-        onSaved = { password = "" },
+        onSaved = { passwordState.clearText() },
         onSave = {
-            // 增量提交：基于 ViewModel 里的最新凭据合并，不拿组合时的快照覆盖其它域。
-            val student = studentId.trim()
-            val pwd = password
+            val student = studentIdState.text.toString().trim()
+            val pwd = passwordState.text.toString()
             viewModel.updateCredentials {
                 it.copy(studentId = student, eduPassword = pwd)
             }
-            // 间隔与本页凭据一起保存；保存按钮负责钳制并回填实际值。
             viewModel.setTimetableInterval(
-                interval.toIntOrNull() ?: AppPreferences.DEFAULT_TIMETABLE_INTERVAL,
+                intervalState.text.toString().toIntOrNull() ?: AppPreferences.DEFAULT_TIMETABLE_INTERVAL,
             )
-            interval = viewModel.state.value.timetableInterval.toString()
+            intervalState.setTextAndPlaceCursorAtEnd(viewModel.state.value.timetableInterval.toString())
         },
     ) {
-        SettingsGroupLabel(stringResource(R.string.settings_group_configuration))
-        SettingsFormCard {
-            AppTextField(
-                value = studentId,
-                onValueChange = { studentId = it },
-                label = stringResource(R.string.field_student_id),
-                leadingIcon = TabIcons.User,
-                keyboardType = KeyboardType.Number,
-            )
-            Spacer(Modifier.height(14.dp))
-            AppTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = stringResource(R.string.field_edu_password),
-                leadingIcon = TabIcons.Lock,
-                isPassword = true,
-                supporting = stringResource(R.string.password_kept_hint),
-                imeAction = ImeAction.Done,
-            )
+        StyleSectionHeader(stringResource(R.string.settings_group_configuration))
+        StyleGroupCard {
+            StyleFormItem(position = GroupPosition.ONLY) {
+                StyleTextField(
+                    state = studentIdState,
+                    label = stringResource(R.string.field_student_id),
+                    leadingIcon = { FieldLeadingIcon(TabIcons.User) },
+                    trailingIcon = { FieldClearIcon(studentIdState) },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Next,
+                    ),
+                )
+                Spacer(Modifier.height(14.dp))
+                StylePasswordField(
+                    state = passwordState,
+                    label = stringResource(R.string.field_edu_password),
+                    leadingIcon = { FieldLeadingIcon(TabIcons.Lock) },
+                    supportingText = stringResource(R.string.password_kept_hint),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                    ),
+                )
+            }
         }
 
-        SettingsGroupLabel(stringResource(R.string.settings_group_advanced))
-        SettingsFormCard(position = GroupPosition.FIRST) {
-            IntervalField(
-                value = interval,
-                onValueChange = { interval = it },
-                label = stringResource(R.string.field_min_interval),
-                supporting =
-                    stringResource(
+        StyleSectionHeader(stringResource(R.string.settings_group_advanced))
+        StyleGroupCard {
+            StyleFormItem(position = GroupPosition.FIRST) {
+                IntervalField(
+                    state = intervalState,
+                    label = stringResource(R.string.field_min_interval),
+                    supporting = stringResource(
                         R.string.interval_hint_education,
                         AppPreferences.MIN_TIMETABLE_INTERVAL,
                     ),
-                minimum = AppPreferences.MIN_TIMETABLE_INTERVAL,
+                    minimum = AppPreferences.MIN_TIMETABLE_INTERVAL,
+                )
+            }
+            // 开关即改即生效，不必等「保存」：它不影响凭据，只控制课表紧凑位的展示口径。
+            StyleSwitchRow(
+                title = stringResource(R.string.field_optimize_location_display),
+                summary = stringResource(R.string.field_optimize_location_display_hint),
+                checked = state.optimizeLocationDisplay,
+                onCheckedChange = viewModel::setOptimizeLocationDisplay,
+                position = GroupPosition.MIDDLE,
+            )
+            StyleSwitchRow(
+                title = stringResource(R.string.field_prefix_location_at),
+                summary = stringResource(R.string.field_prefix_location_at_hint),
+                checked = state.prefixLocationAt,
+                onCheckedChange = viewModel::setPrefixLocationAt,
+                position = GroupPosition.MIDDLE,
+            )
+            StyleSwitchRow(
+                title = stringResource(R.string.field_hide_timetable_overflow),
+                summary = stringResource(R.string.field_hide_timetable_overflow_hint),
+                checked = state.hideTimetableOverflow,
+                onCheckedChange = viewModel::setHideTimetableOverflow,
+                position = GroupPosition.MIDDLE,
+            )
+            StyleSwitchRow(
+                title = stringResource(R.string.field_optimize_location_export),
+                summary = stringResource(R.string.field_optimize_location_export_hint),
+                checked = state.optimizeLocationExport,
+                onCheckedChange = viewModel::setOptimizeLocationExport,
+                position = GroupPosition.LAST,
             )
         }
-        GroupGap()
-        // 开关即改即生效，不必等「保存」：它不影响凭据，只控制课表紧凑位的展示口径。
-        SettingsSwitchRow(
-            title = stringResource(R.string.field_optimize_location_display),
-            supporting = stringResource(R.string.field_optimize_location_display_hint),
-            checked = state.optimizeLocationDisplay,
-            onCheckedChange = viewModel::setOptimizeLocationDisplay,
-            position = GroupPosition.MIDDLE,
-        )
-        GroupGap()
-        SettingsSwitchRow(
-            title = stringResource(R.string.field_prefix_location_at),
-            supporting = stringResource(R.string.field_prefix_location_at_hint),
-            checked = state.prefixLocationAt,
-            onCheckedChange = viewModel::setPrefixLocationAt,
-            position = GroupPosition.MIDDLE,
-        )
-        GroupGap()
-        SettingsSwitchRow(
-            title = stringResource(R.string.field_hide_timetable_overflow),
-            supporting = stringResource(R.string.field_hide_timetable_overflow_hint),
-            checked = state.hideTimetableOverflow,
-            onCheckedChange = viewModel::setHideTimetableOverflow,
-            position = GroupPosition.MIDDLE,
-        )
-        GroupGap()
-        SettingsSwitchRow(
-            title = stringResource(R.string.field_optimize_location_export),
-            supporting = stringResource(R.string.field_optimize_location_export_hint),
-            checked = state.optimizeLocationExport,
-            onCheckedChange = viewModel::setOptimizeLocationExport,
-            position = GroupPosition.LAST,
-        )
     }
 }
 
 /**
  * 电费设置：与教务拆开（docs/android.md tab3）。
  *
- * 为什么单独一页：电费接口无独立密码，但用户可以只查电费、不配教务；
- * 学校代码也属于电费而不是教务。混在一页会让人以为「不填教务密码就查不了电费」。
+ * 依赖型子设置项遵循「父关则子保持可见但 enabled = false」：
+ * - 「继承教务信息」打开时，电费学号框保持可见置灰并展示当前教务学号；
+ * - 「低电费通知」关闭时，权限提示、通知方式与阈值输入框保持可见置灰。
  */
 @Composable
 private fun ElectricitySettings(
@@ -593,33 +596,76 @@ private fun ElectricitySettings(
     var inherit by remember(state.credentials.electricityInheritEducation) {
         mutableStateOf(state.credentials.electricityInheritEducation)
     }
-    var ownAccount by remember(state.credentials.electricityStudentId) {
-        mutableStateOf(state.credentials.electricityStudentId)
+    val inheritedAccountState = rememberTextFieldState(state.credentials.studentId)
+    val ownAccountState = rememberTextFieldState(state.credentials.electricityStudentId)
+    val customerCodeState = rememberTextFieldState(state.credentials.customerCode)
+    val intervalState = rememberTextFieldState(state.electricityInterval.toString())
+    val balanceThresholdState = rememberTextFieldState(
+        AppPreferences.formatBalanceThreshold(state.electricityBalanceThreshold),
+    )
+    val daysThresholdState = rememberTextFieldState(state.electricityDaysThreshold.toString())
+
+    LaunchedEffect(state.credentials.studentId) {
+        if (inheritedAccountState.text.toString() != state.credentials.studentId) {
+            inheritedAccountState.setTextAndPlaceCursorAtEnd(state.credentials.studentId)
+        }
     }
-    var customerCode by remember(state.credentials.customerCode) {
-        mutableStateOf(state.credentials.customerCode)
+    LaunchedEffect(state.credentials.electricityStudentId) {
+        if (ownAccountState.text.toString() != state.credentials.electricityStudentId) {
+            ownAccountState.setTextAndPlaceCursorAtEnd(state.credentials.electricityStudentId)
+        }
     }
-    var interval by remember(state.electricityInterval) {
-        mutableStateOf(state.electricityInterval.toString())
+    LaunchedEffect(state.credentials.customerCode) {
+        if (customerCodeState.text.toString() != state.credentials.customerCode) {
+            customerCodeState.setTextAndPlaceCursorAtEnd(state.credentials.customerCode)
+        }
     }
-    var balanceThreshold by remember(state.electricityBalanceThreshold) {
-        mutableStateOf(AppPreferences.formatBalanceThreshold(state.electricityBalanceThreshold))
+    LaunchedEffect(state.electricityInterval) {
+        val text = state.electricityInterval.toString()
+        if (intervalState.text.toString() != text) {
+            intervalState.setTextAndPlaceCursorAtEnd(text)
+        }
     }
-    var daysThreshold by remember(state.electricityDaysThreshold) {
-        mutableStateOf(state.electricityDaysThreshold.toString())
+    LaunchedEffect(state.electricityBalanceThreshold) {
+        val text = AppPreferences.formatBalanceThreshold(state.electricityBalanceThreshold)
+        if (balanceThresholdState.text.toString() != text) {
+            balanceThresholdState.setTextAndPlaceCursorAtEnd(text)
+        }
     }
+    LaunchedEffect(state.electricityDaysThreshold) {
+        val text = state.electricityDaysThreshold.toString()
+        if (daysThresholdState.text.toString() != text) {
+            daysThresholdState.setTextAndPlaceCursorAtEnd(text)
+        }
+    }
+    LaunchedEffect(daysThresholdState) {
+        snapshotFlow { daysThresholdState.text.toString() }.collect { raw ->
+            val filtered = raw.filter { it.isDigit() }.take(3)
+            if (filtered != raw) {
+                daysThresholdState.setTextAndPlaceCursorAtEnd(filtered)
+            }
+        }
+    }
+    LaunchedEffect(balanceThresholdState) {
+        snapshotFlow { balanceThresholdState.text.toString() }.collect { raw ->
+            val filtered = AppPreferences.sanitizeDecimalInput(raw)
+            if (filtered != raw) {
+                balanceThresholdState.setTextAndPlaceCursorAtEnd(filtered)
+            }
+        }
+    }
+
     var hasNotificationPermission by remember {
         mutableStateOf(ElectricityNotifier.hasPermission(context))
     }
 
     // 从系统通知设置页返回时立即同步最新权限态。
     DisposableEffect(lifecycleOwner, context) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    hasNotificationPermission = ElectricityNotifier.hasPermission(context)
-                }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotificationPermission = ElectricityNotifier.hasPermission(context)
             }
+        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
@@ -662,8 +708,8 @@ private fun ElectricitySettings(
         bottomContentPadding = bottomContentPadding,
         onSave = {
             val useInherit = inherit
-            val own = if (useInherit) "" else ownAccount.trim()
-            val code = customerCode.trim().ifBlank { Credentials.DEFAULT_CUSTOMER_CODE }
+            val own = if (useInherit) "" else ownAccountState.text.toString().trim()
+            val code = customerCodeState.text.toString().trim().ifBlank { Credentials.DEFAULT_CUSTOMER_CODE }
             viewModel.updateCredentials {
                 it.copy(
                     electricityInheritEducation = useInherit,
@@ -672,215 +718,330 @@ private fun ElectricitySettings(
                 )
             }
             viewModel.setElectricityInterval(
-                interval.toIntOrNull() ?: AppPreferences.DEFAULT_ELECTRICITY_INTERVAL,
+                intervalState.text.toString().toIntOrNull() ?: AppPreferences.DEFAULT_ELECTRICITY_INTERVAL,
             )
-            interval = viewModel.state.value.electricityInterval.toString()
+            intervalState.setTextAndPlaceCursorAtEnd(viewModel.state.value.electricityInterval.toString())
             viewModel.setElectricityAlertThresholds(
                 balanceThreshold =
-                    balanceThreshold.toDoubleOrNull()
+                    balanceThresholdState.text.toString().toDoubleOrNull()
                         ?: AppPreferences.DEFAULT_BALANCE_THRESHOLD,
                 daysThreshold =
-                    daysThreshold.toIntOrNull()
+                    daysThresholdState.text.toString().toIntOrNull()
                         ?: AppPreferences.DEFAULT_DAYS_THRESHOLD,
             )
-            balanceThreshold =
-                AppPreferences.formatBalanceThreshold(viewModel.state.value.electricityBalanceThreshold)
-            daysThreshold = viewModel.state.value.electricityDaysThreshold.toString()
+            balanceThresholdState.setTextAndPlaceCursorAtEnd(
+                AppPreferences.formatBalanceThreshold(viewModel.state.value.electricityBalanceThreshold),
+            )
+            daysThresholdState.setTextAndPlaceCursorAtEnd(
+                viewModel.state.value.electricityDaysThreshold.toString(),
+            )
         },
     ) {
-        SettingsGroupLabel(stringResource(R.string.settings_group_configuration))
-        SettingsSwitchRow(
-            title = stringResource(R.string.field_inherit_edu),
-            supporting = stringResource(R.string.field_inherit_edu_hint),
-            checked = inherit,
-            onCheckedChange = { checked ->
-                // 关闭继承时把教务学号带过来当起点：大多数人只是「电费想用同一个号」。
-                if (!checked && ownAccount.isBlank()) ownAccount = state.credentials.studentId
-                inherit = checked
-            },
-            position = GroupPosition.FIRST,
-        )
-        GroupGap()
-        SettingsFormCard(position = GroupPosition.LAST) {
-            AppTextField(
-                // 已保存的凭据里继承时 electricityStudentId 恒为空，所以这里显示教务学号；
-                // 未保存的编辑态用本地 ownAccount，不掺 state 里的旧值。
-                value = if (inherit) state.credentials.studentId else ownAccount,
-                onValueChange = { ownAccount = it },
-                label = stringResource(R.string.field_electricity_student_id),
-                leadingIcon = TabIcons.User,
-                keyboardType = KeyboardType.Number,
-                // 继承时不接受编辑：实际用的就是教务学号，允许改会造成
-                // 「显示的学号」与「真正请求的学号」不一致。
-                enabled = !inherit,
-                supporting = if (inherit) stringResource(R.string.field_inherit_edu_value) else null,
+        StyleSectionHeader(stringResource(R.string.settings_group_configuration))
+        StyleGroupCard {
+            StyleSwitchRow(
+                title = stringResource(R.string.field_inherit_edu),
+                summary = stringResource(R.string.field_inherit_edu_hint),
+                checked = inherit,
+                onCheckedChange = { checked ->
+                    // 关闭继承时把教务学号带过来当起点：大多数人只是「电费想用同一个号」。
+                    if (!checked && ownAccountState.text.isBlank()) {
+                        ownAccountState.setTextAndPlaceCursorAtEnd(state.credentials.studentId)
+                    }
+                    inherit = checked
+                },
+                position = GroupPosition.FIRST,
             )
-        }
-
-        SettingsGroupLabel(stringResource(R.string.settings_group_notification))
-        SettingsSwitchRow(
-            title = stringResource(R.string.field_electricity_alert),
-            supporting = stringResource(R.string.field_electricity_alert_hint),
-            checked = state.electricityAlertEnabled,
-            onCheckedChange = { enabled ->
-                viewModel.setElectricityAlertEnabled(enabled)
-                if (enabled && !ElectricityNotifier.hasPermission(context)) {
-                    requestOrOpenNotificationSettings()
-                }
-            },
-            position = if (state.electricityAlertEnabled) GroupPosition.FIRST else GroupPosition.ONLY,
-        )
-        if (state.electricityAlertEnabled) {
-            if (!hasNotificationPermission) {
-                GroupGap()
-                SettingsRow(
-                    icon = TabIcons.AlertCircle,
-                    title = stringResource(R.string.alert_permission_missing_title),
-                    supporting = stringResource(R.string.alert_permission_missing_hint),
-                    tint = MaterialTheme.colorScheme.error,
-                    onClick = ::requestOrOpenNotificationSettings,
-                    position = GroupPosition.MIDDLE,
+            StyleFormItem(position = GroupPosition.LAST) {
+                val shownAccountState = if (inherit) inheritedAccountState else ownAccountState
+                StyleTextField(
+                    state = shownAccountState,
+                    label = stringResource(R.string.field_electricity_student_id),
+                    enabled = !inherit,
+                    supportingText = if (inherit) stringResource(R.string.field_inherit_edu_value) else null,
+                    leadingIcon = { FieldLeadingIcon(TabIcons.User, enabled = !inherit) },
+                    trailingIcon = { FieldClearIcon(shownAccountState, enabled = !inherit) },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done,
+                    ),
                 )
             }
-            GroupGap()
+        }
+
+        StyleSectionHeader(stringResource(R.string.settings_group_notification))
+        val alertChildEnabled = state.electricityAlertEnabled
+        StyleGroupCard {
+            StyleSwitchRow(
+                title = stringResource(R.string.field_electricity_alert),
+                summary = stringResource(R.string.field_electricity_alert_hint),
+                checked = state.electricityAlertEnabled,
+                onCheckedChange = { enabled ->
+                    viewModel.setElectricityAlertEnabled(enabled)
+                    if (enabled && !ElectricityNotifier.hasPermission(context)) {
+                        requestOrOpenNotificationSettings()
+                    }
+                },
+                position = GroupPosition.FIRST,
+            )
+            if (!hasNotificationPermission) {
+                StyleListRow(
+                    title = stringResource(R.string.alert_permission_missing_title),
+                    summary = stringResource(R.string.alert_permission_missing_hint),
+                    startAction = {
+                        FieldAlertIcon(enabled = alertChildEnabled)
+                    },
+                    enabled = alertChildEnabled,
+                    position = GroupPosition.MIDDLE,
+                    onClick = ::requestOrOpenNotificationSettings,
+                )
+            }
             ElectricityAlertModeSelector(
                 mode = state.electricityAlertMode,
                 onSelect = viewModel::setElectricityAlertMode,
+                enabled = alertChildEnabled,
                 position = GroupPosition.MIDDLE,
             )
-            GroupGap()
-            SettingsFormCard(position = GroupPosition.LAST) {
+            StyleFormItem(position = GroupPosition.LAST) {
                 if (state.electricityAlertMode == AppPreferences.ALERT_MODE_DAYS) {
-                    val parsedDays = daysThreshold.toIntOrNull()
+                    val parsedDays = daysThresholdState.text.toString().toIntOrNull()
                     val daysOutOfRange =
                         parsedDays != null &&
                             (
                                 parsedDays < AppPreferences.MIN_DAYS_THRESHOLD ||
                                     parsedDays > AppPreferences.MAX_DAYS_THRESHOLD
                                 )
-                    AppTextField(
-                        value = daysThreshold,
-                        onValueChange = { text ->
-                            daysThreshold = text.filter { it.isDigit() }.take(3)
-                        },
+                    StyleTextField(
+                        state = daysThresholdState,
                         label = stringResource(R.string.field_alert_days_threshold),
-                        leadingIcon = TabIcons.Clock,
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Done,
-                        supporting =
-                            if (daysOutOfRange) {
-                                stringResource(
-                                    R.string.alert_days_threshold_clamped,
-                                    AppPreferences.MIN_DAYS_THRESHOLD,
-                                    AppPreferences.MAX_DAYS_THRESHOLD,
-                                )
-                            } else {
-                                stringResource(
-                                    R.string.alert_days_threshold_hint,
-                                    AppPreferences.DEFAULT_DAYS_THRESHOLD,
-                                )
-                            },
+                        enabled = alertChildEnabled,
+                        errorText = if (daysOutOfRange) {
+                            stringResource(
+                                R.string.alert_days_threshold_clamped,
+                                AppPreferences.MIN_DAYS_THRESHOLD,
+                                AppPreferences.MAX_DAYS_THRESHOLD,
+                            )
+                        } else {
+                            null
+                        },
+                        supportingText = stringResource(
+                            R.string.alert_days_threshold_hint,
+                            AppPreferences.DEFAULT_DAYS_THRESHOLD,
+                        ),
+                        leadingIcon = { FieldLeadingIcon(TabIcons.Clock, enabled = alertChildEnabled) },
+                        trailingIcon = { FieldClearIcon(daysThresholdState, enabled = alertChildEnabled) },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
                     )
                 } else {
-                    val parsedBalance = balanceThreshold.toDoubleOrNull()
+                    val parsedBalance = balanceThresholdState.text.toString().toDoubleOrNull()
                     val balanceOutOfRange =
                         parsedBalance != null &&
                             (
                                 parsedBalance < AppPreferences.MIN_BALANCE_THRESHOLD ||
                                     parsedBalance > AppPreferences.MAX_BALANCE_THRESHOLD
                                 )
-                    AppTextField(
-                        value = balanceThreshold,
-                        onValueChange = { text ->
-                            balanceThreshold = AppPreferences.sanitizeDecimalInput(text)
-                        },
+                    StyleTextField(
+                        state = balanceThresholdState,
                         label = stringResource(R.string.field_alert_balance_threshold),
-                        leadingIcon = TabIcons.Bolt,
-                        keyboardType = KeyboardType.Decimal,
-                        imeAction = ImeAction.Done,
-                        supporting =
-                            if (balanceOutOfRange) {
-                                stringResource(
-                                    R.string.alert_balance_threshold_clamped,
-                                    AppPreferences.formatBalanceThreshold(AppPreferences.MIN_BALANCE_THRESHOLD),
-                                    AppPreferences.formatBalanceThreshold(AppPreferences.MAX_BALANCE_THRESHOLD),
-                                )
-                            } else {
-                                stringResource(
-                                    R.string.alert_balance_threshold_hint,
-                                    AppPreferences.formatBalanceThreshold(AppPreferences.DEFAULT_BALANCE_THRESHOLD),
-                                )
-                            },
+                        enabled = alertChildEnabled,
+                        errorText = if (balanceOutOfRange) {
+                            stringResource(
+                                R.string.alert_balance_threshold_clamped,
+                                AppPreferences.formatBalanceThreshold(AppPreferences.MIN_BALANCE_THRESHOLD),
+                                AppPreferences.formatBalanceThreshold(AppPreferences.MAX_BALANCE_THRESHOLD),
+                            )
+                        } else {
+                            null
+                        },
+                        supportingText = stringResource(
+                            R.string.alert_balance_threshold_hint,
+                            AppPreferences.formatBalanceThreshold(AppPreferences.DEFAULT_BALANCE_THRESHOLD),
+                        ),
+                        leadingIcon = { FieldLeadingIcon(TabIcons.Bolt, enabled = alertChildEnabled) },
+                        trailingIcon = { FieldClearIcon(balanceThresholdState, enabled = alertChildEnabled) },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Done,
+                        ),
                     )
                 }
             }
         }
 
-        SettingsGroupLabel(stringResource(R.string.settings_group_advanced))
-        SettingsFormCard(position = GroupPosition.FIRST) {
-            AppTextField(
-                value = customerCode,
-                onValueChange = { customerCode = it },
-                label = stringResource(R.string.field_customer_code),
-                leadingIcon = TabIcons.School,
-                keyboardType = KeyboardType.Number,
-            )
-        }
-        GroupGap()
-        SettingsFormCard(position = GroupPosition.LAST) {
-            IntervalField(
-                value = interval,
-                onValueChange = { interval = it },
-                label = stringResource(R.string.field_min_interval),
-                supporting =
-                    stringResource(
+        StyleSectionHeader(stringResource(R.string.settings_group_advanced))
+        StyleGroupCard {
+            StyleFormItem(position = GroupPosition.FIRST) {
+                StyleTextField(
+                    state = customerCodeState,
+                    label = stringResource(R.string.field_customer_code),
+                    leadingIcon = { FieldLeadingIcon(TabIcons.School) },
+                    trailingIcon = { FieldClearIcon(customerCodeState) },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Next,
+                    ),
+                )
+            }
+            StyleFormItem(position = GroupPosition.LAST) {
+                IntervalField(
+                    state = intervalState,
+                    label = stringResource(R.string.field_min_interval),
+                    supporting = stringResource(
                         R.string.interval_hint_electricity,
                         AppPreferences.MIN_ELECTRICITY_INTERVAL,
                     ),
-                minimum = AppPreferences.MIN_ELECTRICITY_INTERVAL,
-            )
+                    minimum = AppPreferences.MIN_ELECTRICITY_INTERVAL,
+                )
+            }
         }
     }
 }
 
-/** 通知方式（电费 / 预计天数）连体二选一，复用 [ConnectedSegmentedGroup]。 */
+/** 通知方式（电费 / 预计天数）双风格二选一；父开关关闭时保持可见但置灰禁用。 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ElectricityAlertModeSelector(
     mode: String,
     onSelect: (String) -> Unit,
+    enabled: Boolean,
     position: GroupPosition,
 ) {
     val balanceLabel = stringResource(R.string.alert_mode_balance)
     val daysLabel = stringResource(R.string.alert_mode_days)
     val options = remember(balanceLabel, daysLabel) {
         listOf(
-            SegmentedOption(AppPreferences.ALERT_MODE_BALANCE, balanceLabel, TabIcons.Bolt),
-            SegmentedOption(AppPreferences.ALERT_MODE_DAYS, daysLabel, TabIcons.Clock),
+            AppPreferences.ALERT_MODE_BALANCE to balanceLabel,
+            AppPreferences.ALERT_MODE_DAYS to daysLabel,
         )
     }
-    GroupSurface(position = position, modifier = Modifier.fillMaxWidth()) {
-        Column {
-            Column(modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 16.dp)) {
-                Text(
+    val normalized = AppPreferences.normalizeAlertMode(mode)
+    val selectedIndex = if (normalized == AppPreferences.ALERT_MODE_DAYS) 1 else 0
+    val labels = remember(balanceLabel, daysLabel) { listOf(balanceLabel, daysLabel) }
+
+    when (LocalUiStyle.current) {
+        UiStyle.MIUIX -> {
+            val disabledModifier = if (enabled) {
+                Modifier
+            } else {
+                Modifier
+                    .graphicsLayer { alpha = 0.45f }
+                    .semantics { disabled() }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(disabledModifier)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                MiuixText(
                     text = stringResource(R.string.field_alert_mode),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MiuixTheme.textStyles.headline1,
+                    color = if (enabled) {
+                        MiuixTheme.colorScheme.onBackground
+                    } else {
+                        MiuixTheme.colorScheme.disabledOnSurface
+                    },
                 )
-                Text(
+                MiuixText(
                     text = stringResource(R.string.field_alert_mode_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 3.dp),
+                    style = MiuixTheme.textStyles.body2,
+                    color = if (enabled) {
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    } else {
+                        MiuixTheme.colorScheme.disabledOnSurface
+                    },
+                    modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
+                )
+                TabRowWithContour(
+                    tabs = labels,
+                    selectedTabIndex = selectedIndex,
+                    onTabSelected = { index ->
+                        if (enabled) {
+                            options.getOrNull(index)?.first?.let(onSelect)
+                        }
+                    },
+                    indication = if (enabled) androidx.compose.foundation.LocalIndication.current else null,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
-            ConnectedSegmentedGroup(
-                options = options,
-                selected = AppPreferences.normalizeAlertMode(mode),
-                onSelect = onSelect,
-                height = 48.dp,
-                selectedWeight = 1.25f,
-                itemHorizontalPadding = 6.dp,
-                modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
-            )
+        }
+        UiStyle.M3E -> {
+            StyleGroupItem(position = position) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 16.dp)) {
+                        Text(
+                            text = stringResource(R.string.field_alert_mode),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (enabled) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                            },
+                        )
+                        Text(
+                            text = stringResource(R.string.field_alert_mode_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (enabled) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                            },
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    }
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        options.forEachIndexed { index, (value, label) ->
+                            val checked = index == selectedIndex
+                            val icon = if (index == 0) TabIcons.Bolt else TabIcons.Clock
+                            val shapes = if (index == 0) {
+                                ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            } else {
+                                ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            }
+                            ToggleButton(
+                                checked = checked,
+                                onCheckedChange = { isChecked ->
+                                    if (enabled && isChecked) onSelect(value)
+                                },
+                                enabled = enabled,
+                                shapes = shapes,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .semantics { role = Role.RadioButton },
+                            ) {
+                                if (checked) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
+                                }
+                                Text(
+                                    text = label,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = if (checked) {
+                                        MaterialTheme.typography.labelLargeEmphasized
+                                    } else {
+                                        MaterialTheme.typography.labelLarge
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -899,9 +1060,21 @@ private fun LibrarySettings(
     onBack: () -> Unit,
     bottomContentPadding: Dp,
 ) {
-    var user by remember(state.credentials.libraryUser) { mutableStateOf(state.credentials.libraryUser) }
-    var password by remember { mutableStateOf("") }
-    var interval by remember(state.libraryInterval) { mutableStateOf(state.libraryInterval.toString()) }
+    val userState = rememberTextFieldState(state.credentials.libraryUser)
+    val passwordState = rememberTextFieldState()
+    val intervalState = rememberTextFieldState(state.libraryInterval.toString())
+
+    LaunchedEffect(state.credentials.libraryUser) {
+        if (userState.text.toString() != state.credentials.libraryUser) {
+            userState.setTextAndPlaceCursorAtEnd(state.credentials.libraryUser)
+        }
+    }
+    LaunchedEffect(state.libraryInterval) {
+        val text = state.libraryInterval.toString()
+        if (intervalState.text.toString() != text) {
+            intervalState.setTextAndPlaceCursorAtEnd(text)
+        }
+    }
 
     DomainSettingsScreen(
         title = stringResource(R.string.section_library),
@@ -910,53 +1083,57 @@ private fun LibrarySettings(
         viewModel = viewModel,
         onBack = onBack,
         bottomContentPadding = bottomContentPadding,
-        onSaved = { password = "" },
+        onSaved = { passwordState.clearText() },
         onSave = {
-            val account = user.trim()
-            val pwd = password
+            val account = userState.text.toString().trim()
+            val pwd = passwordState.text.toString()
             viewModel.updateCredentials {
                 it.copy(libraryUser = account, libraryPassword = pwd)
             }
             viewModel.setLibraryInterval(
-                interval.toIntOrNull() ?: AppPreferences.DEFAULT_LIBRARY_INTERVAL,
+                intervalState.text.toString().toIntOrNull() ?: AppPreferences.DEFAULT_LIBRARY_INTERVAL,
             )
-            interval = viewModel.state.value.libraryInterval.toString()
+            intervalState.setTextAndPlaceCursorAtEnd(viewModel.state.value.libraryInterval.toString())
         },
     ) {
-        SettingsGroupLabel(stringResource(R.string.settings_group_configuration))
-        SettingsFormCard {
-            AppTextField(
-                value = user,
-                onValueChange = { user = it },
-                label = stringResource(R.string.field_library_user),
-                leadingIcon = TabIcons.User,
-                supporting = stringResource(R.string.field_library_account_hint),
-            )
-            Spacer(Modifier.height(14.dp))
-            AppTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = stringResource(R.string.field_library_password),
-                leadingIcon = TabIcons.Lock,
-                isPassword = true,
-                supporting = stringResource(R.string.password_kept_hint),
-                imeAction = ImeAction.Done,
-            )
+        StyleSectionHeader(stringResource(R.string.settings_group_configuration))
+        StyleGroupCard {
+            StyleFormItem(position = GroupPosition.ONLY) {
+                StyleTextField(
+                    state = userState,
+                    label = stringResource(R.string.field_library_user),
+                    supportingText = stringResource(R.string.field_library_account_hint),
+                    leadingIcon = { FieldLeadingIcon(TabIcons.User) },
+                    trailingIcon = { FieldClearIcon(userState) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                )
+                Spacer(Modifier.height(14.dp))
+                StylePasswordField(
+                    state = passwordState,
+                    label = stringResource(R.string.field_library_password),
+                    leadingIcon = { FieldLeadingIcon(TabIcons.Lock) },
+                    supportingText = stringResource(R.string.password_kept_hint),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                    ),
+                )
+            }
         }
 
-        SettingsGroupLabel(stringResource(R.string.settings_group_advanced))
-        SettingsFormCard(position = GroupPosition.ONLY) {
-            IntervalField(
-                value = interval,
-                onValueChange = { interval = it },
-                label = stringResource(R.string.field_min_interval),
-                supporting =
-                    stringResource(
+        StyleSectionHeader(stringResource(R.string.settings_group_advanced))
+        StyleGroupCard {
+            StyleFormItem(position = GroupPosition.ONLY) {
+                IntervalField(
+                    state = intervalState,
+                    label = stringResource(R.string.field_min_interval),
+                    supporting = stringResource(
                         R.string.interval_hint_library,
                         AppPreferences.MIN_LIBRARY_INTERVAL,
                     ),
-                minimum = AppPreferences.MIN_LIBRARY_INTERVAL,
-            )
+                    minimum = AppPreferences.MIN_LIBRARY_INTERVAL,
+                )
+            }
         }
     }
 }
@@ -968,10 +1145,19 @@ private fun CampusSettings(
     onBack: () -> Unit,
     bottomContentPadding: Dp,
 ) {
-    var user by remember(state.credentials.campusUser) { mutableStateOf(state.credentials.campusUser) }
-    var password by remember { mutableStateOf("") }
-    var fingerprint by remember(state.credentials.campusFingerprint) {
-        mutableStateOf(state.credentials.campusFingerprint)
+    val userState = rememberTextFieldState(state.credentials.campusUser)
+    val passwordState = rememberTextFieldState()
+    val fingerprintState = rememberTextFieldState(state.credentials.campusFingerprint)
+
+    LaunchedEffect(state.credentials.campusUser) {
+        if (userState.text.toString() != state.credentials.campusUser) {
+            userState.setTextAndPlaceCursorAtEnd(state.credentials.campusUser)
+        }
+    }
+    LaunchedEffect(state.credentials.campusFingerprint) {
+        if (fingerprintState.text.toString() != state.credentials.campusFingerprint) {
+            fingerprintState.setTextAndPlaceCursorAtEnd(state.credentials.campusFingerprint)
+        }
     }
 
     DomainSettingsScreen(
@@ -981,59 +1167,71 @@ private fun CampusSettings(
         viewModel = viewModel,
         onBack = onBack,
         bottomContentPadding = bottomContentPadding,
-        onSaved = { password = "" },
+        onSaved = { passwordState.clearText() },
         onSave = {
-            val account = user.trim()
-            val pwd = password
-            val fp = fingerprint.trim()
+            val account = userState.text.toString().trim()
+            val pwd = passwordState.text.toString()
+            val fp = fingerprintState.text.toString().trim()
             viewModel.updateCredentials {
                 it.copy(campusUser = account, campusPassword = pwd, campusFingerprint = fp)
             }
         },
     ) {
-        SettingsGroupLabel(stringResource(R.string.settings_group_configuration))
-        SettingsFormCard {
-            AppTextField(
-                value = user,
-                onValueChange = { user = it },
-                label = stringResource(R.string.field_campus_user),
-                leadingIcon = TabIcons.User,
-            )
-            Spacer(Modifier.height(14.dp))
-            AppTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = stringResource(R.string.field_campus_password),
-                leadingIcon = TabIcons.Lock,
-                isPassword = true,
-                supporting = stringResource(R.string.password_kept_hint),
-            )
+        StyleSectionHeader(stringResource(R.string.settings_group_configuration))
+        StyleGroupCard {
+            StyleFormItem(position = GroupPosition.ONLY) {
+                StyleTextField(
+                    state = userState,
+                    label = stringResource(R.string.field_campus_user),
+                    leadingIcon = { FieldLeadingIcon(TabIcons.User) },
+                    trailingIcon = { FieldClearIcon(userState) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                )
+                Spacer(Modifier.height(14.dp))
+                StylePasswordField(
+                    state = passwordState,
+                    label = stringResource(R.string.field_campus_password),
+                    leadingIcon = { FieldLeadingIcon(TabIcons.Lock) },
+                    supportingText = stringResource(R.string.password_kept_hint),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Next,
+                    ),
+                )
+            }
         }
 
-        SettingsGroupLabel(stringResource(R.string.settings_group_advanced))
-        SettingsFormCard(position = GroupPosition.FIRST) {
-            AppTextField(
-                value = fingerprint,
-                onValueChange = { fingerprint = it },
-                label = stringResource(R.string.field_campus_fingerprint),
-                leadingIcon = TabIcons.Fingerprint,
-                supporting = stringResource(R.string.field_optional),
-                imeAction = ImeAction.Done,
+        StyleSectionHeader(stringResource(R.string.settings_group_advanced))
+        StyleGroupCard {
+            StyleFormItem(position = GroupPosition.FIRST) {
+                StyleTextField(
+                    state = fingerprintState,
+                    label = stringResource(R.string.field_campus_fingerprint),
+                    supportingText = stringResource(R.string.field_optional),
+                    leadingIcon = { FieldLeadingIcon(TabIcons.Fingerprint) },
+                    trailingIcon = { FieldClearIcon(fingerprintState) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                )
+            }
+            // 开关即改即生效，不必等「保存」：它不影响凭据，只影响何时去探测。
+            StyleSwitchRow(
+                title = stringResource(R.string.field_campus_wifi_only),
+                summary = stringResource(R.string.field_campus_wifi_only_hint),
+                checked = state.campusWifiOnly,
+                onCheckedChange = viewModel::setCampusWifiOnly,
+                position = GroupPosition.LAST,
             )
         }
-        GroupGap()
-        // 开关即改即生效，不必等「保存」：它不影响凭据，只影响何时去探测。
-        SettingsSwitchRow(
-            title = stringResource(R.string.field_campus_wifi_only),
-            supporting = stringResource(R.string.field_campus_wifi_only_hint),
-            checked = state.campusWifiOnly,
-            onCheckedChange = viewModel::setCampusWifiOnly,
-            position = GroupPosition.LAST,
-        )
     }
 }
 
-/** 教务 / 电费 / 校园网右下角纯图标悬浮保存按钮；缩放与透明度全部下沉至 graphicsLayer，动画帧零重组。 */
+/**
+ * 教务 / 电费 / 图书馆 / 校园网右下角纯图标悬浮保存按钮：
+ * - Miuix：原生 `FloatingActionButton`，显式设置 `Icon(tint = MiuixTheme.colorScheme.onPrimary)`；
+ * - MD3E：`MaterialTheme.motionScheme.fastSpatialSpec()` 驱动进场、脉冲与圆角形变，
+ *   `MaterialTheme.motionScheme.fastEffectsSpec()` 驱动容器与内容颜色过渡（无过冲）。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SaveFab(
     saved: Boolean,
@@ -1044,179 +1242,289 @@ private fun SaveFab(
     var tapCount by remember { mutableIntStateOf(0) }
     val latestSaved by rememberUpdatedState(saved)
     val latestOnSavedShown by rememberUpdatedState(onSavedShown)
-    val enter = remember { Animatable(if (motionEnabled) 0f else 1f) }
-    val pulse = remember { Animatable(1f) }
 
     // 离页时若仍处在「已保存」短暂态，先消费掉避免切入另一个二级页时误闪完成图标。
     DisposableEffect(Unit) {
         onDispose { if (latestSaved) latestOnSavedShown() }
     }
-    LaunchedEffect(motionEnabled) {
-        if (motionEnabled) enter.animateTo(1f, SaveFabEnterSpec) else enter.snapTo(1f)
-    }
-    LaunchedEffect(saved, tapCount) {
-        if (!saved) return@LaunchedEffect
-        if (motionEnabled) {
-            pulse.animateTo(1.08f, SaveFabPulseUpSpec)
-            pulse.animateTo(1f, SaveFabPulseDownSpec)
-        } else {
-            pulse.snapTo(1f)
-        }
-        kotlinx.coroutines.delay(1800)
-        latestOnSavedShown()
-    }
 
-    FloatingActionButton(
-        onClick = {
-            tapCount++
-            onSave()
+    when (LocalUiStyle.current) {
+        UiStyle.MIUIX -> {
+            LaunchedEffect(saved, tapCount) {
+                if (!saved) return@LaunchedEffect
+                delay(1800)
+                latestOnSavedShown()
+            }
+            MiuixFloatingActionButton(
+                onClick = {
+                    tapCount++
+                    onSave()
+                },
+            ) {
+                MiuixIcon(
+                    imageVector = if (saved) TabIcons.Check else TabIcons.Save,
+                    contentDescription = stringResource(if (saved) R.string.save_done else R.string.action_save),
+                    tint = MiuixTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+
+        UiStyle.M3E -> {
+            val spatialFloatSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+            val spatialDpSpec = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
+            val effectsColorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+            val effectsFloatSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+
+            val enter = remember { Animatable(if (motionEnabled) 0f else 1f) }
+            val pulse = remember { Animatable(1f) }
+
+            LaunchedEffect(motionEnabled) {
+                if (motionEnabled) enter.animateTo(1f, spatialFloatSpec) else enter.snapTo(1f)
+            }
+            LaunchedEffect(saved, tapCount) {
+                if (!saved) return@LaunchedEffect
+                if (motionEnabled) {
+                    pulse.animateTo(1.08f, spatialFloatSpec)
+                    pulse.animateTo(1f, spatialFloatSpec)
+                } else {
+                    pulse.snapTo(1f)
+                }
+                delay(1800)
+                latestOnSavedShown()
+            }
+
+            val cornerRadius by animateDpAsState(
+                targetValue = if (saved) 28.dp else 16.dp,
+                animationSpec = if (motionEnabled) spatialDpSpec else snap(),
+                label = "saveFabCorner",
+            )
+            val containerColor by animateColorAsState(
+                targetValue = if (saved) {
+                    MaterialTheme.colorScheme.tertiaryContainer
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
+                animationSpec = if (motionEnabled) effectsColorSpec else snap(),
+                label = "saveFabContainer",
+            )
+            val contentColor by animateColorAsState(
+                targetValue = if (saved) {
+                    MaterialTheme.colorScheme.onTertiaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onPrimary
+                },
+                animationSpec = if (motionEnabled) effectsColorSpec else snap(),
+                label = "saveFabContent",
+            )
+
+            M3FloatingActionButton(
+                onClick = {
+                    tapCount++
+                    onSave()
+                },
+                shape = RoundedCornerShape(cornerRadius),
+                containerColor = containerColor,
+                contentColor = contentColor,
+                modifier = Modifier.graphicsLayer {
+                    val e = enter.value
+                    val s = (0.76f + 0.24f * e) * pulse.value
+                    scaleX = s
+                    scaleY = s
+                    alpha = e.coerceIn(0f, 1f)
+                },
+            ) {
+                AnimatedContent(
+                    targetState = saved,
+                    transitionSpec = {
+                        if (motionEnabled) {
+                            (fadeIn(effectsFloatSpec) + scaleIn(spatialFloatSpec, initialScale = 0.6f)) togetherWith
+                                (fadeOut(effectsFloatSpec) + scaleOut(spatialFloatSpec, targetScale = 0.65f))
+                        } else {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        }
+                    },
+                    label = "saveFabIcon",
+                ) { isSaved ->
+                    Icon(
+                        imageVector = if (isSaved) TabIcons.Check else TabIcons.Save,
+                        contentDescription = stringResource(
+                            if (isSaved) R.string.save_done else R.string.action_save,
+                        ),
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 表单卡片内单项容器：在 Miuix 共享父 Card 内提供一致留白，在 MD3E 侧自动对齐 2dp 窄缝圆角。 */
+@Composable
+private fun StyleFormItem(
+    position: GroupPosition = GroupPosition.ONLY,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    when (LocalUiStyle.current) {
+        UiStyle.MIUIX -> {
+            val topPad = if (position == GroupPosition.ONLY || position == GroupPosition.FIRST) 16.dp else 10.dp
+            val bottomPad = if (position == GroupPosition.ONLY || position == GroupPosition.LAST) 16.dp else 10.dp
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = topPad, bottom = bottomPad),
+                content = content,
+            )
+        }
+        UiStyle.M3E -> {
+            StyleGroupItem(position = position) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 20.dp),
+                    content = content,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 最小值约束的间隔输入框（基于 [TextFieldState]）。
+ *
+ * 键入过程中不做钳制，仅过滤非数字并提示下限；与本页凭据一起点击「保存」时钳制并回填实际生效值。
+ */
+@Composable
+private fun IntervalField(
+    state: TextFieldState,
+    label: String,
+    supporting: String,
+    minimum: Int,
+) {
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { raw ->
+            val filtered = raw.filter { it.isDigit() }.take(4)
+            if (filtered != raw) {
+                state.setTextAndPlaceCursorAtEnd(filtered)
+            }
+        }
+    }
+    val parsed = state.text.toString().toIntOrNull()
+    val invalid = parsed != null && parsed < minimum
+    StyleTextField(
+        state = state,
+        label = label,
+        errorText = if (invalid) {
+            stringResource(R.string.interval_clamped, minimum, AppPreferences.INTERVAL_UNIT)
+        } else {
+            null
         },
-        shape = if (saved) CircleShape else RoundedCornerShape(16.dp),
-        containerColor =
-            if (saved) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primary,
-        contentColor =
-            if (saved) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimary,
-        modifier =
-            Modifier.graphicsLayer {
-                val e = enter.value
-                val s = (0.76f + 0.24f * e) * pulse.value
-                scaleX = s
-                scaleY = s
-                alpha = e.coerceIn(0f, 1f)
-            },
-    ) {
-        AnimatedContent(
-            targetState = saved,
-            transitionSpec = {
-                if (motionEnabled) SaveFabIconEnter togetherWith SaveFabIconExit else SaveFabNoTransition
-            },
-            label = "saveFabIcon",
-        ) { isSaved ->
+        supportingText = supporting,
+        leadingIcon = { FieldLeadingIcon(TabIcons.Clock) },
+        trailingIcon = { FieldClearIcon(state) },
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Number,
+            imeAction = ImeAction.Done,
+        ),
+    )
+}
+
+@Composable
+private fun FieldLeadingIcon(
+    icon: ImageVector,
+    enabled: Boolean = true,
+) {
+    when (LocalUiStyle.current) {
+        UiStyle.MIUIX -> {
+            MiuixIcon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (enabled) {
+                    MiuixTheme.colorScheme.primary
+                } else {
+                    MiuixTheme.colorScheme.disabledOnSurface
+                },
+                modifier = Modifier
+                    .padding(start = 12.dp, end = 4.dp)
+                    .size(20.dp),
+            )
+        }
+        UiStyle.M3E -> {
             Icon(
-                imageVector = if (isSaved) TabIcons.Check else TabIcons.Save,
-                contentDescription = stringResource(if (isSaved) R.string.save_done else R.string.action_save),
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (enabled) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                },
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FieldAlertIcon(enabled: Boolean) {
+    when (LocalUiStyle.current) {
+        UiStyle.MIUIX -> {
+            MiuixIcon(
+                imageVector = TabIcons.AlertCircle,
+                contentDescription = null,
+                tint = if (enabled) {
+                    MiuixTheme.colorScheme.error
+                } else {
+                    MiuixTheme.colorScheme.disabledOnSurface
+                },
+                modifier = Modifier
+                    .padding(end = 16.dp)
+                    .size(22.dp),
+            )
+        }
+        UiStyle.M3E -> {
+            Icon(
+                imageVector = TabIcons.AlertCircle,
+                contentDescription = null,
+                tint = if (enabled) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.error.copy(alpha = 0.38f)
+                },
                 modifier = Modifier.size(24.dp),
             )
         }
     }
 }
 
-/** 表单卡片只负责承载一组相关控件；组名留在卡片外，保持清晰的视觉层级。 */
 @Composable
-private fun SettingsFormCard(
-    position: GroupPosition = GroupPosition.ONLY,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    GroupSurface(position = position, modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
-            content = content,
-        )
-    }
-}
-
-/**
- * 最小值约束的间隔输入框。
- *
- * 键入过程中不做钳制（否则输入「50」会在敲 5 时被改成下限），
- * 与本页凭据一起点击「保存」时钳制并回填实际生效值。
- */
-@Composable
-private fun IntervalField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    supporting: String,
-    minimum: Int,
-) {
-    val parsed = value.toIntOrNull()
-    val invalid = parsed != null && parsed < minimum
-    AppTextField(
-        value = value,
-        onValueChange = { text -> onValueChange(text.filter { it.isDigit() }.take(4)) },
-        label = label,
-        leadingIcon = TabIcons.Clock,
-        keyboardType = KeyboardType.Number,
-        imeAction = ImeAction.Done,
-        supporting =
-            if (invalid) {
-                stringResource(R.string.interval_clamped, minimum, AppPreferences.INTERVAL_UNIT)
-            } else {
-                supporting
-            },
-    )
-}
-
-/** 现代 MD3 Expressive 风格输入框：平滑大圆角 + 前缀图标 + 密码明暗切换眼睛。 */
-@Composable
-private fun AppTextField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    leadingIcon: ImageVector? = null,
-    supporting: String? = null,
-    isPassword: Boolean = false,
-    keyboardType: KeyboardType = KeyboardType.Text,
-    imeAction: ImeAction = ImeAction.Next,
+private fun FieldClearIcon(
+    state: TextFieldState,
     enabled: Boolean = true,
 ) {
-    var passwordVisible by rememberSaveable { mutableStateOf(false) }
-
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        enabled = enabled,
-        label = { Text(label) },
-        leadingIcon =
-            leadingIcon?.let {
-                {
-                    Icon(
-                        imageVector = it,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            },
-        trailingIcon = {
-            if (isPassword) {
-                val icon = if (passwordVisible) TabIcons.EyeOff else TabIcons.Eye
-                IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            } else if (value.isNotEmpty()) {
-                IconButton(onClick = { onValueChange("") }) {
-                    Icon(
-                        imageVector = TabIcons.Clear,
-                        contentDescription = "清空",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+    if (!enabled || state.text.isEmpty()) return
+    when (LocalUiStyle.current) {
+        UiStyle.MIUIX -> {
+            MiuixIconButton(
+                onClick = { state.clearText() },
+                modifier = Modifier.padding(end = 6.dp),
+            ) {
+                MiuixIcon(
+                    imageVector = TabIcons.Clear,
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                    modifier = Modifier.size(18.dp),
+                )
             }
-        },
-        supportingText = supporting?.let { { Text(it) } },
-        singleLine = true,
-        visualTransformation = if (isPassword && !passwordVisible) PasswordMask else VisualTransformation.None,
-        keyboardOptions =
-            KeyboardOptions(
-                keyboardType = if (isPassword) KeyboardType.Password else keyboardType,
-                imeAction = imeAction,
-            ),
-        colors =
-            OutlinedTextFieldDefaults.colors(
-                // 输入框在白色分组卡内；用卡片同色而不是页面底色，避免在白卡里嵌一块灰。
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            ),
-        shape = RoundedCornerShape(PageCorners.Field),
-        modifier = Modifier.fillMaxWidth(),
-    )
+        }
+        UiStyle.M3E -> {
+            IconButton(onClick = { state.clearText() }) {
+                Icon(
+                    imageVector = TabIcons.Clear,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
 }
