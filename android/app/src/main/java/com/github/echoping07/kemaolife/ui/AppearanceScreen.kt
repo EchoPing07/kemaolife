@@ -1,7 +1,10 @@
 package com.github.echoping07.kemaolife.ui
 
 import android.os.Build
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,15 +15,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,225 +36,323 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.echoping07.kemaolife.data.THEME_COLOR_CUSTOM
+import com.github.echoping07.kemaolife.data.UiStyle
 import com.github.echoping07.kemaolife.data.formatThemeColorHex
 import com.github.echoping07.kemaolife.data.isDarkTheme
 import com.github.echoping07.kemaolife.data.normalizeThemeColor
+import com.github.echoping07.kemaolife.ui.kit.StyleGroupCard
+import com.github.echoping07.kemaolife.ui.kit.StyleGroupItem
+import com.github.echoping07.kemaolife.ui.kit.StyleListRow
+import com.github.echoping07.kemaolife.ui.kit.StyleSectionHeader
+import com.github.echoping07.kemaolife.ui.kit.StyleSegmentedControl
+import com.github.echoping07.kemaolife.ui.kit.StyleSwitchRow
+import com.github.echoping07.kemaolife.ui.kit.isMiuixBlurSupported
 import com.github.echoping07.kemaolife.ui.theme.AppThemeColor
+import com.github.echoping07.kemaolife.ui.theme.LocalUiStyle
 import com.github.echoping07.kemaolife.ui.theme.customColorScheme
 import com.github.echoping07.kemaolife.ui.theme.previewColorScheme
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.min
 
-/** 外观页只提供内容；滚动由 CollapsingScreen 的单一 verticalScroll 负责。 */
+private val UiStyleSegmentLabels = listOf(
+    AppearanceText.UiStyleMiuix,
+    AppearanceText.UiStyleM3E,
+)
+
+/**
+ * 外观设置页内容（滚动与折叠顶栏由外层 `StyleCollapsingScaffold` 统一承载）：
+ * - 分组 1「风格与导航」：界面风格、独立底栏风格、悬浮底栏、底栏文字标签、条件显示的顶底栏模糊；
+ * - 分组 2「显示与色彩」：莫奈取色（API < 31 置灰）、AMOLED 深色模式；
+ * - 分组 3「主题色」：8 个 AOSP 预设圆环 + 自定义主题色入口；
+ * - 颜色模式（系统/浅色/深色）保留在设置总览页，此处不重复放置。
+ */
 @Composable
 internal fun AppearanceScreen(state: AppState, viewModel: AppViewModel) {
+    val uiStyle = LocalUiStyle.current
     val dark = isDarkTheme(state.themeMode, isSystemInDarkTheme())
     val dynamicAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val dynamicActive = state.dynamicColor && dynamicAvailable
+    val blurSupported = remember { isMiuixBlurSupported() }
+    val showBlurToggle = state.uiStyle == UiStyle.MIUIX || state.bottomBarUiStyle == UiStyle.MIUIX
     val activeTheme = normalizeThemeColor(state.themeColor)
     val customSelected = activeTheme == THEME_COLOR_CUSTOM
     var showCustomColorSheet by rememberSaveable { mutableStateOf(false) }
 
-    if (showCustomColorSheet) {
-        CustomColorSheet(
-            initialColor = state.customThemeColor,
-            dark = dark,
-            amoled = state.amoled,
-            dynamicColorActive = dynamicActive,
-            onDismiss = { showCustomColorSheet = false },
-            onApply = { argb ->
-                viewModel.setCustomThemeColor(argb, disableDynamicColor = dynamicActive)
-                showCustomColorSheet = false
-            },
-        )
-    }
+    // 弹层始终保持在组合树中（严禁用 if (show) 销毁），确保 Miuix OverlayBottomSheet 退场动效与草稿守卫完整执行。
+    CustomColorSheet(
+        show = showCustomColorSheet,
+        initialColor = state.customThemeColor,
+        dark = dark,
+        amoled = state.amoled,
+        dynamicColorActive = dynamicActive,
+        onDismiss = { showCustomColorSheet = false },
+        onApply = { argb ->
+            viewModel.setCustomThemeColor(argb, disableDynamicColor = dynamicActive)
+            showCustomColorSheet = false
+        },
+    )
 
-    // 颜色模式不在这里：它是设置总览「个性化」组的常驻分段控件（见 ThemeModeSelector）。
     Column(modifier = Modifier.fillMaxWidth()) {
-        AppearanceSectionLabel(AppearanceText.DisplayAndColor, topPadding = 0.dp)
-        GroupSurface(GroupPosition.FIRST, modifier = Modifier.fillMaxWidth()) {
-            AppearanceSwitchRow(
+        // ---- 分组 1：风格与导航 ----
+        StyleSectionHeader(title = AppearanceText.StyleAndNavigation)
+        StyleGroupCard {
+            // 1. 界面风格（切换界面风格严禁改动底栏风格或悬浮底栏开关）
+            AppearanceSegmentedItem(
+                title = AppearanceText.UiStyleTitle,
+                summary = if (state.uiStyle == UiStyle.MIUIX) {
+                    AppearanceText.UiStyleMiuixSummary
+                } else {
+                    AppearanceText.UiStyleM3ESummary
+                },
+                options = UiStyleSegmentLabels,
+                selectedIndex = if (state.uiStyle == UiStyle.MIUIX) 0 else 1,
+                onSelectedIndexChange = { index ->
+                    viewModel.setUiStyle(if (index == 0) UiStyle.MIUIX else UiStyle.M3E)
+                },
+                position = GroupPosition.FIRST,
+            )
+
+            // 2. 底栏风格（完全独立于界面风格，立即生效）
+            AppearanceSegmentedItem(
+                title = AppearanceText.BottomBarStyleTitle,
+                summary = AppearanceText.bottomBarStyleSummary(state.bottomBarStyle),
+                options = UiStyleSegmentLabels,
+                selectedIndex = if (state.bottomBarUiStyle == UiStyle.MIUIX) 0 else 1,
+                onSelectedIndexChange = { index ->
+                    viewModel.setBottomBarUiStyle(if (index == 0) UiStyle.MIUIX else UiStyle.M3E)
+                },
+                position = GroupPosition.MIDDLE,
+            )
+
+            // 3. 悬浮底栏（悬浮胶囊 vs 贴底导航，配合底栏风格自然形成全部 4 种底栏）
+            StyleSwitchRow(
+                title = AppearanceText.FloatingBottomBar,
+                summary = if (state.floatingBottomBar) {
+                    AppearanceText.FloatingBottomBarEnabledSummary
+                } else {
+                    AppearanceText.FloatingBottomBarDisabledSummary
+                },
+                checked = state.floatingBottomBar,
+                enabled = true,
+                position = GroupPosition.MIDDLE,
+                onCheckedChange = viewModel::setFloatingBottomBar,
+            )
+
+            // 4. 底栏文字标签
+            StyleSwitchRow(
+                title = AppearanceText.BottomBarLabels,
+                summary = if (state.showBottomBarLabels) {
+                    AppearanceText.BottomBarLabelsEnabledSummary
+                } else {
+                    AppearanceText.BottomBarLabelsDisabledSummary
+                },
+                checked = state.showBottomBarLabels,
+                enabled = true,
+                position = if (showBlurToggle) GroupPosition.MIDDLE else GroupPosition.LAST,
+                onCheckedChange = viewModel::setShowBottomBarLabels,
+            )
+
+            // 5. 顶底栏模糊（仅当界面风格或底栏风格使用 Miuix 时显示；API < 33 保持可见置灰并提示系统版本）
+            if (showBlurToggle) {
+                StyleSwitchRow(
+                    title = AppearanceText.MiuixBlur,
+                    summary = when {
+                        !blurSupported -> AppearanceText.MiuixBlurUnavailable
+                        state.miuixBlurEnabled -> AppearanceText.MiuixBlurEnabledSummary
+                        else -> AppearanceText.MiuixBlurDisabledSummary
+                    },
+                    checked = state.miuixBlurEnabled && blurSupported,
+                    enabled = blurSupported,
+                    position = GroupPosition.LAST,
+                    onCheckedChange = viewModel::setMiuixBlurEnabled,
+                )
+            }
+        }
+
+        // ---- 分组 2：显示与色彩 ----
+        StyleSectionHeader(title = AppearanceText.DisplayAndColor)
+        StyleGroupCard {
+            StyleSwitchRow(
                 title = AppearanceText.DynamicColor,
                 summary = when {
                     !dynamicAvailable -> AppearanceText.DynamicColorUnavailable
                     state.dynamicColor -> AppearanceText.DynamicColorEnabledSummary
                     else -> AppearanceText.DynamicColorDisabledSummary
                 },
-                // 默认开启只作用于支持动态取色的设备；旧版本呈关闭态，
-                // 避免「开关已开、功能却不可用」的误导（配色仍走预设主题）。
+                // 默认开启只作用于支持动态取色的设备；旧版本保持可见置灰并呈关闭态，避免误导。
                 checked = state.dynamicColor && dynamicAvailable,
                 enabled = dynamicAvailable,
+                position = GroupPosition.FIRST,
                 onCheckedChange = viewModel::setDynamicColor,
             )
-        }
-        GroupGap()
-        GroupSurface(GroupPosition.MIDDLE, modifier = Modifier.fillMaxWidth()) {
-            AppearanceSwitchRow(
+            StyleSwitchRow(
                 title = AppearanceText.Amoled,
-                summary = if (dark && state.amoled) AppearanceText.AmoledActiveSummary
-                else AppearanceText.AmoledInactiveSummary,
+                summary = if (dark && state.amoled) {
+                    AppearanceText.AmoledActiveSummary
+                } else {
+                    AppearanceText.AmoledInactiveSummary
+                },
                 checked = state.amoled,
-                // 偏好随时可设；纯黑背景只由 KemaolifeTheme 在深色下应用。
                 enabled = true,
+                position = GroupPosition.LAST,
                 onCheckedChange = viewModel::setAmoled,
             )
         }
-        GroupGap()
-        GroupSurface(GroupPosition.MIDDLE, modifier = Modifier.fillMaxWidth()) {
-            AppearanceSwitchRow(
-                title = AppearanceText.FloatingBottomBar,
-                summary = if (state.floatingBottomBar) AppearanceText.FloatingBottomBarEnabledSummary
-                else AppearanceText.FloatingBottomBarDisabledSummary,
-                checked = state.floatingBottomBar,
-                enabled = true,
-                onCheckedChange = viewModel::setFloatingBottomBar,
-            )
-        }
-        GroupGap()
-        GroupSurface(GroupPosition.LAST, modifier = Modifier.fillMaxWidth()) {
-            AppearanceSwitchRow(
-                title = AppearanceText.BottomBarLabels,
-                summary = if (state.showBottomBarLabels) AppearanceText.BottomBarLabelsEnabledSummary
-                else AppearanceText.BottomBarLabelsDisabledSummary,
-                checked = state.showBottomBarLabels,
-                enabled = true,
-                onCheckedChange = viewModel::setShowBottomBarLabels,
-            )
-        }
 
-        AppearanceSectionLabel(AppearanceText.ThemeColors)
-        GroupSurface(GroupPosition.FIRST, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
-                Text(
-                    text = if (dynamicActive) {
+        // ---- 分组 3：主题色 ----
+        StyleSectionHeader(title = AppearanceText.ThemeColors)
+        StyleGroupCard {
+            StyleGroupItem(position = GroupPosition.FIRST, modifier = Modifier.fillMaxWidth()) {
+                val horizontalPadding = if (uiStyle == UiStyle.MIUIX) 16.dp else 20.dp
+                Column(modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 18.dp)) {
+                    val summaryText = if (dynamicActive) {
                         AppearanceText.PresetThemesDynamicSummary
                     } else {
                         AppearanceText.PresetThemesSummary
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 18.dp),
-                )
-                AppThemeColor.entries.chunked(4).forEachIndexed { index, rowThemes ->
-                    if (index > 0) Spacer(Modifier.height(16.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        rowThemes.forEach { theme ->
-                            ThemeDonutWheel(
-                                theme = theme,
-                                selected = activeTheme == theme.name,
-                                dark = dark,
-                                modifier = Modifier.weight(1f),
-                                onClick = { viewModel.setThemeColor(theme.name) },
-                            )
+                    }
+                    when (uiStyle) {
+                        UiStyle.MIUIX -> MiuixText(
+                            text = summaryText,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(bottom = 16.dp),
+                        )
+
+                        UiStyle.M3E -> Text(
+                            text = summaryText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 16.dp),
+                        )
+                    }
+                    AppThemeColor.entries.chunked(4).forEachIndexed { index, rowThemes ->
+                        if (index > 0) Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            rowThemes.forEach { theme ->
+                                ThemeDonutWheel(
+                                    theme = theme,
+                                    selected = activeTheme == theme.name,
+                                    dark = dark,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { viewModel.setThemeColor(theme.name) },
+                                )
+                            }
+                            repeat(4 - rowThemes.size) { Spacer(Modifier.weight(1f)) }
                         }
-                        repeat(4 - rowThemes.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
+
+            val customHex = formatThemeColorHex(state.customThemeColor)
+            val customPreviewScheme = remember(state.customThemeColor, dark) {
+                customColorScheme(state.customThemeColor, dark)
+            }
+            val customSummary = when {
+                customSelected && dynamicActive -> AppearanceText.customThemePendingSummary(customHex)
+                customSelected -> AppearanceText.customThemeSelectedSummary(customHex)
+                else -> AppearanceText.CustomThemeColorIdleSummary
+            }
+            StyleListRow(
+                title = AppearanceText.CustomThemeColor,
+                summary = customSummary,
+                startAction = {
+                    ThemePaletteDonut(
+                        scheme = customPreviewScheme,
+                        selected = customSelected,
+                        dark = dark,
+                        size = 44.dp,
+                        checkSize = 16.dp,
+                    )
+                },
+                showArrow = true,
+                position = GroupPosition.LAST,
+                onClick = { showCustomColorSheet = true },
+            )
         }
-        GroupGap()
-        val customHex = formatThemeColorHex(state.customThemeColor)
-        val customPreviewScheme = remember(state.customThemeColor, dark) {
-            customColorScheme(state.customThemeColor, dark)
-        }
-        GroupSurface(
-            position = GroupPosition.LAST,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = { showCustomColorSheet = true },
-        ) {
-            Row(
+    }
+}
+
+@Composable
+private fun AppearanceSegmentedItem(
+    title: String,
+    summary: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelectedIndexChange: (Int) -> Unit,
+    position: GroupPosition,
+) {
+    when (LocalUiStyle.current) {
+        UiStyle.MIUIX -> {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
-                ThemePaletteDonut(
-                    scheme = customPreviewScheme,
-                    selected = customSelected,
-                    dark = dark,
-                    size = 44.dp,
-                    checkSize = 16.dp,
+                MiuixText(
+                    text = title,
+                    style = MiuixTheme.textStyles.headline1,
+                    color = MiuixTheme.colorScheme.onBackground,
                 )
-                Spacer(Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                MiuixText(
+                    text = summary,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+                Spacer(Modifier.height(12.dp))
+                StyleSegmentedControl(
+                    options = options,
+                    selectedIndex = selectedIndex,
+                    onSelectedIndexChange = onSelectedIndexChange,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        UiStyle.M3E -> {
+            StyleGroupItem(position = position, modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                ) {
                     Text(
-                        text = AppearanceText.CustomThemeColor,
+                        text = title,
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (customSelected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurface,
-                        fontWeight = if (customSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = when {
-                            customSelected && dynamicActive -> AppearanceText.customThemePendingSummary(customHex)
-                            customSelected -> AppearanceText.customThemeSelectedSummary(customHex)
-                            else -> AppearanceText.CustomThemeColorIdleSummary
-                        },
+                        text = summary,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 3.dp),
                     )
+                    Spacer(Modifier.height(12.dp))
+                    StyleSegmentedControl(
+                        options = options,
+                        selectedIndex = selectedIndex,
+                        onSelectedIndexChange = onSelectedIndexChange,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-                Icon(
-                    imageVector = TabIcons.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
             }
         }
     }
 }
 
-@Composable
-private fun AppearanceSectionLabel(text: String, topPadding: androidx.compose.ui.unit.Dp = 22.dp) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = topPadding, bottom = 8.dp),
-    )
-}
-
-@Composable
-private fun AppearanceSwitchRow(
-    title: String,
-    summary: String,
-    checked: Boolean,
-    enabled: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .toggleable(
-                value = checked,
-                enabled = enabled,
-                role = Role.Switch,
-                onValueChange = onCheckedChange,
-            )
-            .padding(start = 20.dp, end = 16.dp, top = 15.dp, bottom = 15.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
-                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier.padding(top = 3.dp),
-            )
-        }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
-    }
-}
-
-/** 四个色阶环绕主色；选中勾位于主色中心，选中态不靠额外彩色底板。 */
+/** 四个色阶环绕主色；选中勾位于主色中心。 */
 @Composable
 internal fun ThemePaletteDonut(
     scheme: ColorScheme,
@@ -261,6 +361,7 @@ internal fun ThemePaletteDonut(
     size: Dp = 64.dp,
     checkSize: Dp = 18.dp,
 ) {
+    val uiStyle = LocalUiStyle.current
     Box(modifier = Modifier.size(size + 4.dp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.size(size)) {
             val outerRadius = min(this.size.width, this.size.height) / 2f
@@ -308,16 +409,27 @@ internal fun ThemePaletteDonut(
             drawCircle(color = scheme.primary, radius = innerRadius * 0.88f)
         }
         if (selected) {
-            Icon(
-                imageVector = TabIcons.Check,
-                contentDescription = null,
-                tint = if (dark) Color(0xFF17191C) else Color.White,
-                modifier = Modifier.size(checkSize),
-            )
+            val tint = if (dark) Color(0xFF17191C) else Color.White
+            when (uiStyle) {
+                UiStyle.MIUIX -> MiuixIcon(
+                    imageVector = TabIcons.Check,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(checkSize),
+                )
+
+                UiStyle.M3E -> Icon(
+                    imageVector = TabIcons.Check,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(checkSize),
+                )
+            }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ThemeDonutWheel(
     theme: AppThemeColor,
@@ -326,25 +438,110 @@ private fun ThemeDonutWheel(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uiStyle = LocalUiStyle.current
     val preview = remember(theme, dark) { theme.previewColorScheme(dark) }
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier
-            .clip(RoundedCornerShape(PageCorners.Field))
-            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
-            .padding(vertical = 8.dp),
-    ) {
-        ThemePaletteDonut(
-            scheme = preview,
-            selected = selected,
-            dark = dark,
-        )
-        Text(
-            text = theme.label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(top = 8.dp),
-        )
+    val motionEnabled = animationsEnabled()
+
+    when (uiStyle) {
+        UiStyle.MIUIX -> {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = modifier
+                    .squircleClip(cornerRadius = 12.dp)
+                    .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+                    .padding(vertical = 8.dp),
+            ) {
+                ThemePaletteDonut(
+                    scheme = preview,
+                    selected = selected,
+                    dark = dark,
+                    size = 60.dp,
+                )
+                MiuixText(
+                    text = theme.label,
+                    style = MiuixTheme.textStyles.footnote1,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) {
+                        MiuixTheme.colorScheme.primary
+                    } else {
+                        MiuixTheme.colorScheme.onBackground
+                    },
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+
+        UiStyle.M3E -> {
+            // MD3E 表现性选中态：MaterialShapes.Cookie9Sided 徽章底托经 fastSpatialSpec 缩放弹出，
+            // 透明度严格走 defaultEffectsSpec（无过冲）。
+            val scaleSpec = if (motionEnabled) {
+                MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+            } else {
+                snap()
+            }
+            val alphaSpec = if (motionEnabled) {
+                MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+            } else {
+                snap()
+            }
+            val haloScale by animateFloatAsState(
+                targetValue = if (selected) 1f else 0.72f,
+                animationSpec = scaleSpec,
+                label = "themeHaloScale",
+            )
+            val haloAlpha by animateFloatAsState(
+                targetValue = if (selected) 1f else 0f,
+                animationSpec = alphaSpec,
+                label = "themeHaloAlpha",
+            )
+            val selectedShape = MaterialShapes.Cookie9Sided.toShape()
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = modifier
+                    .clip(MaterialTheme.shapes.medium)
+                    .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+                    .padding(vertical = 8.dp),
+            ) {
+                Box(
+                    modifier = Modifier.size(68.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (haloAlpha > 0.01f) {
+                        Box(
+                            modifier = Modifier
+                                .size(68.dp)
+                                .graphicsLayer {
+                                    scaleX = haloScale
+                                    scaleY = haloScale
+                                    alpha = haloAlpha
+                                }
+                                .clip(selectedShape)
+                                .background(preview.primary.copy(alpha = 0.22f)),
+                        )
+                    }
+                    ThemePaletteDonut(
+                        scheme = preview,
+                        selected = selected,
+                        dark = dark,
+                        size = 56.dp,
+                    )
+                }
+                Text(
+                    text = theme.label,
+                    style = if (selected) {
+                        MaterialTheme.typography.labelMediumEmphasized
+                    } else {
+                        MaterialTheme.typography.labelMedium
+                    },
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
     }
 }

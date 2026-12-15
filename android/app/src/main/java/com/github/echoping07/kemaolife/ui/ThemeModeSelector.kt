@@ -2,42 +2,42 @@ package com.github.echoping07.kemaolife.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleButtonSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -45,42 +45,19 @@ import androidx.compose.ui.unit.dp
 import com.github.echoping07.kemaolife.data.THEME_MODE_DARK
 import com.github.echoping07.kemaolife.data.THEME_MODE_LIGHT
 import com.github.echoping07.kemaolife.data.THEME_MODE_SYSTEM
+import com.github.echoping07.kemaolife.data.UiStyle
 import com.github.echoping07.kemaolife.data.normalizeThemeMode
+import com.github.echoping07.kemaolife.ui.kit.StyleGroupItem
+import com.github.echoping07.kemaolife.ui.theme.LocalUiStyle
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * 连体钮的尺寸与动效参数，对齐 MD3 Expressive 的 connected button group 与
- * expressive 快节奏空间动效（`ExpressiveMotionTokens.SpringFastSpatial*`）。
- *
- * 为什么不直接用官方 `ToggleButton` / `ButtonGroupDefaults`：本仓库固定在
- * material3 1.3.1，该 API 从 1.4 起才有；升级依赖需先取得确认，故按官方参数手工复刻。
- */
 private val DefaultSegmentHeight = 56.dp
-private val SegmentGap = 2.dp
-
-/**
- * 未选中段圆角 8dp = 官方 connected button group 的内角
- * （`ConnectedButtonGroupSmallTokens.InnerCornerCornerSize` → `ShapeTokens.CornerValueSmall`）。
- */
-private val SegmentRestCorner = 8.dp
 private const val DefaultSelectedWeight = 1.3f
-private const val RestWeight = 1f
 
-// 提升到文件级常量，避免每次重组重新分配弹簧 / 过渡规格对象。
-private val SpatialFloatSpring: FiniteAnimationSpec<Float> = spring(dampingRatio = 0.6f, stiffness = 800f)
-private val SpatialDpSpring: FiniteAnimationSpec<Dp> = spring(dampingRatio = 0.6f, stiffness = 800f)
-private val SpatialColorSpring: FiniteAnimationSpec<Color> = spring(dampingRatio = 0.6f, stiffness = 800f)
-private val SpatialSizeSpring: FiniteAnimationSpec<IntSize> = spring(dampingRatio = 0.6f, stiffness = 800f)
-private val InstantFloatTween: FiniteAnimationSpec<Float> = tween(durationMillis = 0)
-private val InstantDpTween: FiniteAnimationSpec<Dp> = tween(durationMillis = 0)
-private val InstantColorTween: FiniteAnimationSpec<Color> = tween(durationMillis = 0)
-private val InstantSizeTween: FiniteAnimationSpec<IntSize> = tween(durationMillis = 0)
-
-private val IconEnterAnimated = expandHorizontally(SpatialSizeSpring) + fadeIn(SpatialFloatSpring)
-private val IconExitAnimated = shrinkHorizontally(SpatialSizeSpring) + fadeOut(SpatialFloatSpring)
-private val IconEnterInstant = expandHorizontally(InstantSizeTween) + fadeIn(InstantFloatTween)
-private val IconExitInstant = shrinkHorizontally(InstantSizeTween) + fadeOut(InstantFloatTween)
-
-/** 通用连体分段选项：支持可选前缀图标（选中时横向展开）。 */
+/** 通用连体分段选项：支持可选前缀图标（MD3E 选中时横向展开）。 */
 internal data class SegmentedOption<T>(
     val value: T,
     val label: String,
@@ -94,9 +71,13 @@ private val themeModeOptions = listOf(
 )
 
 /**
- * 通用 MD3 Expressive 连体分段选择器：段间 2dp 缝隙、选中段变宽、内角随选中态
- * 在 8dp 与半高胶囊间弹性形变、外侧两极保持完整胶囊端头，选中时图标横向展开。
+ * 双风格连体分段选择器（保留原有函数名与参数签名供既有页面无缝调用）：
+ * - Miuix：原生 `TabRowWithContour(selectedTabIndex, onTabSelected)`；
+ * - MD3E：官方 Connected `ButtonGroup`（`FlowRow` + `ToggleButton` + `connected*ButtonShapes()` +
+ *   `Role.RadioButton`），颜色过渡严格走 `MaterialTheme.motionScheme.defaultEffectsSpec()` 无过冲。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun <T> ConnectedSegmentedGroup(
     options: List<SegmentedOption<T>>,
@@ -107,23 +88,127 @@ internal fun <T> ConnectedSegmentedGroup(
     selectedWeight: Float = DefaultSelectedWeight,
     itemHorizontalPadding: Dp = 4.dp,
 ) {
-    val motionEnabled = animationsEnabled()
-    Row(
-        modifier = modifier.selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(SegmentGap),
-    ) {
-        options.forEachIndexed { index, option ->
-            ConnectedSegment(
-                option = option,
-                selected = selected == option.value,
-                leading = index == 0,
-                trailing = index == options.lastIndex,
-                height = height,
-                selectedWeight = selectedWeight,
-                horizontalPadding = itemHorizontalPadding,
-                motionEnabled = motionEnabled,
-                onClick = { onSelect(option.value) },
+    if (options.isEmpty()) return
+    val selectedIndex = options.indexOfFirst { it.value == selected }.coerceAtLeast(0)
+
+    when (LocalUiStyle.current) {
+        UiStyle.MIUIX -> {
+            val tabs = remember(options) { options.map { it.label } }
+            TabRowWithContour(
+                tabs = tabs,
+                selectedTabIndex = selectedIndex,
+                onTabSelected = { index ->
+                    options.getOrNull(index)?.let { onSelect(it.value) }
+                },
+                modifier = modifier.fillMaxWidth(),
             )
+        }
+
+        UiStyle.M3E -> {
+            val motionEnabled = animationsEnabled()
+            val buttonSize = when {
+                height <= 36.dp -> ToggleButtonSize.ExtraSmall
+                height >= 52.dp -> ToggleButtonSize.Medium
+                else -> ToggleButtonSize.Small
+            }
+            val horizontalPadding = maxOf(itemHorizontalPadding, 8.dp)
+            val colorSpec = if (motionEnabled) {
+                MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
+            } else {
+                snap()
+            }
+            val spatialSizeSpec = if (motionEnabled) {
+                MaterialTheme.motionScheme.fastSpatialSpec<IntSize>()
+            } else {
+                snap()
+            }
+            val effectsFloatSpec = if (motionEnabled) {
+                MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+            } else {
+                snap()
+            }
+
+            FlowRow(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                options.forEachIndexed { index, option ->
+                    val checked = index == selectedIndex
+                    val shapes = when {
+                        options.size == 1 -> ToggleButtonDefaults.shapesFor(buttonSize)
+                        index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        index == options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    }
+                    val containerColor by animateColorAsState(
+                        targetValue = if (checked) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        animationSpec = colorSpec,
+                        label = "connectedSegmentContainer",
+                    )
+                    val contentColor by animateColorAsState(
+                        targetValue = if (checked) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = colorSpec,
+                        label = "connectedSegmentContent",
+                    )
+                    ToggleButton(
+                        checked = checked,
+                        onCheckedChange = { isChecked ->
+                            if (isChecked) onSelect(option.value)
+                        },
+                        buttonSize = buttonSize,
+                        shapes = shapes,
+                        colors = ToggleButtonDefaults.colors(
+                            containerColor = containerColor,
+                            contentColor = contentColor,
+                            checkedContainerColor = containerColor,
+                            checkedContentColor = contentColor,
+                        ),
+                        contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics { role = Role.RadioButton },
+                    ) {
+                        if (option.icon != null) {
+                            AnimatedVisibility(
+                                visible = checked,
+                                enter = expandHorizontally(spatialSizeSpec) + fadeIn(effectsFloatSpec),
+                                exit = shrinkHorizontally(spatialSizeSpec) + fadeOut(effectsFloatSpec),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = option.icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
+                                }
+                            }
+                        }
+                        Text(
+                            text = option.label,
+                            style = if (checked) {
+                                MaterialTheme.typography.labelLargeEmphasized
+                            } else {
+                                MaterialTheme.typography.labelLarge
+                            },
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -131,132 +216,72 @@ internal fun <T> ConnectedSegmentedGroup(
 /**
  * 颜色模式（系统 / 浅色 / 深色）的连体三选一。
  *
- * 为什么放在设置总览的「个性化」组而不是外观页：它是外观相关项里最常改的一项，
- * 占一行就能直接切换；外观页只保留配色类设置。
+ * 位于设置总览「个性化」组首项：
+ * - Miuix 侧由外层 `StyleGroupCard` 提供 `Card` 容器，内部渲染标题行 + `TabRowWithContour`；
+ * - MD3E 侧通过 `StyleGroupItem(FIRST)` 与同组后续窄缝条目齐平，内部使用官方 Connected `ToggleButton` 组。
  */
 @Composable
 internal fun ThemeModeSelector(themeMode: String, onSelect: (String) -> Unit) {
-    GroupSurface(position = GroupPosition.FIRST, modifier = Modifier.fillMaxWidth()) {
-        Column {
-            // 标题行与同组的「外观」「关于」等条目同构：25dp 图标 + 18dp 间距 + titleMedium，
-            // 左侧 20dp 与条目正文同一条线，不另造一套排版。
-            Row(
-                modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 17.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    val normalized = normalizeThemeMode(themeMode)
+    when (LocalUiStyle.current) {
+        UiStyle.MIUIX -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
-                Icon(
-                    imageVector = TabIcons.Contrast,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(25.dp),
-                )
-                Spacer(Modifier.width(18.dp))
-                Text(
-                    text = AppearanceText.ColorMode,
-                    style = MaterialTheme.typography.titleMedium,
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MiuixIcon(
+                        imageVector = TabIcons.Contrast,
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onBackgroundVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    MiuixText(
+                        text = AppearanceText.ColorMode,
+                        style = MiuixTheme.textStyles.headline1,
+                        color = MiuixTheme.colorScheme.onBackground,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                ConnectedSegmentedGroup(
+                    options = themeModeOptions,
+                    selected = normalized,
+                    onSelect = onSelect,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
-            ConnectedSegmentedGroup(
-                options = themeModeOptions,
-                selected = normalizeThemeMode(themeMode),
-                onSelect = onSelect,
-                modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
-            )
         }
-    }
-}
 
-@Composable
-private fun <T> RowScope.ConnectedSegment(
-    option: SegmentedOption<T>,
-    selected: Boolean,
-    leading: Boolean,
-    trailing: Boolean,
-    height: Dp,
-    selectedWeight: Float,
-    horizontalPadding: Dp,
-    motionEnabled: Boolean,
-    onClick: () -> Unit,
-) {
-    // 外角固定半高形成饱满胶囊端头，内角随选中态在 8dp 与半高之间弹性过渡。
-    val outerCorner = height / 2
-    val targetCorner = if (selected) outerCorner else SegmentRestCorner
-    val weight by animateFloatAsState(
-        targetValue = if (selected) selectedWeight else RestWeight,
-        animationSpec = if (motionEnabled) SpatialFloatSpring else InstantFloatTween,
-        label = "segmentWeight",
-    )
-    val corner by animateDpAsState(
-        targetValue = targetCorner,
-        animationSpec = if (motionEnabled) SpatialDpSpring else InstantDpTween,
-        label = "segmentCorner",
-    )
-    val startCorner = if (leading) outerCorner else corner
-    val endCorner = if (trailing) outerCorner else corner
-    val shape = RoundedCornerShape(
-        topStart = startCorner,
-        topEnd = endCorner,
-        bottomEnd = endCorner,
-        bottomStart = startCorner,
-    )
-    val container by animateColorAsState(
-        targetValue =
-            if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            },
-        animationSpec = if (motionEnabled) SpatialColorSpring else InstantColorTween,
-        label = "segmentContainer",
-    )
-    val content by animateColorAsState(
-        targetValue =
-            if (selected) {
-                MaterialTheme.colorScheme.onPrimary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        animationSpec = if (motionEnabled) SpatialColorSpring else InstantColorTween,
-        label = "segmentContent",
-    )
-    Box(
-        modifier =
-            Modifier
-                .weight(weight)
-                .height(height)
-                .clip(shape)
-                .background(container)
-                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-                .padding(horizontal = horizontalPadding),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (option.icon != null) {
-                AnimatedVisibility(
-                    visible = selected,
-                    enter = if (motionEnabled) IconEnterAnimated else IconEnterInstant,
-                    exit = if (motionEnabled) IconExitAnimated else IconExitInstant,
-                ) {
-                    Row {
+        UiStyle.M3E -> {
+            StyleGroupItem(position = GroupPosition.FIRST, modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    Row(
+                        modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 17.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Icon(
-                            imageVector = option.icon,
+                            imageVector = TabIcons.Contrast,
                             contentDescription = null,
-                            tint = content,
-                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(16.dp))
+                        Text(
+                            text = AppearanceText.ColorMode,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
+                    ConnectedSegmentedGroup(
+                        options = themeModeOptions,
+                        selected = normalized,
+                        onSelect = onSelect,
+                        modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+                    )
                 }
             }
-            Text(
-                text = option.label,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = content,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
