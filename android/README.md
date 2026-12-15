@@ -130,7 +130,7 @@ adb shell am start -n com.github.echoping07.kemaolife/.MainActivity
 | `ic_launcher_foreground.png` | 整张原图缩放到 **108dp 画布** | 同上 |
 | `ic_launcher.png` | 整张原图缩放到 **48dp** | API 24/25、不支持自适应图标时 |
 | `ic_launcher_round.png` | 同 `ic_launcher.png`（不预裁圆） | 类原生 / 圆形屏 launcher |
-| `ic_about_logo.png` | 关于页插画，连续曲率裁切展示 | 设置 → 关于 |
+| `ic_about_logo.png` | 关于页插画，圆角展示 | 设置 → 关于 |
 
 两条容易踩的规则：
 
