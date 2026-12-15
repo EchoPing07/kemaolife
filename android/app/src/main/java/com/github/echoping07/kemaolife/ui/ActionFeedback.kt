@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.github.echoping07.kemaolife.R
+import com.github.echoping07.kemaolife.ui.kit.StyleLoadingIndicator
 import com.github.echoping07.kemaolife.data.AppException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -147,7 +148,7 @@ internal fun RefreshAction(
             label = "refreshFeedback",
         ) { current ->
             when (current) {
-                RefreshVisualState.Loading -> ExpressiveLoadingIndicator(size = 21.dp)
+                RefreshVisualState.Loading -> StyleLoadingIndicator(inlineButton = true, size = 21.dp)
                 RefreshVisualState.Idle -> Icon(
                     imageVector = TabIcons.Refresh,
                     contentDescription = contentDescription ?: stringResource(R.string.action_refresh),
@@ -169,7 +170,7 @@ internal fun ActionIcon(
     modifier: Modifier = Modifier,
 ) {
     when {
-        loading -> ExpressiveLoadingIndicator(size = 18.dp, color = tint, modifier = modifier)
+        loading -> StyleLoadingIndicator(inlineButton = true, size = 18.dp, color = tint, modifier = modifier)
         result != null -> ActionResultIcon(result, modifier = modifier)
         else -> Icon(icon, contentDescription = contentDescription, tint = tint, modifier = modifier)
     }
