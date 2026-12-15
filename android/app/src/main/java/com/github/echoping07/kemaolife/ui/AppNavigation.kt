@@ -38,8 +38,9 @@ enum class SettingsPage(val routeId: String) {
 /**
  * 全应用页面路由键（供 Jetpack Navigation 3 [androidx.navigation3.ui.NavDisplay] 使用）。
  *
- * 顶层四 Tab 与底栏共同作为 [Home] 根场景；二级页（[Settings]、[Grades]）
- * 与 [Home] 同处一条返回栈，统一获得弹簧物理转场、状态持久化与系统预测性返回手势。
+ * 顶层四 Tab 与底栏共同作为 [Home] 根场景；二级页（[Settings]、[Grades]、[Classroom]、[TenSkills]、
+ * [LibrarySearch]、[LibraryLoans]、[LibraryShelves]）与 [Home] 同处一条返回栈，
+ * 统一获得弹簧物理转场、状态持久化与系统预测性返回手势。
  */
 sealed interface AppDestination : NavKey {
     /** 稳定序列化标识：用于进程重建恢复返回栈及 Navigation 3 的 `contentKey`。 */
@@ -61,8 +62,16 @@ sealed interface AppDestination : NavKey {
         override val routeId: String = "academic/tenskills"
     }
 
-    data object Library : AppDestination {
-        override val routeId: String = "academic/library"
+    data object LibrarySearch : AppDestination {
+        override val routeId: String = "academic/library/search"
+    }
+
+    data object LibraryLoans : AppDestination {
+        override val routeId: String = "academic/library/loans"
+    }
+
+    data object LibraryShelves : AppDestination {
+        override val routeId: String = "academic/library/shelves"
     }
 
     data class Settings(val page: SettingsPage) : AppDestination {
@@ -79,7 +88,9 @@ sealed interface AppDestination : NavKey {
             Grades.routeId -> Grades
             Classroom.routeId -> Classroom
             TenSkills.routeId -> TenSkills
-            Library.routeId -> Library
+            LibrarySearch.routeId -> LibrarySearch
+            LibraryLoans.routeId -> LibraryLoans
+            LibraryShelves.routeId -> LibraryShelves
             else -> settingsById[id]?.let(AppDestination::Settings)
         }
     }

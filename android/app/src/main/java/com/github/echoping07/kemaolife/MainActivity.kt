@@ -61,7 +61,9 @@ import com.github.echoping07.kemaolife.ui.BottomBarMetrics
 import com.github.echoping07.kemaolife.ui.ClassroomScreen
 import com.github.echoping07.kemaolife.ui.FloatingNavItemData
 import com.github.echoping07.kemaolife.ui.GradesScreen
-import com.github.echoping07.kemaolife.ui.LibraryScreen
+import com.github.echoping07.kemaolife.ui.LibraryLoansScreen
+import com.github.echoping07.kemaolife.ui.LibrarySearchScreen
+import com.github.echoping07.kemaolife.ui.LibraryShelvesScreen
 import com.github.echoping07.kemaolife.ui.LocalAnimationsEnabled
 import com.github.echoping07.kemaolife.ui.MoreScreen
 import com.github.echoping07.kemaolife.ui.ProbeSheet
@@ -332,9 +334,17 @@ private fun AppRoot(
         remember(backStack) {
             { AppBackStackOps.push(backStack, AppDestination.TenSkills) }
         }
-    val onOpenLibrary: () -> Unit =
+    val onOpenLibrarySearch: () -> Unit =
         remember(backStack) {
-            { AppBackStackOps.push(backStack, AppDestination.Library) }
+            { AppBackStackOps.push(backStack, AppDestination.LibrarySearch) }
+        }
+    val onOpenLibraryLoans: () -> Unit =
+        remember(backStack) {
+            { AppBackStackOps.push(backStack, AppDestination.LibraryLoans) }
+        }
+    val onOpenLibraryShelves: () -> Unit =
+        remember(backStack) {
+            { AppBackStackOps.push(backStack, AppDestination.LibraryShelves) }
         }
     val onBack: () -> Unit =
         remember(backStack) {
@@ -400,7 +410,9 @@ private fun AppRoot(
                                     onOpenGrades = onOpenGrades,
                                     onOpenClassroom = onOpenClassroom,
                                     onOpenTenSkills = onOpenTenSkills,
-                                    onOpenLibrary = onOpenLibrary,
+                                    onOpenLibrarySearch = onOpenLibrarySearch,
+                                    onOpenLibraryLoans = onOpenLibraryLoans,
+                                    onOpenLibraryShelves = onOpenLibraryShelves,
                                     onOpenSettings = onOpenSettings,
                                 )
                             }
@@ -432,8 +444,26 @@ private fun AppRoot(
                                 )
                             }
 
-                            AppDestination.Library -> {
-                                LibraryScreen(
+                            AppDestination.LibrarySearch -> {
+                                LibrarySearchScreen(
+                                    state = state,
+                                    viewModel = viewModel,
+                                    onBack = onBack,
+                                    onOpenLibrarySettings = { onOpenSettings(SettingsPage.LIBRARY) },
+                                )
+                            }
+
+                            AppDestination.LibraryLoans -> {
+                                LibraryLoansScreen(
+                                    state = state,
+                                    viewModel = viewModel,
+                                    onBack = onBack,
+                                    onOpenLibrarySettings = { onOpenSettings(SettingsPage.LIBRARY) },
+                                )
+                            }
+
+                            AppDestination.LibraryShelves -> {
+                                LibraryShelvesScreen(
                                     state = state,
                                     viewModel = viewModel,
                                     onBack = onBack,
@@ -475,7 +505,9 @@ private fun AppHomeShell(
     onOpenGrades: () -> Unit,
     onOpenClassroom: () -> Unit,
     onOpenTenSkills: () -> Unit,
-    onOpenLibrary: () -> Unit,
+    onOpenLibrarySearch: () -> Unit,
+    onOpenLibraryLoans: () -> Unit,
+    onOpenLibraryShelves: () -> Unit,
     onOpenSettings: (SettingsPage) -> Unit,
 ) {
     val timetableLabel = stringResource(R.string.tab_timetable)
@@ -549,7 +581,9 @@ private fun AppHomeShell(
                     onOpenGrades = onOpenGrades,
                     onOpenClassroom = onOpenClassroom,
                     onOpenTenSkills = onOpenTenSkills,
-                    onOpenLibrary = onOpenLibrary,
+                    onOpenLibrarySearch = onOpenLibrarySearch,
+                    onOpenLibraryLoans = onOpenLibraryLoans,
+                    onOpenLibraryShelves = onOpenLibraryShelves,
                     bottomContentPadding = pageBottomPadding,
                 )
             }

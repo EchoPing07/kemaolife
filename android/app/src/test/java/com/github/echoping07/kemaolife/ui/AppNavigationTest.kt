@@ -42,14 +42,16 @@ class AppNavigationTest {
     }
 
     @Test
-    fun `encode and decode round-trip home, grades, classroom, tenskills, library, and every settings page`() {
+    fun `encode and decode round-trip home, grades, classroom, tenskills, library routes, and every settings page`() {
         val allDestinations =
             listOf(
                 AppDestination.Home,
                 AppDestination.Grades,
                 AppDestination.Classroom,
                 AppDestination.TenSkills,
-                AppDestination.Library,
+                AppDestination.LibrarySearch,
+                AppDestination.LibraryLoans,
+                AppDestination.LibraryShelves,
             ) + SettingsPage.entries.map(AppDestination::Settings)
         val encoded = AppBackStackOps.encode(allDestinations)
         assertEquals(allDestinations.size, encoded.toSet().size)
@@ -57,8 +59,41 @@ class AppNavigationTest {
         assertEquals(AppDestination.Grades, AppDestination.fromId("academic/grades"))
         assertEquals(AppDestination.Classroom, AppDestination.fromId("academic/classroom"))
         assertEquals(AppDestination.TenSkills, AppDestination.fromId("academic/tenskills"))
-        assertEquals(AppDestination.Library, AppDestination.fromId("academic/library"))
+        assertEquals(AppDestination.LibrarySearch, AppDestination.fromId("academic/library/search"))
+        assertEquals(AppDestination.LibraryLoans, AppDestination.fromId("academic/library/loans"))
+        assertEquals(AppDestination.LibraryShelves, AppDestination.fromId("academic/library/shelves"))
         assertEquals(AppDestination.Settings(SettingsPage.LIBRARY), AppDestination.fromId("settings/library"))
+    }
+
+    @Test
+    fun `push deduplicates consecutive taps across split library routes`() {
+        val stack = mutableListOf<AppDestination>(AppDestination.Home)
+
+        assertTrue(AppBackStackOps.push(stack, AppDestination.LibrarySearch))
+        assertFalse(AppBackStackOps.push(stack, AppDestination.LibrarySearch))
+        assertTrue(AppBackStackOps.push(stack, AppDestination.LibraryLoans))
+        assertFalse(AppBackStackOps.push(stack, AppDestination.LibraryLoans))
+        assertTrue(AppBackStackOps.push(stack, AppDestination.LibraryShelves))
+        assertFalse(AppBackStackOps.push(stack, AppDestination.LibraryShelves))
+        assertEquals(
+            listOf(
+                AppDestination.Home,
+                AppDestination.LibrarySearch,
+                AppDestination.LibraryLoans,
+                AppDestination.LibraryShelves,
+            ),
+            stack,
+        )
+    }
+
+    @Test
+    fun `decode drops legacy library route safely and falls back to home`() {
+        assertNull(AppDestination.fromId("academic/library"))
+        assertEquals(listOf(AppDestination.Home), AppBackStackOps.decode(listOf("academic/library")))
+        assertEquals(
+            listOf(AppDestination.Home, AppDestination.LibrarySearch),
+            AppBackStackOps.decode(listOf("home", "academic/library", "academic/library/search")),
+        )
     }
 
     @Test
