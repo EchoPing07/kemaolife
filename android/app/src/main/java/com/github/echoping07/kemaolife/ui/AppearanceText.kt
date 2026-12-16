@@ -1,7 +1,5 @@
 package com.github.echoping07.kemaolife.ui
 
-import com.github.echoping07.kemaolife.data.BottomBarStyle
-
 /** 外观页展示文案；仅呈现层，不参与主题偏好的持久化键或业务逻辑。 */
 internal object AppearanceText {
     const val ColorMode = "颜色模式"
@@ -15,8 +13,6 @@ internal object AppearanceText {
     const val UiStyleM3E = "MD3 Expressive"
     const val UiStyleMiuixSummary = "HyperOS 风格卡片、超椭圆与顶底栏材质模糊"
     const val UiStyleM3ESummary = "Material 3 Expressive 弹簧动效与表现性形状"
-
-    const val BottomBarStyleTitle = "底栏风格"
 
     const val FloatingBottomBar = "悬浮底栏"
     const val FloatingBottomBarEnabledSummary = "使用胶囊形悬浮底栏，页面内容透出到底边"
@@ -59,13 +55,6 @@ internal object AppearanceText {
     const val CustomThemePreviewTertiary = "点缀"
     const val CustomThemeCancel = "取消"
     const val CustomThemeApply = "应用"
-
-    fun bottomBarStyleSummary(style: BottomBarStyle): String = when (style) {
-        BottomBarStyle.MIUIX_FLOATING -> "独立于界面风格 · 当前：Miuix 悬浮胶囊"
-        BottomBarStyle.MIUIX_DOCKED -> "独立于界面风格 · 当前：Miuix 贴底导航"
-        BottomBarStyle.M3E_FLOATING -> "独立于界面风格 · 当前：MD3 Expressive 悬浮胶囊"
-        BottomBarStyle.M3E_DOCKED -> "独立于界面风格 · 当前：MD3 Expressive 贴底导航"
-    }
 
     fun customThemeSelectedSummary(hex: String): String = "已启用 · $hex"
     fun customThemePendingSummary(hex: String): String = "已选 $hex，关闭莫奈取色后生效"

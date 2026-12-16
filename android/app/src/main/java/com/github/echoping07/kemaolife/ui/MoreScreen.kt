@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,9 +61,6 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -90,7 +85,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -121,6 +115,7 @@ import com.github.echoping07.kemaolife.ui.kit.StyleGroupItem
 import com.github.echoping07.kemaolife.ui.kit.StyleLoadingIndicator
 import com.github.echoping07.kemaolife.ui.kit.StyleSectionHeader
 import com.github.echoping07.kemaolife.ui.kit.recordKitBackdrop
+import com.github.echoping07.kemaolife.ui.kit.rememberDynamicContentPadding
 import com.github.echoping07.kemaolife.ui.kit.rememberKitBackdrop
 import com.github.echoping07.kemaolife.ui.kit.styleVerticalScrollBar
 import com.github.echoping07.kemaolife.ui.theme.LocalAppSemanticColors
@@ -139,7 +134,6 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
@@ -207,30 +201,6 @@ internal fun MoreScreen(
         }
     }
 
-    // 下拉刷新聚合状态：手动下拉触发已配置域的刷新，并在全部在途请求结束后自然收起。
-    var pullRefreshing by remember { mutableStateOf(false) }
-    val anyDomainLoading = state.weekLoading || state.timetableSyncing || state.electricityLoading || state.campusLoading
-    val latestAnyLoading by rememberUpdatedState(anyDomainLoading)
-    LaunchedEffect(pullRefreshing, anyDomainLoading) {
-        if (pullRefreshing && !anyDomainLoading) {
-            delay(180)
-            if (!latestAnyLoading) {
-                pullRefreshing = false
-            }
-        }
-    }
-
-    val onPullRefresh: () -> Unit = {
-        pullRefreshing = true
-        if (state.credentials.studentId.isNotBlank() && state.credentials.eduPassword.isNotBlank()) {
-            viewModel.refreshWeek()
-        }
-        if (state.credentials.electricityAccount.isNotBlank()) {
-            viewModel.refreshElectricity()
-        }
-        viewModel.refreshCampusStatus(manual = true)
-    }
-
     val onConfirmPinWidget: () -> Unit = {
         activeOverlay = null
         pinScope.launch {
@@ -293,8 +263,6 @@ internal fun MoreScreen(
                 viewModel = viewModel,
                 listState = listState,
                 bottomContentPadding = bottomContentPadding,
-                pullRefreshing = pullRefreshing,
-                onPullRefresh = onPullRefresh,
                 onGoSettings = onGoSettings,
                 onCourseClick = onCourseClick,
                 activeOverlay = activeOverlay,
@@ -315,8 +283,6 @@ internal fun MoreScreen(
                 viewModel = viewModel,
                 listState = listState,
                 bottomContentPadding = bottomContentPadding,
-                pullRefreshing = pullRefreshing,
-                onPullRefresh = onPullRefresh,
                 onGoSettings = onGoSettings,
                 onCourseClick = onCourseClick,
                 activeOverlay = activeOverlay,
@@ -344,8 +310,6 @@ private fun MoreScreenMiuix(
     viewModel: AppViewModel,
     listState: LazyListState,
     bottomContentPadding: Dp,
-    pullRefreshing: Boolean,
-    onPullRefresh: () -> Unit,
     onGoSettings: () -> Unit,
     onCourseClick: (DaySchedule, Entry) -> Unit,
     activeOverlay: ActiveMoreOverlay?,
@@ -356,7 +320,6 @@ private fun MoreScreenMiuix(
     onDismissOverlay: () -> Unit,
     onClearCourseDetail: () -> Unit,
 ) {
-    val layoutDirection = LocalLayoutDirection.current
     val blurActive = LocalMiuixBlurActive.current
     val surfaceColor = MiuixTheme.colorScheme.surface
     val pageBackdrop = rememberKitBackdrop(enabled = blurActive, backgroundColor = surfaceColor)
@@ -382,14 +345,10 @@ private fun MoreScreenMiuix(
             }
         },
     ) { innerPadding ->
-        val listContentPadding = remember(innerPadding, bottomContentPadding, layoutDirection) {
-            PaddingValues(
-                start = innerPadding.calculateStartPadding(layoutDirection),
-                top = innerPadding.calculateTopPadding(),
-                end = innerPadding.calculateEndPadding(layoutDirection),
-                bottom = innerPadding.calculateBottomPadding() + bottomContentPadding,
-            )
-        }
+        val listContentPadding = rememberDynamicContentPadding(
+            innerPadding = innerPadding,
+            extraBottom = bottomContentPadding,
+        )
 
         Box(
             modifier = Modifier
@@ -398,71 +357,56 @@ private fun MoreScreenMiuix(
                 .background(surfaceColor),
             contentAlignment = Alignment.TopCenter,
         ) {
-            // 严守默认列表托管拓扑：PullToRefresh 的 topAppBarScrollBehavior 保持 null，
-            // 由内层 LazyColumn 独占 overScrollVertical 与 scrollBehavior.nestedScrollConnection。
-            PullToRefresh(
-                isRefreshing = pullRefreshing,
-                onRefresh = onPullRefresh,
-                contentPadding = innerPadding,
-                topAppBarScrollBehavior = null,
-                modifier = Modifier.fillMaxSize(),
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = KitMaxContentWidth)
+                    .styleVerticalScrollBar(scrollState = listState, trackPadding = listContentPadding)
+                    .scrollEndHaptic()
+                    .overScrollVertical(
+                        onOffsetChanged = { scrollBehavior.state.overscrollOffset = it },
+                    )
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .consumeWindowInsets(innerPadding),
+                contentPadding = listContentPadding,
+                overscrollEffect = null,
             ) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .widthIn(max = KitMaxContentWidth)
-                            .styleVerticalScrollBar(scrollState = listState, trackPadding = listContentPadding)
-                            .scrollEndHaptic()
-                            .overScrollVertical(
-                                onOffsetChanged = { scrollBehavior.state.overscrollOffset = it },
-                            )
-                            .nestedScroll(scrollBehavior.nestedScrollConnection)
-                            .consumeWindowInsets(innerPadding),
-                        contentPadding = listContentPadding,
-                        overscrollEffect = null,
-                    ) {
-                        if (missingCredentials) {
-                            item(key = "miuix_setup_missing", contentType = "setup") {
-                                MiuixSetupSection(
-                                    missingEducation = state.credentials.studentId.isBlank(),
-                                    missingElectricity = state.credentials.electricityAccount.isBlank(),
-                                    onGoSettings = onGoSettings,
-                                )
-                            }
-                        }
-
-                        item(key = "miuix_today_section", contentType = "today") {
-                            MiuixTodaySection(
-                                state = state,
-                                refreshResult = viewModel.timetableFeedback.result,
-                                onOpenPinWidget = onOpenPinWidget,
-                                onRefresh = { viewModel.refreshWeek() },
-                                onCourseClick = onCourseClick,
-                            )
-                        }
-
-                        item(key = "miuix_electricity_section", contentType = "electricity") {
-                            MiuixElectricitySection(
-                                state = state,
-                                refreshResult = viewModel.electricityFeedback.result,
-                                onRefresh = { viewModel.refreshElectricity() },
-                            )
-                        }
-
-                        item(key = "miuix_campus_section", contentType = "campus") {
-                            MiuixCampusSection(
-                                state = state,
-                                refreshResult = viewModel.campusFeedback.result,
-                                onRefresh = { viewModel.refreshCampusStatus() },
-                                onAction = { action -> viewModel.campusAction(action) },
-                            )
-                        }
+                if (missingCredentials) {
+                    item(key = "miuix_setup_missing", contentType = "setup") {
+                        MiuixSetupSection(
+                            missingEducation = state.credentials.studentId.isBlank(),
+                            missingElectricity = state.credentials.electricityAccount.isBlank(),
+                            onGoSettings = onGoSettings,
+                        )
                     }
+                }
+
+                item(key = "miuix_today_section", contentType = "today") {
+                    MiuixTodaySection(
+                        state = state,
+                        refreshResult = viewModel.timetableFeedback.result,
+                        onOpenPinWidget = onOpenPinWidget,
+                        onRefresh = { viewModel.refreshWeek() },
+                        onCourseClick = onCourseClick,
+                    )
+                }
+
+                item(key = "miuix_electricity_section", contentType = "electricity") {
+                    MiuixElectricitySection(
+                        state = state,
+                        refreshResult = viewModel.electricityFeedback.result,
+                        onRefresh = { viewModel.refreshElectricity() },
+                    )
+                }
+
+                item(key = "miuix_campus_section", contentType = "campus") {
+                    MiuixCampusSection(
+                        state = state,
+                        refreshResult = viewModel.campusFeedback.result,
+                        onRefresh = { viewModel.refreshCampusStatus() },
+                        onAction = { action -> viewModel.campusAction(action) },
+                    )
                 }
             }
         }
@@ -1136,8 +1080,6 @@ private fun MoreScreenM3E(
     viewModel: AppViewModel,
     listState: LazyListState,
     bottomContentPadding: Dp,
-    pullRefreshing: Boolean,
-    onPullRefresh: () -> Unit,
     onGoSettings: () -> Unit,
     onCourseClick: (DaySchedule, Entry) -> Unit,
     activeOverlay: ActiveMoreOverlay?,
@@ -1148,9 +1090,7 @@ private fun MoreScreenM3E(
     onDismissOverlay: () -> Unit,
     onClearCourseDetail: () -> Unit,
 ) {
-    val layoutDirection = LocalLayoutDirection.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val pullState = rememberPullToRefreshState()
     val missingCredentials = state.credentials.studentId.isBlank() || state.credentials.electricityAccount.isBlank()
 
     M3Scaffold(
@@ -1175,14 +1115,10 @@ private fun MoreScreenM3E(
             )
         },
     ) { innerPadding ->
-        val listContentPadding = remember(innerPadding, bottomContentPadding, layoutDirection) {
-            PaddingValues(
-                start = innerPadding.calculateStartPadding(layoutDirection),
-                top = innerPadding.calculateTopPadding(),
-                end = innerPadding.calculateEndPadding(layoutDirection),
-                bottom = innerPadding.calculateBottomPadding() + bottomContentPadding,
-            )
-        }
+        val listContentPadding = rememberDynamicContentPadding(
+            innerPadding = innerPadding,
+            extraBottom = bottomContentPadding,
+        )
 
         Box(
             modifier = Modifier
@@ -1190,71 +1126,50 @@ private fun MoreScreenM3E(
                 .background(MaterialTheme.colorScheme.surface),
             contentAlignment = Alignment.TopCenter,
         ) {
-            PullToRefreshBox(
-                isRefreshing = pullRefreshing,
-                onRefresh = onPullRefresh,
-                state = pullState,
-                indicator = {
-                    PullToRefreshDefaults.LoadingIndicator(
-                        state = pullState,
-                        isRefreshing = pullRefreshing,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = innerPadding.calculateTopPadding()),
-                    )
-                },
-                modifier = Modifier.fillMaxSize(),
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = KitMaxContentWidth)
+                    .styleVerticalScrollBar(scrollState = listState, trackPadding = listContentPadding)
+                    .consumeWindowInsets(innerPadding),
+                contentPadding = listContentPadding,
             ) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .widthIn(max = KitMaxContentWidth)
-                            .styleVerticalScrollBar(scrollState = listState, trackPadding = listContentPadding)
-                            .consumeWindowInsets(innerPadding),
-                        contentPadding = listContentPadding,
-                    ) {
-                        if (missingCredentials) {
-                            item(key = "m3e_setup_missing", contentType = "setup") {
-                                M3ESetupSection(
-                                    missingEducation = state.credentials.studentId.isBlank(),
-                                    missingElectricity = state.credentials.electricityAccount.isBlank(),
-                                    onGoSettings = onGoSettings,
-                                )
-                            }
-                        }
-
-                        item(key = "m3e_today_section", contentType = "today") {
-                            M3ETodaySection(
-                                state = state,
-                                refreshResult = viewModel.timetableFeedback.result,
-                                onOpenPinWidget = onOpenPinWidget,
-                                onRefresh = { viewModel.refreshWeek() },
-                                onCourseClick = onCourseClick,
-                            )
-                        }
-
-                        item(key = "m3e_electricity_section", contentType = "electricity") {
-                            M3EElectricitySection(
-                                state = state,
-                                refreshResult = viewModel.electricityFeedback.result,
-                                onRefresh = { viewModel.refreshElectricity() },
-                            )
-                        }
-
-                        item(key = "m3e_campus_section", contentType = "campus") {
-                            M3ECampusSection(
-                                state = state,
-                                refreshResult = viewModel.campusFeedback.result,
-                                onRefresh = { viewModel.refreshCampusStatus() },
-                                onAction = { action -> viewModel.campusAction(action) },
-                            )
-                        }
+                if (missingCredentials) {
+                    item(key = "m3e_setup_missing", contentType = "setup") {
+                        M3ESetupSection(
+                            missingEducation = state.credentials.studentId.isBlank(),
+                            missingElectricity = state.credentials.electricityAccount.isBlank(),
+                            onGoSettings = onGoSettings,
+                        )
                     }
+                }
+
+                item(key = "m3e_today_section", contentType = "today") {
+                    M3ETodaySection(
+                        state = state,
+                        refreshResult = viewModel.timetableFeedback.result,
+                        onOpenPinWidget = onOpenPinWidget,
+                        onRefresh = { viewModel.refreshWeek() },
+                        onCourseClick = onCourseClick,
+                    )
+                }
+
+                item(key = "m3e_electricity_section", contentType = "electricity") {
+                    M3EElectricitySection(
+                        state = state,
+                        refreshResult = viewModel.electricityFeedback.result,
+                        onRefresh = { viewModel.refreshElectricity() },
+                    )
+                }
+
+                item(key = "m3e_campus_section", contentType = "campus") {
+                    M3ECampusSection(
+                        state = state,
+                        refreshResult = viewModel.campusFeedback.result,
+                        onRefresh = { viewModel.refreshCampusStatus() },
+                        onAction = { action -> viewModel.campusAction(action) },
+                    )
                 }
             }
         }

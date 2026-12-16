@@ -378,7 +378,7 @@ internal object TabIcons {
         ))
     }
 
-    // Tabler `brand-taobao`：更多页取件码卡片的淘宝跳转按钮。
+    // Tabler `brand-taobao`：服务页「淘宝身份码」图标。
     val BrandTaobao: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         icon("BrandTaobao", listOf(
             "M2 5c.968 .555 1.335 1.104 2 2",
@@ -391,6 +391,14 @@ internal object TabIcons {
             "M16 15.512l.853 1.72",
             "M16.5 17c-1.145 .361 -7 3 -8.5 -.5",
             "M11.765 8.539l-1.765 2.461",
+        ))
+    }
+
+    // 拼多多品牌轮廓图标（24×24、2dp 圆头描边，与 Tabler 图标族统一）：服务页「拼多多身份码」图标。
+    val BrandPinduoduo: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("BrandPinduoduo", listOf(
+            "M12 7l-3.36 -2.35q-1.64 -1.15 -3.28 0l-1.72 1.2q-1.64 1.15 -1.64 3.15v3q0 2 1.64 3.15l6.56 4.59q1.8 1.26 3.6 0l6.56 -4.59q1.64 -1.15 1.64 -3.15v-3q0 -2 -1.64 -3.15l-1.72 -1.2q-1.64 -1.15 -3.28 0z",
+            "M12 7l2.95 2.07q2.05 1.43 0 2.86l-1.15 .81q-1.8 1.26 -3.6 0l-1.15 -.81q-2.05 -1.43 0 -2.86z",
         ))
     }
 

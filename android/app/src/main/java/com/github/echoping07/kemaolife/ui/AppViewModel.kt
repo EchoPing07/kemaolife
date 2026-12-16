@@ -2922,8 +2922,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setUiStyle(value: UiStyle) = updateThemeSettings { it.copy(uiStyle = value) }
 
-    fun setBottomBarUiStyle(value: UiStyle) = updateThemeSettings { it.copy(bottomBarUiStyle = value) }
-
     fun setFloatingBottomBar(value: Boolean) = updateThemeSettings { it.copy(floatingBottomBar = value) }
 
     fun setMiuixBlurEnabled(value: Boolean) = updateThemeSettings { it.copy(miuixBlurEnabled = value) }
@@ -3156,7 +3154,6 @@ data class AppState(
     val dynamicColor: Boolean get() = theme.dynamicColor
     val amoled: Boolean get() = theme.amoled
     val uiStyle: UiStyle get() = theme.uiStyle
-    val bottomBarUiStyle: UiStyle get() = theme.bottomBarUiStyle
     val bottomBarStyle: BottomBarStyle get() = theme.bottomBarStyle
     val floatingBottomBar: Boolean get() = theme.floatingBottomBar
     val miuixBlurEnabled: Boolean get() = theme.miuixBlurEnabled

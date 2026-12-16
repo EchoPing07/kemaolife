@@ -1,6 +1,5 @@
 package com.github.echoping07.kemaolife.ui
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,12 +26,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,14 +52,9 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.squircle.squircleBackground
-import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val ACADEMIC_TAB_INDEX = 2
-
-// 淘宝 / 拼多多官方品牌渐变色（与 res/drawable/ic_shortcut_*_bg.xml 保持一致，不走主题染色）。
-private val TaobaoGradientColors = listOf(Color(0xFFFF8524), Color(0xFFFF4F00))
-private val PinduoduoGradientColors = listOf(Color(0xFFF74E42), Color(0xFFD9261E))
 
 private data class ServiceBadgeSpec(
     val text: String,
@@ -72,11 +63,11 @@ private data class ServiceBadgeSpec(
 )
 
 /**
- * Tab 3 · 服务核心门面（双风格独立实现，docs/安卓移动端ui重构.md §5.3）：
- * - 三分组：教务系统（课程成绩 / 空教室 / 十项全能）、图书馆系统（馆藏找书 / 馆藏借阅 / 个人书架）、快递身份码（淘宝 / 拼多多）；
- * - Miuix 侧：`SmallTitle + Card + ArrowPreference` + 40dp 饱和超椭圆图标底托 + `endActions` 摘要；
- * - MD3E 侧：组外标题 + 2dp 窄缝分组列表 + 按业务域统一异形（教务 `Cookie9Sided` / 图书馆 `Arch`）+ `*Emphasized` 摘要或语义胶囊；
- * - 快递身份码左右热区物理拆分：左侧主热区走 `PickupCode` 深链回退链，右侧独立 48×48dp「添加到桌面」`IconButton`，互不嵌套；
+ * Tab 3 · 服务核心门面（双风格独立实现）：
+ * - 三分组：教务（课程成绩 / 空教室 / 十项全能）、图书馆（馆藏找书 / 馆藏借阅 / 个人书架）、快递取件（淘宝 / 拼多多）；
+ * - Miuix 侧：`SmallTitle + Card + ArrowPreference` + 40dp 饱和超椭圆图标底托；
+ * - MD3E 侧：组外标题 + 2dp 窄缝分组列表 + 按业务域统一异形（教务 `Cookie9Sided` / 图书馆 `Arch` / 快递取件 `Clover4Leaf`）；
+ * - 快递取件左右热区物理拆分：左侧主热区走 `PickupCode` 深链回退链，右侧独立 48×48dp「添加到桌面」`IconButton`，互不嵌套；
  * - 响应 `LocalTabReselectEvent` 平滑滚回列表顶部。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -122,7 +113,6 @@ internal fun AcademicScreen(
         missingEduCreds -> stringResource(R.string.academic_grades_missing_account)
         else -> stringResource(R.string.academic_grades_subtitle)
     }
-    val gradesEndText = gradesReport?.let { "GPA ${formatGpa(it.summary.gpa)}" }
 
     val classroomSummary = if (missingEduCreds) {
         stringResource(R.string.academic_grades_missing_account)
@@ -143,10 +133,6 @@ internal fun AcademicScreen(
         }
         missingEduCreds -> stringResource(R.string.academic_grades_missing_account)
         else -> stringResource(R.string.academic_tenskills_subtitle)
-    }
-    val tenSkillsEndText = tenSkillsReport?.let {
-        val totalModules = if (it.summary.moduleCount > 0) it.summary.moduleCount else 5
-        "${it.summary.metCount}/$totalModules"
     }
 
     val loansReport = state.libraryLoans
@@ -202,7 +188,6 @@ internal fun AcademicScreen(
         missingLibraryCreds -> "需先在「设置 → 图书馆」配置账号与密码"
         else -> "管理个人收藏书架与架内书目"
     }
-    val shelvesEndText = shelvesReport?.takeIf { it.shelfCount > 0 }?.let { "${it.shelfCount} 个" }
 
     val taobaoFullTitle = stringResource(R.string.shortcut_pickup_taobao_label)
     val taobaoShortTitle = stringResource(R.string.pickup_taobao)
@@ -218,11 +203,11 @@ internal fun AcademicScreen(
     ) {
         when (uiStyle) {
             UiStyle.MIUIX -> {
-                // 分组 1：教务系统
+                // 分组 1：教务
                 item(key = "miuix_edu_group", contentType = "group") {
                     val eduBg = MiuixTheme.colorScheme.primary
                     val eduFg = MiuixTheme.colorScheme.onPrimary
-                    SmallTitle(text = "教务系统")
+                    SmallTitle(text = "教务")
                     MiuixCard(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -238,11 +223,6 @@ internal fun AcademicScreen(
                                     containerColor = eduBg,
                                     contentColor = eduFg,
                                 )
-                            },
-                            endActions = {
-                                if (!gradesEndText.isNullOrBlank()) {
-                                    MiuixEndSummaryText(text = gradesEndText)
-                                }
                             },
                             onClick = onOpenGrades,
                         )
@@ -268,21 +248,16 @@ internal fun AcademicScreen(
                                     contentColor = eduFg,
                                 )
                             },
-                            endActions = {
-                                if (!tenSkillsEndText.isNullOrBlank()) {
-                                    MiuixEndSummaryText(text = tenSkillsEndText)
-                                }
-                            },
                             onClick = onOpenTenSkills,
                         )
                     }
                 }
 
-                // 分组 2：图书馆系统（三独立入口）
+                // 分组 2：图书馆（三独立入口）
                 item(key = "miuix_lib_group", contentType = "group") {
                     val libBg = semantic.info
                     val libFg = semantic.onInfo
-                    SmallTitle(text = "图书馆系统")
+                    SmallTitle(text = "图书馆")
                     MiuixCard(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -332,19 +307,16 @@ internal fun AcademicScreen(
                                     contentColor = libFg,
                                 )
                             },
-                            endActions = {
-                                if (!shelvesEndText.isNullOrBlank()) {
-                                    MiuixEndSummaryText(text = shelvesEndText)
-                                }
-                            },
                             onClick = onOpenLibraryShelves,
                         )
                     }
                 }
 
-                // 分组 3：快递身份码（自定义物理拆分热区行，避免整行点击与尾按钮事件冲突）
+                // 分组 3：快递取件（自定义物理拆分热区行，图标底托与教务保持同主题主色）
                 item(key = "miuix_pickup_group", contentType = "group") {
-                    SmallTitle(text = "快递身份码")
+                    val pickupBg = MiuixTheme.colorScheme.primary
+                    val pickupFg = MiuixTheme.colorScheme.onPrimary
+                    SmallTitle(text = "快递取件")
                     MiuixCard(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -354,8 +326,9 @@ internal fun AcademicScreen(
                         MiuixPickupSplitRow(
                             title = taobaoFullTitle,
                             subtitle = pickupHint,
-                            iconRes = R.drawable.ic_shortcut_taobao_fg,
-                            gradientColors = TaobaoGradientColors,
+                            icon = TabIcons.BrandTaobao,
+                            containerColor = pickupBg,
+                            contentColor = pickupFg,
                             onOpen = { openPickupCode(context, PickupDestination.TAOBAO, taobaoShortTitle) },
                             onPinShortcut = { pinPickupShortcut(context, PickupDestination.TAOBAO) },
                         )
@@ -369,8 +342,9 @@ internal fun AcademicScreen(
                         MiuixPickupSplitRow(
                             title = pddFullTitle,
                             subtitle = pickupHint,
-                            iconRes = R.drawable.ic_shortcut_pinduoduo_fg,
-                            gradientColors = PinduoduoGradientColors,
+                            icon = TabIcons.BrandPinduoduo,
+                            containerColor = pickupBg,
+                            contentColor = pickupFg,
                             onOpen = { openPickupCode(context, PickupDestination.PINDUODUO, pddShortTitle) },
                             onPinShortcut = { pinPickupShortcut(context, PickupDestination.PINDUODUO) },
                         )
@@ -379,10 +353,10 @@ internal fun AcademicScreen(
             }
 
             UiStyle.M3E -> {
-                // 分组 1：教务系统（3 项统一 MaterialShapes.Cookie9Sided + primaryContainer）
+                // 分组 1：教务（3 项统一 MaterialShapes.Cookie9Sided + primaryContainer）
                 item(key = "m3e_edu_group", contentType = "group") {
                     val eduShape = MaterialShapes.Cookie9Sided.toShape()
-                    StyleSectionHeader(title = "教务系统")
+                    StyleSectionHeader(title = "教务")
                     StyleGroupCard {
                         M3EServiceRow(
                             title = stringResource(R.string.academic_grades_title),
@@ -392,9 +366,6 @@ internal fun AcademicScreen(
                             iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             position = GroupPosition.FIRST,
-                            endContent = gradesEndText?.let { text ->
-                                { M3EEndEmphasizedText(text = text) }
-                            },
                             onClick = onOpenGrades,
                         )
                         M3EServiceRow(
@@ -415,18 +386,15 @@ internal fun AcademicScreen(
                             iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             position = GroupPosition.LAST,
-                            endContent = tenSkillsEndText?.let { text ->
-                                { M3EEndEmphasizedText(text = text) }
-                            },
                             onClick = onOpenTenSkills,
                         )
                     }
                 }
 
-                // 分组 2：图书馆系统（3 项统一 MaterialShapes.Arch + secondaryContainer）
+                // 分组 2：图书馆（3 项统一 MaterialShapes.Arch + secondaryContainer）
                 item(key = "m3e_lib_group", contentType = "group") {
                     val libShape = MaterialShapes.Arch.toShape()
-                    StyleSectionHeader(title = "图书馆系统")
+                    StyleSectionHeader(title = "图书馆")
                     StyleGroupCard {
                         M3EServiceRow(
                             title = "馆藏找书",
@@ -465,23 +433,23 @@ internal fun AcademicScreen(
                             iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                             iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             position = GroupPosition.LAST,
-                            endContent = shelvesEndText?.let { text ->
-                                { M3EEndEmphasizedText(text = text) }
-                            },
                             onClick = onOpenLibraryShelves,
                         )
                     }
                 }
 
-                // 分组 3：快递身份码（左右热区物理拆分，互不嵌套或双触发）
+                // 分组 3：快递取件（2 项统一 MaterialShapes.Clover4Leaf + primaryContainer，与教务同主题色系，左右热区物理拆分）
                 item(key = "m3e_pickup_group", contentType = "group") {
-                    StyleSectionHeader(title = "快递身份码")
+                    val pickupShape = MaterialShapes.Clover4Leaf.toShape()
+                    StyleSectionHeader(title = "快递取件")
                     StyleGroupCard {
                         M3EPickupSplitRow(
                             title = taobaoFullTitle,
                             subtitle = pickupHint,
-                            iconRes = R.drawable.ic_shortcut_taobao_fg,
-                            gradientColors = TaobaoGradientColors,
+                            icon = TabIcons.BrandTaobao,
+                            iconShape = pickupShape,
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             position = GroupPosition.FIRST,
                             onOpen = { openPickupCode(context, PickupDestination.TAOBAO, taobaoShortTitle) },
                             onPinShortcut = { pinPickupShortcut(context, PickupDestination.TAOBAO) },
@@ -489,8 +457,10 @@ internal fun AcademicScreen(
                         M3EPickupSplitRow(
                             title = pddFullTitle,
                             subtitle = pickupHint,
-                            iconRes = R.drawable.ic_shortcut_pinduoduo_fg,
-                            gradientColors = PinduoduoGradientColors,
+                            icon = TabIcons.BrandPinduoduo,
+                            iconShape = pickupShape,
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             position = GroupPosition.LAST,
                             onOpen = { openPickupCode(context, PickupDestination.PINDUODUO, pddShortTitle) },
                             onPinShortcut = { pinPickupShortcut(context, PickupDestination.PINDUODUO) },
@@ -525,23 +495,12 @@ private fun MiuixServiceIconBadge(
 }
 
 @Composable
-private fun MiuixEndSummaryText(text: String) {
-    MiuixText(
-        text = text,
-        style = MiuixTheme.textStyles.footnote1,
-        fontWeight = FontWeight.Medium,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
-
-@Composable
 private fun MiuixPickupSplitRow(
     title: String,
     subtitle: String,
-    @DrawableRes iconRes: Int,
-    gradientColors: List<Color>,
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color,
     onOpen: () -> Unit,
     onPinShortcut: () -> Unit,
 ) {
@@ -562,15 +521,14 @@ private fun MiuixPickupSplitRow(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .squircleClip(cornerRadius = 12.dp)
-                    .background(Brush.linearGradient(gradientColors)),
+                    .squircleBackground(color = containerColor, cornerRadius = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 MiuixIcon(
-                    painter = painterResource(iconRes),
+                    imageVector = icon,
                     contentDescription = null,
-                    tint = Color.Unspecified,
-                    modifier = Modifier.fillMaxSize(),
+                    tint = contentColor,
+                    modifier = Modifier.size(21.dp),
                 )
             }
             Spacer(Modifier.width(14.dp))
@@ -680,24 +638,14 @@ private fun M3EServiceRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun M3EEndEmphasizedText(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLargeEmphasized,
-        color = MaterialTheme.colorScheme.primary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
-
 @Composable
 private fun M3EPickupSplitRow(
     title: String,
     subtitle: String,
-    @DrawableRes iconRes: Int,
-    gradientColors: List<Color>,
+    icon: ImageVector,
+    iconShape: Shape,
+    iconContainerColor: Color,
+    iconContentColor: Color,
     position: GroupPosition,
     onOpen: () -> Unit,
     onPinShortcut: () -> Unit,
@@ -723,15 +671,15 @@ private fun M3EPickupSplitRow(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Brush.linearGradient(gradientColors)),
+                        .clip(iconShape)
+                        .background(iconContainerColor),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        painter = painterResource(iconRes),
+                        imageVector = icon,
                         contentDescription = null,
-                        tint = Color.Unspecified,
-                        modifier = Modifier.fillMaxSize(),
+                        tint = iconContentColor,
+                        modifier = Modifier.size(21.dp),
                     )
                 }
                 Spacer(Modifier.width(14.dp))

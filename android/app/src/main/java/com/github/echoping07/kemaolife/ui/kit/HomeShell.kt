@@ -128,7 +128,7 @@ internal fun HomeShell(
     }
 
     val miuixBlurActive = LocalMiuixBlurActive.current
-    val needShellBackdrop = theme.bottomBarUiStyle == UiStyle.MIUIX && miuixBlurActive
+    val needShellBackdrop = theme.uiStyle == UiStyle.MIUIX && miuixBlurActive
     val shellBackdrop = rememberKitBackdrop(
         enabled = needShellBackdrop,
         backgroundColor = surfaceColor,

@@ -130,8 +130,6 @@ internal fun LibraryLoansScreen(
         subtitle = subtitle,
         onBack = onBack,
         listState = listState,
-        isRefreshing = state.librarySyncing,
-        onRefresh = viewModel::refreshLibrary,
         actions = {
             LibraryRefreshTopAction(
                 loading = state.librarySyncing || state.libraryLoading,

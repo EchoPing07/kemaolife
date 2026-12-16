@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -79,7 +77,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -106,6 +103,7 @@ import com.github.echoping07.kemaolife.ui.kit.StyleGroupItem
 import com.github.echoping07.kemaolife.ui.kit.StyleLoadingIndicator
 import com.github.echoping07.kemaolife.ui.kit.m3eGroupShape
 import com.github.echoping07.kemaolife.ui.kit.recordKitBackdrop
+import com.github.echoping07.kemaolife.ui.kit.rememberDynamicContentPadding
 import com.github.echoping07.kemaolife.ui.kit.rememberKitBackdrop
 import com.github.echoping07.kemaolife.ui.kit.styleVerticalScrollBar
 import com.github.echoping07.kemaolife.ui.theme.LocalAppSemanticColors
@@ -239,7 +237,6 @@ private fun TenSkillsMiuixScreen(
     onDetailCleared: () -> Unit,
 ) {
     val listState = rememberLazyListState()
-    val layoutDirection = LocalLayoutDirection.current
     val blurActive = LocalMiuixBlurActive.current
     val surfaceColor = MiuixTheme.colorScheme.surface
     val pageBackdrop = rememberKitBackdrop(enabled = blurActive, backgroundColor = surfaceColor)
@@ -295,14 +292,11 @@ private fun TenSkillsMiuixScreen(
             }
         },
     ) { innerPadding ->
-        val listContentPadding = remember(innerPadding, layoutDirection) {
-            PaddingValues(
-                start = innerPadding.calculateStartPadding(layoutDirection),
-                top = innerPadding.calculateTopPadding() + 8.dp,
-                end = innerPadding.calculateEndPadding(layoutDirection),
-                bottom = innerPadding.calculateBottomPadding() + 24.dp,
-            )
-        }
+        val listContentPadding = rememberDynamicContentPadding(
+            innerPadding = innerPadding,
+            extraTop = 8.dp,
+            extraBottom = 24.dp,
+        )
 
         Box(
             modifier = Modifier
@@ -1397,7 +1391,6 @@ private fun TenSkillsM3EScreen(
     onDismissDetail: () -> Unit,
 ) {
     val listState = rememberLazyListState()
-    val layoutDirection = LocalLayoutDirection.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val title = stringResource(R.string.academic_tenskills_title)
 
@@ -1453,14 +1446,13 @@ private fun TenSkillsM3EScreen(
             )
         },
     ) { innerPadding ->
-        val listContentPadding = remember(innerPadding, layoutDirection) {
-            PaddingValues(
-                start = innerPadding.calculateStartPadding(layoutDirection) + 16.dp,
-                top = innerPadding.calculateTopPadding() + 8.dp,
-                end = innerPadding.calculateEndPadding(layoutDirection) + 16.dp,
-                bottom = innerPadding.calculateBottomPadding() + 24.dp,
-            )
-        }
+        val listContentPadding = rememberDynamicContentPadding(
+            innerPadding = innerPadding,
+            extraStart = 16.dp,
+            extraTop = 8.dp,
+            extraEnd = 16.dp,
+            extraBottom = 24.dp,
+        )
 
         Box(
             modifier = Modifier
@@ -1601,7 +1593,7 @@ private fun TenSkillsM3ERefreshButton(
     IconButton(onClick = onClick, enabled = !loading) {
         when {
             loading -> StyleLoadingIndicator(
-                inlineButton = true,
+                inlineButton = false,
                 color = MaterialTheme.colorScheme.primary,
                 size = 20.dp,
             )

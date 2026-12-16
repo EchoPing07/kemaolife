@@ -6,10 +6,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator as M3CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearProgressIndicator as M3LinearProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
@@ -38,9 +38,10 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 双风格不确定态加载指示器：
- * - 按钮内部小尺寸（`inlineButton = true`）：MD3E 严守使用扁平无轨道 `CircularProgressIndicator(trackColor = Transparent)`，
- *   与按钮前景同色，绝不在按钮内放 `LoadingIndicator` 或波浪；
- * - 独立短等待（`inlineButton = false`）：MD3E 使用官方 `LoadingIndicator`，Miuix 使用 `InfiniteProgressIndicator`；
+ * - 按钮内部小尺寸（`inlineButton = true`）：MD3E 使用扁平无轨道 `CircularProgressIndicator(trackColor = Transparent)`，
+ *   与按钮前景同色；
+ * - 独立等待（`inlineButton = false`）：MD3E 使用官方波浪线条圆环 `CircularWavyProgressIndicator`，
+ *   Miuix 保持原生 `InfiniteProgressIndicator`；
  * - 系统关闭动画（`!animationsEnabled()`）时全部退化为静态圆弧。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -108,10 +109,25 @@ internal fun StyleLoadingIndicator(
                     strokeWidth = 2.dp,
                 )
             } else {
-                LoadingIndicator(
-                    modifier = modifier.size(size),
-                    color = color ?: MaterialTheme.colorScheme.primary,
-                )
+                val resolvedColor = color ?: MaterialTheme.colorScheme.primary
+                if (size < 28.dp) {
+                    val strokeWidthDp = if (size <= 22.dp) 2.2.dp else 2.8.dp
+                    val strokePx = with(LocalDensity.current) { strokeWidthDp.toPx() }
+                    val wavyStroke = remember(strokePx) { Stroke(width = strokePx, cap = StrokeCap.Round) }
+                    CircularWavyProgressIndicator(
+                        modifier = modifier.size(size),
+                        color = resolvedColor,
+                        stroke = wavyStroke,
+                        trackStroke = wavyStroke,
+                        gapSize = 2.dp,
+                        wavelength = if (size <= 22.dp) 9.dp else 11.dp,
+                    )
+                } else {
+                    CircularWavyProgressIndicator(
+                        modifier = modifier.size(size),
+                        color = resolvedColor,
+                    )
+                }
             }
         }
     }

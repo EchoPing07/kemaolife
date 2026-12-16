@@ -14,17 +14,17 @@ const val DEFAULT_CUSTOM_THEME_COLOR: Int = 0xFF26A69A.toInt()
 /** 莫奈取色的唯一默认来源；偏好里已显式存过 false 时仍以本机值为准。 */
 const val DEFAULT_DYNAMIC_COLOR = true
 
-/** 界面设计风格：Miuix（默认）或 Material 3 Expressive。 */
+/** 界面设计风格：Material 3 Expressive（默认）或 Miuix。 */
 enum class UiStyle {
     MIUIX,
     M3E,
 }
 
 /**
- * 派生底栏形态（由 `bottomBarUiStyle` × `floatingBottomBar` 自然组合产生）。
+ * 派生底栏形态（由全局 `uiStyle` × `floatingBottomBar` 自然组合产生，底栏风格随界面风格变化）。
  *
- * 持久化层按两项独立设置存储；HomeShell、底栏渲染、SnackbarHost 避让高度与单测
- * 统一消费此派生枚举，避免各处重复拼装四分支判断。
+ * HomeShell、底栏渲染、SnackbarHost 避让高度与单测统一消费此派生枚举，
+ * 避免各处重复拼装四分支判断。
  */
 enum class BottomBarStyle {
     MIUIX_FLOATING,
@@ -33,11 +33,8 @@ enum class BottomBarStyle {
     M3E_DOCKED,
 }
 
-/** 全局界面风格的唯一默认来源：新装默认 Miuix。 */
-val DEFAULT_UI_STYLE: UiStyle = UiStyle.MIUIX
-
-/** 底栏风格的唯一默认来源：与全局界面风格解耦，新装默认 Miuix。 */
-val DEFAULT_BOTTOM_BAR_UI_STYLE: UiStyle = UiStyle.MIUIX
+/** 全局界面风格的唯一默认来源：新装默认 MD3 Expressive。 */
+val DEFAULT_UI_STYLE: UiStyle = UiStyle.M3E
 
 /** 悬浮底栏的唯一默认来源：默认开启，可在「设置 → 外观」切回贴底导航栏。 */
 const val DEFAULT_FLOATING_BOTTOM_BAR = true
@@ -58,20 +55,19 @@ data class ThemeSettings(
     val dynamicColor: Boolean = DEFAULT_DYNAMIC_COLOR,
     val amoled: Boolean = false,
     val uiStyle: UiStyle = DEFAULT_UI_STYLE,
-    val bottomBarUiStyle: UiStyle = DEFAULT_BOTTOM_BAR_UI_STYLE,
     val floatingBottomBar: Boolean = DEFAULT_FLOATING_BOTTOM_BAR,
     val miuixBlurEnabled: Boolean = DEFAULT_MIUIX_BLUR_ENABLED,
     val showBottomBarLabels: Boolean = DEFAULT_SHOW_BOTTOM_BAR_LABELS,
     val predictiveBackEnabled: Boolean = DEFAULT_PREDICTIVE_BACK,
     val customThemeColor: Int = DEFAULT_CUSTOM_THEME_COLOR,
 ) {
-    /** 派生底栏 4 组合形态，供 HomeShell、底栏渲染与 SnackbarHost 避让统一消费。 */
+    /** 派生底栏形态（底栏风格始终跟随全局 `uiStyle`），供 HomeShell、底栏渲染与 SnackbarHost 避让统一消费。 */
     val bottomBarStyle: BottomBarStyle
-        get() = resolveBottomBarStyle(bottomBarUiStyle, floatingBottomBar)
+        get() = resolveBottomBarStyle(uiStyle, floatingBottomBar)
 
-    /** 任意页面或底栏使用 Miuix 风格时，Miuix 模糊管线才具备启用意义。 */
+    /** 仅当界面风格为 Miuix 时，Miuix 模糊管线才具备启用意义。 */
     val usesMiuixChrome: Boolean
-        get() = uiStyle == UiStyle.MIUIX || bottomBarUiStyle == UiStyle.MIUIX
+        get() = uiStyle == UiStyle.MIUIX
 }
 
 private val supportedThemeColors = setOf(
@@ -107,16 +103,16 @@ fun normalizeThemeMode(value: String?): String = when (value?.trim()?.uppercase(
     else -> THEME_MODE_SYSTEM
 }
 
-/** 损坏或未知的界面风格回落默认值（MIUIX），保证旧数据与未来版本安全降级。 */
+/** 损坏或未知的界面风格回落默认值（M3E），保证旧数据与未来版本安全降级。 */
 fun normalizeUiStyle(value: String?): UiStyle = when (value?.trim()?.uppercase()) {
     UiStyle.M3E.name -> UiStyle.M3E
     UiStyle.MIUIX.name -> UiStyle.MIUIX
     else -> DEFAULT_UI_STYLE
 }
 
-/** 将「底栏风格」与「悬浮底栏开关」映射为统一的 4 组合底栏枚举。 */
-fun resolveBottomBarStyle(bottomBarUiStyle: UiStyle, floatingBottomBar: Boolean): BottomBarStyle =
-    when (bottomBarUiStyle) {
+/** 将界面风格与「悬浮底栏开关」映射为统一的底栏枚举。 */
+fun resolveBottomBarStyle(uiStyle: UiStyle, floatingBottomBar: Boolean): BottomBarStyle =
+    when (uiStyle) {
         UiStyle.MIUIX -> if (floatingBottomBar) BottomBarStyle.MIUIX_FLOATING else BottomBarStyle.MIUIX_DOCKED
         UiStyle.M3E -> if (floatingBottomBar) BottomBarStyle.M3E_FLOATING else BottomBarStyle.M3E_DOCKED
     }

@@ -143,8 +143,6 @@ internal fun LibraryShelvesScreen(
         onBack = onBack,
         listState = listState,
         bottomContentPadding = 92.dp,
-        isRefreshing = state.librarySyncing,
-        onRefresh = viewModel::refreshLibrary,
         actions = {
             LibraryRefreshTopAction(
                 loading = state.librarySyncing || state.libraryLoading,

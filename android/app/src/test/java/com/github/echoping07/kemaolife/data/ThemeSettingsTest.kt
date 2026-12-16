@@ -16,8 +16,7 @@ class ThemeSettingsTest {
                 themeMode = "SYSTEM",
                 dynamicColor = true,
                 amoled = false,
-                uiStyle = UiStyle.MIUIX,
-                bottomBarUiStyle = UiStyle.MIUIX,
+                uiStyle = UiStyle.M3E,
                 floatingBottomBar = true,
                 miuixBlurEnabled = true,
                 showBottomBarLabels = true,
@@ -30,44 +29,40 @@ class ThemeSettingsTest {
 
     @Test
     fun uiStyleAndBottomBarStyleDefaultsAndNormalization() {
-        assertEquals(UiStyle.MIUIX, DEFAULT_UI_STYLE)
-        assertEquals(UiStyle.MIUIX, DEFAULT_BOTTOM_BAR_UI_STYLE)
-        assertEquals(UiStyle.MIUIX, ThemeSettings().uiStyle)
-        assertEquals(UiStyle.MIUIX, ThemeSettings().bottomBarUiStyle)
-        assertEquals(BottomBarStyle.MIUIX_FLOATING, ThemeSettings().bottomBarStyle)
+        assertEquals(UiStyle.M3E, DEFAULT_UI_STYLE)
+        assertEquals(UiStyle.M3E, ThemeSettings().uiStyle)
+        assertEquals(BottomBarStyle.M3E_FLOATING, ThemeSettings().bottomBarStyle)
+        assertFalse(ThemeSettings().usesMiuixChrome)
 
         assertEquals(UiStyle.M3E, normalizeUiStyle("M3E"))
         assertEquals(UiStyle.M3E, normalizeUiStyle(" m3e "))
         assertEquals(UiStyle.MIUIX, normalizeUiStyle("MIUIX"))
         assertEquals(UiStyle.MIUIX, normalizeUiStyle(" miuix "))
         listOf(null, "", "  ", "LEGACY", "HYPEROS").forEach {
-            assertEquals(UiStyle.MIUIX, normalizeUiStyle(it))
+            assertEquals(UiStyle.M3E, normalizeUiStyle(it))
         }
     }
 
     @Test
-    fun bottomBarStyleDerivesAllFourCombinationsIndependentlyOfUiStyle() {
+    fun bottomBarStyleFollowsUiStyleAndFloatingToggle() {
         assertEquals(BottomBarStyle.MIUIX_FLOATING, resolveBottomBarStyle(UiStyle.MIUIX, floatingBottomBar = true))
         assertEquals(BottomBarStyle.MIUIX_DOCKED, resolveBottomBarStyle(UiStyle.MIUIX, floatingBottomBar = false))
         assertEquals(BottomBarStyle.M3E_FLOATING, resolveBottomBarStyle(UiStyle.M3E, floatingBottomBar = true))
         assertEquals(BottomBarStyle.M3E_DOCKED, resolveBottomBarStyle(UiStyle.M3E, floatingBottomBar = false))
 
-        // 切换全局 uiStyle 不影响独立配置的底栏组合。
-        val mixed = ThemeSettings(
-            uiStyle = UiStyle.M3E,
-            bottomBarUiStyle = UiStyle.MIUIX,
+        val miuixDocked = ThemeSettings(
+            uiStyle = UiStyle.MIUIX,
             floatingBottomBar = false,
         )
-        assertEquals(BottomBarStyle.MIUIX_DOCKED, mixed.bottomBarStyle)
-        assertTrue(mixed.usesMiuixChrome)
+        assertEquals(BottomBarStyle.MIUIX_DOCKED, miuixDocked.bottomBarStyle)
+        assertTrue(miuixDocked.usesMiuixChrome)
 
-        val pureM3e = ThemeSettings(
+        val m3eFloating = ThemeSettings(
             uiStyle = UiStyle.M3E,
-            bottomBarUiStyle = UiStyle.M3E,
             floatingBottomBar = true,
         )
-        assertEquals(BottomBarStyle.M3E_FLOATING, pureM3e.bottomBarStyle)
-        assertFalse(pureM3e.usesMiuixChrome)
+        assertEquals(BottomBarStyle.M3E_FLOATING, m3eFloating.bottomBarStyle)
+        assertFalse(m3eFloating.usesMiuixChrome)
     }
 
     @Test

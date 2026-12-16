@@ -7,8 +7,8 @@ class ThemePreferences(context: Context) {
     private val preferences = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
 
     /**
-     * 一次读取全部外观偏好；键缺失时回落全局默认，旧键（如 `continuous_corners`）静默忽略，
-     * 不做旧版本迁移。
+     * 一次读取全部外观偏好；键缺失时回落全局默认，历史废弃键（如 `continuous_corners`、
+     * `bottom_bar_ui_style`）静默忽略，不做旧版本迁移。
      */
     fun loadSettings(): ThemeSettings = ThemeSettings(
         themeColor = normalizeThemeColor(preferences.getString(KEY_THEME, DEFAULT_THEME_COLOR)),
@@ -17,9 +17,6 @@ class ThemePreferences(context: Context) {
         dynamicColor = preferences.getBoolean(KEY_DYNAMIC_COLOR, DEFAULT_DYNAMIC_COLOR),
         amoled = preferences.getBoolean(KEY_AMOLED, false),
         uiStyle = normalizeUiStyle(preferences.getString(KEY_UI_STYLE, DEFAULT_UI_STYLE.name)),
-        bottomBarUiStyle = normalizeUiStyle(
-            preferences.getString(KEY_BOTTOM_BAR_UI_STYLE, DEFAULT_BOTTOM_BAR_UI_STYLE.name),
-        ),
         floatingBottomBar = preferences.getBoolean(KEY_FLOATING_BOTTOM_BAR, DEFAULT_FLOATING_BOTTOM_BAR),
         miuixBlurEnabled = preferences.getBoolean(KEY_MIUIX_BLUR_ENABLED, DEFAULT_MIUIX_BLUR_ENABLED),
         showBottomBarLabels = preferences.getBoolean(
@@ -41,7 +38,6 @@ class ThemePreferences(context: Context) {
             .putBoolean(KEY_DYNAMIC_COLOR, settings.dynamicColor)
             .putBoolean(KEY_AMOLED, settings.amoled)
             .putString(KEY_UI_STYLE, settings.uiStyle.name)
-            .putString(KEY_BOTTOM_BAR_UI_STYLE, settings.bottomBarUiStyle.name)
             .putBoolean(KEY_FLOATING_BOTTOM_BAR, settings.floatingBottomBar)
             .putBoolean(KEY_MIUIX_BLUR_ENABLED, settings.miuixBlurEnabled)
             .putBoolean(KEY_SHOW_BOTTOM_BAR_LABELS, settings.showBottomBarLabels)
@@ -56,7 +52,6 @@ class ThemePreferences(context: Context) {
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
         const val KEY_AMOLED = "amoled"
         const val KEY_UI_STYLE = "ui_style"
-        const val KEY_BOTTOM_BAR_UI_STYLE = "bottom_bar_ui_style"
         const val KEY_FLOATING_BOTTOM_BAR = "floating_bottom_bar"
         const val KEY_MIUIX_BLUR_ENABLED = "miuix_blur_enabled"
         const val KEY_SHOW_BOTTOM_BAR_LABELS = "show_bottom_bar_labels"

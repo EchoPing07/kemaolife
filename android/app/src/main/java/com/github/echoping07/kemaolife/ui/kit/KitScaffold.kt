@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,19 +38,16 @@ import androidx.compose.material3.Scaffold as M3Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.nonInteractiveScrollbar
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.UiStyle
@@ -62,7 +57,6 @@ import com.github.echoping07.kemaolife.ui.theme.LocalUiStyle
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
 import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
@@ -74,6 +68,37 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /** 全应用统一的竖屏最大内容宽度约束（避免大屏横向拉伸过宽）。 */
 internal val KitMaxContentWidth: Dp = 600.dp
+
+/**
+ * 将 `Scaffold` 传入的可变 `innerPadding`（`ScaffoldLayout$contentPadding$1$1`）包装为惰性代理：
+ * `innerPadding` 对象引用跨帧不变、仅内部 `MutableState` 随顶栏折叠动态更新；
+ * 禁止用 `remember(innerPadding) { PaddingValues(top = innerPadding.calculateTopPadding(), ...) }`
+ * 拍成静态快照，否则顶栏折叠时列表顶部留白会锁死在首帧展开高度。
+ */
+@Composable
+internal fun rememberDynamicContentPadding(
+    innerPadding: PaddingValues,
+    extraStart: Dp = 0.dp,
+    extraTop: Dp = 0.dp,
+    extraEnd: Dp = 0.dp,
+    extraBottom: Dp = 0.dp,
+): PaddingValues = remember(innerPadding, extraStart, extraTop, extraEnd, extraBottom) {
+    object : PaddingValues {
+        override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp =
+            innerPadding.calculateLeftPadding(layoutDirection) +
+                if (layoutDirection == LayoutDirection.Ltr) extraStart else extraEnd
+
+        override fun calculateTopPadding(): Dp =
+            innerPadding.calculateTopPadding() + extraTop
+
+        override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp =
+            innerPadding.calculateRightPadding(layoutDirection) +
+                if (layoutDirection == LayoutDirection.Ltr) extraEnd else extraStart
+
+        override fun calculateBottomPadding(): Dp =
+            innerPadding.calculateBottomPadding() + extraBottom
+    }
+}
 
 /**
  * 统一竖向滚动条修饰符：
@@ -271,10 +296,10 @@ internal fun StyleCollapsingScaffold(
 }
 
 /**
- * 双风格折叠顶栏懒加载列表骨架（`LazyColumn` + 可选下拉刷新）：
- * - Miuix 接入 `PullToRefresh` 时严守**默认列表托管拓扑**：`PullToRefresh(topAppBarScrollBehavior = null)`，
- *   由内层 `LazyColumn` 独占 `overScrollVertical` 与 `scrollBehavior.nestedScrollConnection`，不双重挂载；
- * - MD3E 接入官方 `PullToRefreshBox` + `rememberPullToRefreshState()` + `PullToRefreshDefaults.LoadingIndicator`。
+ * 双风格折叠顶栏懒加载列表骨架（`LazyColumn`）：
+ * - Miuix：页面级 `Scaffold` + `BlurredBar` + `TopAppBar` + `MiuixScrollBehavior`，由内层 `LazyColumn`
+ *   托管 `scrollEndHaptic` + `overScrollVertical` + `nestedScroll`；
+ * - MD3E：`Scaffold` + 官方 `LargeFlexibleTopAppBar` + `TopAppBarDefaults.exitUntilCollapsedScrollBehavior()`。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -286,14 +311,9 @@ internal fun StyleLazyScaffold(
     actions: @Composable RowScope.() -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     bottomContentPadding: Dp = 24.dp,
-    isRefreshing: Boolean? = null,
-    onRefresh: (() -> Unit)? = null,
     floatingActionButton: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
-    val layoutDirection = LocalLayoutDirection.current
-    val refreshEnabled = isRefreshing != null && onRefresh != null
-
     when (LocalUiStyle.current) {
         UiStyle.MIUIX -> {
             val blurActive = LocalMiuixBlurActive.current
@@ -337,14 +357,10 @@ internal fun StyleLazyScaffold(
                 },
                 floatingActionButton = { floatingActionButton?.invoke() },
             ) { innerPadding ->
-                val listContentPadding = remember(innerPadding, bottomContentPadding, layoutDirection) {
-                    PaddingValues(
-                        start = innerPadding.calculateStartPadding(layoutDirection),
-                        top = innerPadding.calculateTopPadding(),
-                        end = innerPadding.calculateEndPadding(layoutDirection),
-                        bottom = innerPadding.calculateBottomPadding() + bottomContentPadding,
-                    )
-                }
+                val listContentPadding = rememberDynamicContentPadding(
+                    innerPadding = innerPadding,
+                    extraBottom = bottomContentPadding,
+                )
 
                 Box(
                     modifier = Modifier
@@ -353,44 +369,22 @@ internal fun StyleLazyScaffold(
                         .background(surfaceColor),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    val listBody: @Composable () -> Unit = {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .widthIn(max = KitMaxContentWidth)
-                                .styleVerticalScrollBar(scrollState = listState, trackPadding = listContentPadding)
-                                .scrollEndHaptic()
-                                .overScrollVertical(
-                                    onOffsetChanged = { scrollBehavior.state.overscrollOffset = it },
-                                )
-                                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                                .consumeWindowInsets(innerPadding),
-                            contentPadding = listContentPadding,
-                            overscrollEffect = null,
-                            content = content,
-                        )
-                    }
-
-                    if (refreshEnabled) {
-                        // 默认列表托管拓扑：topAppBarScrollBehavior 保持 null，由内层列表独占滚动链。
-                        PullToRefresh(
-                            isRefreshing = isRefreshing,
-                            onRefresh = onRefresh,
-                            contentPadding = innerPadding,
-                            topAppBarScrollBehavior = null,
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.TopCenter,
-                            ) {
-                                listBody()
-                            }
-                        }
-                    } else {
-                        listBody()
-                    }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = KitMaxContentWidth)
+                            .styleVerticalScrollBar(scrollState = listState, trackPadding = listContentPadding)
+                            .scrollEndHaptic()
+                            .overScrollVertical(
+                                onOffsetChanged = { scrollBehavior.state.overscrollOffset = it },
+                            )
+                            .nestedScroll(scrollBehavior.nestedScrollConnection)
+                            .consumeWindowInsets(innerPadding),
+                        contentPadding = listContentPadding,
+                        overscrollEffect = null,
+                        content = content,
+                    )
                 }
             }
         }
@@ -441,14 +435,10 @@ internal fun StyleLazyScaffold(
                 },
                 floatingActionButton = { floatingActionButton?.invoke() },
             ) { innerPadding ->
-                val listContentPadding = remember(innerPadding, bottomContentPadding, layoutDirection) {
-                    PaddingValues(
-                        start = innerPadding.calculateStartPadding(layoutDirection),
-                        top = innerPadding.calculateTopPadding(),
-                        end = innerPadding.calculateEndPadding(layoutDirection),
-                        bottom = innerPadding.calculateBottomPadding() + bottomContentPadding,
-                    )
-                }
+                val listContentPadding = rememberDynamicContentPadding(
+                    innerPadding = innerPadding,
+                    extraBottom = bottomContentPadding,
+                )
 
                 Box(
                     modifier = Modifier
@@ -456,46 +446,16 @@ internal fun StyleLazyScaffold(
                         .background(MaterialTheme.colorScheme.surface),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    val lazyList: @Composable () -> Unit = {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .widthIn(max = KitMaxContentWidth)
-                                .styleVerticalScrollBar(scrollState = listState, trackPadding = listContentPadding)
-                                .consumeWindowInsets(innerPadding),
-                            contentPadding = listContentPadding,
-                            content = content,
-                        )
-                    }
-
-                    if (refreshEnabled) {
-                        val pullState = rememberPullToRefreshState()
-                        PullToRefreshBox(
-                            isRefreshing = isRefreshing,
-                            onRefresh = onRefresh,
-                            state = pullState,
-                            indicator = {
-                                PullToRefreshDefaults.LoadingIndicator(
-                                    state = pullState,
-                                    isRefreshing = isRefreshing,
-                                    modifier = Modifier
-                                        .align(Alignment.TopCenter)
-                                        .padding(top = innerPadding.calculateTopPadding()),
-                                )
-                            },
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.TopCenter,
-                            ) {
-                                lazyList()
-                            }
-                        }
-                    } else {
-                        lazyList()
-                    }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = KitMaxContentWidth)
+                            .styleVerticalScrollBar(scrollState = listState, trackPadding = listContentPadding)
+                            .consumeWindowInsets(innerPadding),
+                        contentPadding = listContentPadding,
+                        content = content,
+                    )
                 }
             }
         }

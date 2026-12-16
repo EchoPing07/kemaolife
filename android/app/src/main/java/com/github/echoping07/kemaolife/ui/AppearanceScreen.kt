@@ -64,13 +64,13 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.min
 
 private val UiStyleSegmentLabels = listOf(
-    AppearanceText.UiStyleMiuix,
     AppearanceText.UiStyleM3E,
+    AppearanceText.UiStyleMiuix,
 )
 
 /**
  * 外观设置页内容（滚动与折叠顶栏由外层 `StyleCollapsingScaffold` 统一承载）：
- * - 分组 1「风格与导航」：界面风格、独立底栏风格、悬浮底栏、底栏文字标签、条件显示的顶底栏模糊；
+ * - 分组 1「风格与导航」：界面风格（底栏风格随界面风格联动）、悬浮底栏、底栏文字标签、条件显示的顶底栏模糊；
  * - 分组 2「显示与色彩」：莫奈取色（API < 31 置灰）、AMOLED 深色模式；
  * - 分组 3「主题色」：8 个 AOSP 预设圆环 + 自定义主题色入口；
  * - 颜色模式（系统/浅色/深色）保留在设置总览页，此处不重复放置。
@@ -82,7 +82,7 @@ internal fun AppearanceScreen(state: AppState, viewModel: AppViewModel) {
     val dynamicAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val dynamicActive = state.dynamicColor && dynamicAvailable
     val blurSupported = remember { isMiuixBlurSupported() }
-    val showBlurToggle = state.uiStyle == UiStyle.MIUIX || state.bottomBarUiStyle == UiStyle.MIUIX
+    val showBlurToggle = state.uiStyle == UiStyle.MIUIX
     val activeTheme = normalizeThemeColor(state.themeColor)
     val customSelected = activeTheme == THEME_COLOR_CUSTOM
     var showCustomColorSheet by rememberSaveable { mutableStateOf(false) }
@@ -105,35 +105,23 @@ internal fun AppearanceScreen(state: AppState, viewModel: AppViewModel) {
         // ---- 分组 1：风格与导航 ----
         StyleSectionHeader(title = AppearanceText.StyleAndNavigation)
         StyleGroupCard {
-            // 1. 界面风格（切换界面风格严禁改动底栏风格或悬浮底栏开关）
+            // 1. 界面风格（底栏风格自动跟随全局界面风格，不可单独设置）
             AppearanceSegmentedItem(
                 title = AppearanceText.UiStyleTitle,
-                summary = if (state.uiStyle == UiStyle.MIUIX) {
-                    AppearanceText.UiStyleMiuixSummary
-                } else {
+                summary = if (state.uiStyle == UiStyle.M3E) {
                     AppearanceText.UiStyleM3ESummary
+                } else {
+                    AppearanceText.UiStyleMiuixSummary
                 },
                 options = UiStyleSegmentLabels,
-                selectedIndex = if (state.uiStyle == UiStyle.MIUIX) 0 else 1,
+                selectedIndex = if (state.uiStyle == UiStyle.M3E) 0 else 1,
                 onSelectedIndexChange = { index ->
-                    viewModel.setUiStyle(if (index == 0) UiStyle.MIUIX else UiStyle.M3E)
+                    viewModel.setUiStyle(if (index == 0) UiStyle.M3E else UiStyle.MIUIX)
                 },
                 position = GroupPosition.FIRST,
             )
 
-            // 2. 底栏风格（完全独立于界面风格，立即生效）
-            AppearanceSegmentedItem(
-                title = AppearanceText.BottomBarStyleTitle,
-                summary = AppearanceText.bottomBarStyleSummary(state.bottomBarStyle),
-                options = UiStyleSegmentLabels,
-                selectedIndex = if (state.bottomBarUiStyle == UiStyle.MIUIX) 0 else 1,
-                onSelectedIndexChange = { index ->
-                    viewModel.setBottomBarUiStyle(if (index == 0) UiStyle.MIUIX else UiStyle.M3E)
-                },
-                position = GroupPosition.MIDDLE,
-            )
-
-            // 3. 悬浮底栏（悬浮胶囊 vs 贴底导航，配合底栏风格自然形成全部 4 种底栏）
+            // 2. 悬浮底栏（悬浮胶囊 vs 贴底导航，配合当前界面风格切换底栏形态）
             StyleSwitchRow(
                 title = AppearanceText.FloatingBottomBar,
                 summary = if (state.floatingBottomBar) {
@@ -147,7 +135,7 @@ internal fun AppearanceScreen(state: AppState, viewModel: AppViewModel) {
                 onCheckedChange = viewModel::setFloatingBottomBar,
             )
 
-            // 4. 底栏文字标签
+            // 3. 底栏文字标签
             StyleSwitchRow(
                 title = AppearanceText.BottomBarLabels,
                 summary = if (state.showBottomBarLabels) {
@@ -161,7 +149,7 @@ internal fun AppearanceScreen(state: AppState, viewModel: AppViewModel) {
                 onCheckedChange = viewModel::setShowBottomBarLabels,
             )
 
-            // 5. 顶底栏模糊（仅当界面风格或底栏风格使用 Miuix 时显示；API < 33 保持可见置灰并提示系统版本）
+            // 4. 顶底栏模糊（仅当界面风格为 Miuix 时显示；API < 33 保持可见置灰并提示系统版本）
             if (showBlurToggle) {
                 StyleSwitchRow(
                     title = AppearanceText.MiuixBlur,

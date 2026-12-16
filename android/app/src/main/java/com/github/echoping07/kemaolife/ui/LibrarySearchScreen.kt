@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,7 +62,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -84,6 +81,7 @@ import com.github.echoping07.kemaolife.ui.kit.StyleGroupItem
 import com.github.echoping07.kemaolife.ui.kit.StyleLoadingIndicator
 import com.github.echoping07.kemaolife.ui.kit.StyleSectionHeader
 import com.github.echoping07.kemaolife.ui.kit.recordKitBackdrop
+import com.github.echoping07.kemaolife.ui.kit.rememberDynamicContentPadding
 import com.github.echoping07.kemaolife.ui.kit.rememberKitBackdrop
 import com.github.echoping07.kemaolife.ui.kit.styleVerticalScrollBar
 import com.github.echoping07.kemaolife.ui.theme.LocalAppSemanticColors
@@ -148,7 +146,6 @@ internal fun LibrarySearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val layoutDirection = LocalLayoutDirection.current
 
     var activePicker by remember { mutableStateOf<LibrarySearchPicker?>(null) }
     var retainedPicker by remember { mutableStateOf<LibrarySearchPicker?>(null) }
@@ -223,14 +220,10 @@ internal fun LibrarySearchScreen(
                     }
                 },
             ) { innerPadding ->
-                val listContentPadding = remember(innerPadding, layoutDirection) {
-                    PaddingValues(
-                        start = innerPadding.calculateStartPadding(layoutDirection),
-                        top = innerPadding.calculateTopPadding(),
-                        end = innerPadding.calculateEndPadding(layoutDirection),
-                        bottom = innerPadding.calculateBottomPadding() + 24.dp,
-                    )
-                }
+                val listContentPadding = rememberDynamicContentPadding(
+                    innerPadding = innerPadding,
+                    extraBottom = 24.dp,
+                )
 
                 Box(
                     modifier = Modifier
@@ -462,14 +455,10 @@ internal fun LibrarySearchScreen(
                     )
                 },
             ) { innerPadding ->
-                val listContentPadding = remember(innerPadding, layoutDirection) {
-                    PaddingValues(
-                        start = innerPadding.calculateStartPadding(layoutDirection),
-                        top = innerPadding.calculateTopPadding(),
-                        end = innerPadding.calculateEndPadding(layoutDirection),
-                        bottom = innerPadding.calculateBottomPadding() + 24.dp,
-                    )
-                }
+                val listContentPadding = rememberDynamicContentPadding(
+                    innerPadding = innerPadding,
+                    extraBottom = 24.dp,
+                )
 
                 Box(
                     modifier = Modifier

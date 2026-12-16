@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,7 +59,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -87,6 +84,7 @@ import com.github.echoping07.kemaolife.ui.kit.StyleGroupItem
 import com.github.echoping07.kemaolife.ui.kit.StyleLazyScaffold
 import com.github.echoping07.kemaolife.ui.kit.StyleLoadingIndicator
 import com.github.echoping07.kemaolife.ui.kit.recordKitBackdrop
+import com.github.echoping07.kemaolife.ui.kit.rememberDynamicContentPadding
 import com.github.echoping07.kemaolife.ui.kit.rememberKitBackdrop
 import com.github.echoping07.kemaolife.ui.kit.styleVerticalScrollBar
 import com.github.echoping07.kemaolife.ui.theme.LocalAppSemanticColors
@@ -97,7 +95,6 @@ import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
@@ -1310,7 +1307,7 @@ internal fun LibraryRefreshTopAction(
             ) {
                 when {
                     loading -> StyleLoadingIndicator(
-                        inlineButton = true,
+                        inlineButton = false,
                         color = MaterialTheme.colorScheme.primary,
                         size = 20.dp,
                     )
@@ -1372,16 +1369,12 @@ internal fun LibraryPageLazyScaffold(
     actions: @Composable RowScope.() -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     bottomContentPadding: Dp = 24.dp,
-    isRefreshing: Boolean? = null,
-    onRefresh: (() -> Unit)? = null,
     floatingActionButton: (@Composable () -> Unit)? = null,
     overlays: @Composable () -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
     when (LocalUiStyle.current) {
         UiStyle.MIUIX -> {
-            val layoutDirection = LocalLayoutDirection.current
-            val refreshEnabled = isRefreshing != null && onRefresh != null
             val blurActive = LocalMiuixBlurActive.current
             val surfaceColor = MiuixTheme.colorScheme.surface
             val pageBackdrop = rememberKitBackdrop(enabled = blurActive, backgroundColor = surfaceColor)
@@ -1421,14 +1414,10 @@ internal fun LibraryPageLazyScaffold(
                 },
                 floatingActionButton = { floatingActionButton?.invoke() },
             ) { innerPadding ->
-                val listContentPadding = remember(innerPadding, bottomContentPadding, layoutDirection) {
-                    PaddingValues(
-                        start = innerPadding.calculateStartPadding(layoutDirection),
-                        top = innerPadding.calculateTopPadding(),
-                        end = innerPadding.calculateEndPadding(layoutDirection),
-                        bottom = innerPadding.calculateBottomPadding() + bottomContentPadding,
-                    )
-                }
+                val listContentPadding = rememberDynamicContentPadding(
+                    innerPadding = innerPadding,
+                    extraBottom = bottomContentPadding,
+                )
 
                 Box(
                     modifier = Modifier
@@ -1437,43 +1426,22 @@ internal fun LibraryPageLazyScaffold(
                         .background(surfaceColor),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    val listBody: @Composable () -> Unit = {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .widthIn(max = KitMaxContentWidth)
-                                .styleVerticalScrollBar(scrollState = listState, trackPadding = listContentPadding)
-                                .scrollEndHaptic()
-                                .overScrollVertical(
-                                    onOffsetChanged = { scrollBehavior.state.overscrollOffset = it },
-                                )
-                                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                                .consumeWindowInsets(innerPadding),
-                            contentPadding = listContentPadding,
-                            overscrollEffect = null,
-                            content = content,
-                        )
-                    }
-
-                    if (refreshEnabled) {
-                        PullToRefresh(
-                            isRefreshing = isRefreshing,
-                            onRefresh = onRefresh,
-                            contentPadding = innerPadding,
-                            topAppBarScrollBehavior = null,
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.TopCenter,
-                            ) {
-                                listBody()
-                            }
-                        }
-                    } else {
-                        listBody()
-                    }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = KitMaxContentWidth)
+                            .styleVerticalScrollBar(scrollState = listState, trackPadding = listContentPadding)
+                            .scrollEndHaptic()
+                            .overScrollVertical(
+                                onOffsetChanged = { scrollBehavior.state.overscrollOffset = it },
+                            )
+                            .nestedScroll(scrollBehavior.nestedScrollConnection)
+                            .consumeWindowInsets(innerPadding),
+                        contentPadding = listContentPadding,
+                        overscrollEffect = null,
+                        content = content,
+                    )
                 }
 
                 // 弹层位于 MiuixScaffold 内、recordKitBackdrop 外。
@@ -1489,8 +1457,6 @@ internal fun LibraryPageLazyScaffold(
                 actions = actions,
                 listState = listState,
                 bottomContentPadding = bottomContentPadding,
-                isRefreshing = isRefreshing,
-                onRefresh = onRefresh,
                 floatingActionButton = floatingActionButton,
                 modifier = modifier,
                 content = content,
