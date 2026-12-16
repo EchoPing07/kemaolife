@@ -327,8 +327,11 @@ jobs:
             "$APKSIGNER" verify --min-sdk-version 24 "$apk" > /dev/null
             # 某些 build-tools 版本把 --print-certs 结果写到 stderr，统一并流后再取值；
             # tr -d '\r' 避免 Windows 构建工具输出 CRLF 时留下尾随回车。
+            # build-tools 35 及更早输出 'Signer #1 certificate SHA-256 digest: …'，
+            # build-tools 37 起改为 'V2 Signer: certificate SHA-256 digest: …'，
+            # 统一按行尾的 digest 字段取指纹，不绑定前缀。
             fp="$("$APKSIGNER" verify --print-certs "$apk" 2>&1 | tr -d '\r' \
-              | sed -nE 's/^Signer #1 certificate SHA-256 digest: *//p' \
+              | sed -nE 's/^.*certificate SHA-256 digest: *//p' \
               | head -1)"
             if [[ -z "$fp" ]]; then
               echo "::error::无法读取 $apk 的签名证书指纹"
@@ -411,8 +414,9 @@ jobs:
             apk="dist/kemaolife-mobile_${VERSION}_android_${abi}.apk"
             test -s "$apk"
             "$APKSIGNER" verify --min-sdk-version 24 "$apk" > /dev/null
+            # 指纹格式随 build-tools 版本变化（见上），同样按行尾 digest 字段取值。
             fp="$("$APKSIGNER" verify --print-certs "$apk" 2>&1 | tr -d '\r' \
-              | sed -nE 's/^Signer #1 certificate SHA-256 digest: *//p' \
+              | sed -nE 's/^.*certificate SHA-256 digest: *//p' \
               | head -1)"
             if [[ -z "$fp" || "$fp" != "$ANDROID_CERT_SHA256" ]]; then
               echo "::error::$apk 签名证书指纹与发版记录不一致"
