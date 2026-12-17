@@ -282,12 +282,10 @@ func (p *PortalNetwork) post(ctx context.Context, path string, form url.Values) 
 	defer resp.Body.Close()
 
 	var out struct {
-		Success bool   `json:"success"`
-		Message string `json:"message"`
-		Code    int    `json:"code"`
-		Result  struct {
-			Message string `json:"message"`
-		} `json:"result"`
+		Success bool            `json:"success"`
+		Message string          `json:"message"`
+		Code    int             `json:"code"`
+		Result  json.RawMessage `json:"result"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&out); err != nil {
 		return false, "", model.WrapError(model.CodeMalformedResponse, "认证响应无法解析", err)
@@ -295,7 +293,19 @@ func (p *PortalNetwork) post(ctx context.Context, path string, form url.Values) 
 
 	msg := out.Message
 	if msg == "" {
-		msg = out.Result.Message
+		// 登录的 result 是对象 {message,...}，下线的 result 是字符串「下线成功」，
+		// 两种都要能解析，否则下线响应会 4002（api-docs/003 §2 ②③）。
+		var obj struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(out.Result, &obj) == nil && obj.Message != "" {
+			msg = obj.Message
+		} else {
+			var s string
+			if json.Unmarshal(out.Result, &s) == nil {
+				msg = s
+			}
+		}
 	}
 	return out.Success, msg, nil
 }
