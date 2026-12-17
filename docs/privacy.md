@@ -38,7 +38,7 @@
 - 上游错误文案（`message_` / `exception_` / `body.message`、成绩接口 `msg`、十项全能 `msg`、图书馆登录/续借/书架接口返回正文等）必须先脱敏再输出，不得原样透传；十项全能上游预警 HTML（如 `GetStuWarningMsg`）必须剥离清洗 HTML 标签后再进入 DTO 与输出。
 - 教务成绩内部 ID（`xs0101id` / `cj0708id` / `jx0404id`）与十项全能学生 GUID（`id` / `学生关键字`）、学号、姓名、专业、班级名、教师工号姓名严禁进入 DTO、本地快照、展示镜像或日志；未评教课程（`kz != 0`）必须屏蔽分数与绩点。图书馆个人资料页（`/WDTSG/zjxx`）的姓名、邮箱、住址等读者字段不拉取、不进 DTO 或快照。
 - 本人查询结果的 `roomName` 允许在本机 CLI 输出（DTO 字段），但不进日志、错误信息或 agent 复述；`roomVerify` 恒脱敏。
-- 校园网探测下发的六参数只在内存构造表单，不落仓库 / 日志 / 错误信息 / 对外分享；`brasName` / `brasAddress` / `vlan` / `deviceIp` / `mac` 仅在本人设备 Android「速览」页折叠展示；`distoken` 不进 DTO 或 UI。
+- 校园网探测下发的六参数只在内存构造表单，不落仓库 / 日志 / 错误信息 / 对外分享；`brasName` / `brasAddress` / `vlan` / `deviceIp` / `mac` 仅在本人设备 Android「速览」页按需展开（折叠或底部弹层）展示；`distoken` 不进 DTO 或 UI。
 
 ## 5. 数据时效标注
 

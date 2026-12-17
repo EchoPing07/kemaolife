@@ -1,10 +1,14 @@
 package com.github.echoping07.kemaolife.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -15,14 +19,19 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,10 +51,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.ButtonGroupScope
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -82,21 +87,29 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.CampusState
+import com.github.echoping07.kemaolife.data.CampusStatus
 import com.github.echoping07.kemaolife.data.DaySchedule
 import com.github.echoping07.kemaolife.data.DayUsage
 import com.github.echoping07.kemaolife.data.Entry
@@ -149,11 +162,15 @@ import java.util.Locale
 
 private const val MORE_TAB_INDEX = 1
 
+/** MD3 Expressive 速览 Bento 拼块间的统一窄缝（外角 28dp / 内角 8dp / 块间 4dp）。 */
+private val MoreM3EBentoGap: Dp = 4.dp
+
 private data class MoreCourseTarget(val day: DaySchedule, val entry: Entry)
 
 /** 速览页单活互斥弹层状态，确保同时只展示一个底部弹层。 */
 private sealed interface ActiveMoreOverlay {
     data class CourseDetail(val target: MoreCourseTarget) : ActiveMoreOverlay
+    data object CampusAccessDetails : ActiveMoreOverlay
     data object PinWidget : ActiveMoreOverlay
     data object ManualPinGuide : ActiveMoreOverlay
 }
@@ -169,7 +186,7 @@ private sealed interface MoreRefreshVisualState {
  *
  * 三块均为「缓存优先 + 按间隔自动查询 + 手动刷新」；Android 不做后台、不做定时提醒。
  * 按 `LocalUiStyle` 独立呈现 Miuix（TopAppBar + miuix-blur + SmallTitle/Card + 等宽 TextButton）
- * 与 MD3 Expressive（LargeFlexibleTopAppBar + 28dp/8dp/2dp 窄缝分组 + 异形状态底托 + Standard ButtonGroup）。
+ * 与 MD3 Expressive（LargeFlexibleTopAppBar + 28dp/8dp 非对称 Bento 拼块 + 异形底托 + 近 14 日交互胶囊柱图 + 接入详情底部弹层）。
  */
 @Composable
 internal fun MoreScreen(
@@ -288,6 +305,7 @@ internal fun MoreScreen(
                 activeOverlay = activeOverlay,
                 cachedCourseDetail = cachedCourseDetail,
                 onOpenPinWidget = { activeOverlay = ActiveMoreOverlay.PinWidget },
+                onOpenCampusDetails = { activeOverlay = ActiveMoreOverlay.CampusAccessDetails },
                 onConfirmPinWidget = onConfirmPinWidget,
                 onGoHomeForManualPin = {
                     activeOverlay = null
@@ -295,6 +313,7 @@ internal fun MoreScreen(
                 },
                 onDismissOverlay = { activeOverlay = null },
                 onClearCourseDetail = { cachedCourseDetail = null },
+                onShowMessage = latestOnShowMessage,
             )
         }
     }
@@ -1085,13 +1104,22 @@ private fun MoreScreenM3E(
     activeOverlay: ActiveMoreOverlay?,
     cachedCourseDetail: MoreCourseTarget?,
     onOpenPinWidget: () -> Unit,
+    onOpenCampusDetails: () -> Unit,
     onConfirmPinWidget: () -> Unit,
     onGoHomeForManualPin: () -> Unit,
     onDismissOverlay: () -> Unit,
     onClearCourseDetail: () -> Unit,
+    onShowMessage: (String) -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val missingCredentials = state.credentials.studentId.isBlank() || state.credentials.electricityAccount.isBlank()
+
+    // 若接入详情弹层打开期间校园网切回离线或详情变空，主动收起弹层避免空壳残留。
+    LaunchedEffect(activeOverlay, state.campus) {
+        if (activeOverlay is ActiveMoreOverlay.CampusAccessDetails && !hasCampusAccessDetails(state.campus)) {
+            onDismissOverlay()
+        }
+    }
 
     M3Scaffold(
         modifier = Modifier
@@ -1169,6 +1197,7 @@ private fun MoreScreenM3E(
                         refreshResult = viewModel.campusFeedback.result,
                         onRefresh = { viewModel.refreshCampusStatus() },
                         onAction = { action -> viewModel.campusAction(action) },
+                        onOpenAccessDetails = onOpenCampusDetails,
                     )
                 }
             }
@@ -1183,6 +1212,17 @@ private fun MoreScreenM3E(
                 onDismissOverlay()
                 onClearCourseDetail()
             },
+        )
+    }
+    val campusForSheet = state.campus
+    if (activeOverlay is ActiveMoreOverlay.CampusAccessDetails &&
+        campusForSheet != null &&
+        hasCampusAccessDetails(campusForSheet)
+    ) {
+        M3ECampusAccessDetailsSheet(
+            campus = campusForSheet,
+            onDismiss = onDismissOverlay,
+            onShowMessage = onShowMessage,
         )
     }
     if (activeOverlay is ActiveMoreOverlay.PinWidget) {
@@ -1443,8 +1483,9 @@ private fun M3EElectricitySection(
 ) {
     val report = state.electricity
     val unit = report?.status?.unit?.ifBlank { "度" } ?: "度"
-    val semantic = LocalAppSemanticColors.current
+    val animated = animationsEnabled()
     val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
 
     Column(modifier = Modifier.fillMaxWidth()) {
         StyleSectionHeader(
@@ -1459,132 +1500,264 @@ private fun M3EElectricitySection(
             },
         )
 
-        // 外卡 28dp (extraLarge) + 内边距 16dp → 内部双列指标块按光学同心公式取 12dp (medium)。
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 12.dp),
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                when {
-                    state.electricityLoading && report == null -> {
+            when {
+                state.electricityLoading && report == null -> {
+                    Surface(
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 24.dp),
+                                .padding(vertical = 32.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             StyleLoadingIndicator(size = 36.dp)
                         }
                     }
+                }
 
-                    report == null -> {
+                report == null -> {
+                    Surface(
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Text(
                             text = stringResource(R.string.electricity_not_queried),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
                         )
                     }
+                }
 
-                    else -> {
-                        val status = report.status
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            AnimatedContent(
-                                targetState = formatNumber(status.balance),
-                                transitionSpec = { fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec) },
-                                label = "m3eBalanceChange",
-                            ) { balance ->
-                                Text(
-                                    text = balance,
-                                    style = MaterialTheme.typography.displaySmallEmphasized,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = unit,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(bottom = 6.dp),
-                            )
+                else -> {
+                    val status = report.status
+                    val chartWindow = remember(report.usage.days) {
+                        buildElectricityChartWindow(report.usage.days, ELECTRICITY_CHART_WINDOW_DAYS)
+                    }
+                    val hasBars = chartWindow.days.isNotEmpty()
+                    val outerCorner = KitM3EGroupMetrics.OuterCorner
+                    val innerCorner = KitM3EGroupMetrics.InnerCorner
+                    val boltShape = MaterialShapes.Cookie9Sided.toShape()
+
+                    // 刷新成功或余额变化时触发一次轻快弹簧回弹，强化 M3E 表现性反馈。
+                    var badgePulse by remember { mutableStateOf(false) }
+                    LaunchedEffect(status.balance, refreshResult) {
+                        if (animated && refreshResult == ActionFeedback.SUCCESS) {
+                            badgePulse = true
+                            delay(140)
+                            badgePulse = false
                         }
+                    }
+                    val badgeScale by animateFloatAsState(
+                        targetValue = if (badgePulse) 1.12f else 1f,
+                        animationSpec = spatialSpec,
+                        label = "m3eBoltBadgeScale",
+                    )
 
-                        // 「数据截至」强提示：电表约有 1 天延迟（docs/privacy.md §5）。
-                        if (status.collectedAt.isNotBlank()) {
-                            Spacer(Modifier.height(6.dp))
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(MoreM3EBentoGap),
+                    ) {
+                        // 上半区：紧凑非对称 1 + 2 Bento 拼块（左主角剩余电量，右叠放可用天数与本月已用）。
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(MoreM3EBentoGap),
+                        ) {
                             Surface(
-                                shape = CircleShape,
-                                color = semantic.warningContainer,
+                                shape = RoundedCornerShape(
+                                    topStart = outerCorner,
+                                    topEnd = innerCorner,
+                                    bottomEnd = innerCorner,
+                                    bottomStart = if (hasBars) innerCorner else outerCorner,
+                                ),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier
+                                    .weight(1.5f)
+                                    .fillMaxHeight(),
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Icon(
-                                        imageVector = TabIcons.Clock,
-                                        contentDescription = null,
-                                        tint = semantic.onWarningContainer,
-                                        modifier = Modifier.size(13.dp),
-                                    )
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(
-                                        text = stringResource(
-                                            R.string.data_collected_at,
-                                            shortStamp(status.collectedAt),
-                                        ),
-                                        style = MaterialTheme.typography.labelMediumEmphasized,
-                                        color = semantic.onWarningContainer,
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.metric_remaining_electricity),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .size(42.dp)
+                                                .graphicsLayer {
+                                                    scaleX = badgeScale
+                                                    scaleY = badgeScale
+                                                }
+                                                .clip(boltShape)
+                                                .background(MaterialTheme.colorScheme.primaryContainer),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = TabIcons.Bolt,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(Modifier.height(2.dp))
+
+                                    Row(
+                                        verticalAlignment = Alignment.Bottom,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        AnimatedContent(
+                                            targetState = formatNumber(status.balance),
+                                            transitionSpec = {
+                                                if (animated) {
+                                                    fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec)
+                                                } else {
+                                                    EnterTransition.None togetherWith ExitTransition.None
+                                                }
+                                            },
+                                            label = "m3eBalanceChange",
+                                        ) { balance ->
+                                            Text(
+                                                text = balance,
+                                                style = MaterialTheme.typography.headlineLargeEmphasized.copy(
+                                                    fontSize = 30.sp,
+                                                    lineHeight = 35.sp,
+                                                    fontFeatureSettings = "tnum",
+                                                ),
+                                                color = MaterialTheme.colorScheme.primary,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = unit,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(bottom = 4.dp),
+                                        )
+                                    }
+
+                                    // 「数据截至」必须保留：电表约有 1 天延迟，不能当实时值（docs/privacy.md §5）。
+                                    if (status.collectedAt.isNotBlank()) {
+                                        Spacer(Modifier.height(8.dp))
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(
+                                                    imageVector = TabIcons.Clock,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(11.dp),
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(
+                                                    text = stringResource(
+                                                        R.string.data_collected_at,
+                                                        shortStamp(status.collectedAt),
+                                                    ),
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontSize = 11.sp,
+                                                        lineHeight = 14.sp,
+                                                        fontFeatureSettings = "tnum",
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
+
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                                verticalArrangement = Arrangement.spacedBy(MoreM3EBentoGap),
+                            ) {
+                                M3EBentoMetricTile(
+                                    label = stringResource(R.string.metric_estimated_days),
+                                    value = status.estimatedDays?.toString()
+                                        ?: stringResource(R.string.value_unknown),
+                                    unit = if (status.estimatedDays != null) stringResource(R.string.unit_day) else "",
+                                    mutedValue = status.estimatedDays == null,
+                                    shape = RoundedCornerShape(
+                                        topStart = innerCorner,
+                                        topEnd = outerCorner,
+                                        bottomEnd = innerCorner,
+                                        bottomStart = innerCorner,
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                )
+                                M3EBentoMetricTile(
+                                    label = stringResource(R.string.metric_month_usage),
+                                    value = formatNumber(report.usage.monthUse),
+                                    unit = unit,
+                                    mutedValue = false,
+                                    shape = RoundedCornerShape(
+                                        topStart = innerCorner,
+                                        topEnd = innerCorner,
+                                        bottomEnd = if (hasBars) innerCorner else outerCorner,
+                                        bottomStart = innerCorner,
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                )
+                            }
                         }
 
-                        Spacer(Modifier.height(14.dp))
-                        // 同心 12dp (28 - 16) 双列指标块。
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            M3EMetricCell(
-                                label = stringResource(R.string.metric_estimated_days),
-                                value = status.estimatedDays?.let { stringResource(R.string.days_value, it) }
-                                    ?: stringResource(R.string.value_unknown),
-                                modifier = Modifier.weight(1f),
-                            )
-                            M3EMetricCell(
-                                label = stringResource(R.string.metric_month_usage),
-                                value = stringResource(R.string.usage_value, formatNumber(report.usage.monthUse), unit),
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-
-                        if (status.dailyAvg != null) {
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                text = stringResource(R.string.daily_avg, formatNumber(status.dailyAvg), unit),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-
-                        if (report.usage.dataUntil.isNotBlank()) {
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = stringResource(R.string.usage_until, report.usage.dataUntil),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-
-                        if (report.usage.days.isNotEmpty()) {
-                            Spacer(Modifier.height(14.dp))
-                            UsageSparkline(
-                                days = report.usage.days,
-                                barColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.38f),
+                        // 下半区：最近 14 天每日用电胶囊柱状图（默认选中最新一天，底部药丸展示日期与用量）。
+                        if (hasBars) {
+                            M3EElectricityTrendTile(
+                                chartWindow = chartWindow,
+                                dailyAvg = status.dailyAvg,
+                                dataUntil = report.usage.dataUntil,
+                                unit = unit,
+                                shape = RoundedCornerShape(
+                                    topStart = innerCorner,
+                                    topEnd = innerCorner,
+                                    bottomEnd = outerCorner,
+                                    bottomStart = outerCorner,
+                                ),
                             )
                         }
                     }
@@ -1596,32 +1769,320 @@ private fun M3EElectricitySection(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun M3EMetricCell(
+private fun M3EBentoMetricTile(
     label: String,
     value: String,
+    unit: String,
+    mutedValue: Boolean,
+    shape: RoundedCornerShape,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier,
     ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMediumEmphasized,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = value,
+                    style = if (mutedValue) {
+                        MaterialTheme.typography.titleSmallEmphasized
+                    } else {
+                        MaterialTheme.typography.titleMediumEmphasized.copy(
+                            fontSize = 19.sp,
+                            lineHeight = 23.sp,
+                            fontFeatureSettings = "tnum",
+                        )
+                    },
+                    color = if (mutedValue) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (unit.isNotBlank()) {
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        text = unit,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier.padding(bottom = 2.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun M3EElectricityTrendTile(
+    chartWindow: ElectricityChartWindow,
+    dailyAvg: Double?,
+    dataUntil: String,
+    unit: String,
+    shape: RoundedCornerShape,
+) {
+    val animated = animationsEnabled()
+    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val haptic = LocalHapticFeedback.current
+    var selectedIndex by remember(chartWindow.days) {
+        mutableStateOf(chartWindow.defaultSelectedIndex)
+    }
+
+    val safeIndex = selectedIndex.coerceIn(0, (chartWindow.days.size - 1).coerceAtLeast(0))
+    val selectedDay = chartWindow.days.getOrNull(safeIndex)
+
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = dailyAvg?.let {
+                        stringResource(R.string.daily_avg, formatNumber(it), unit)
+                    } ?: stringResource(R.string.electricity_recent_usage),
+                    style = MaterialTheme.typography.titleSmallEmphasized.copy(
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (dataUntil.isNotBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.usage_until, shortMonthDay(dataUntil)),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            M3EElectricityBarChart(
+                chartWindow = chartWindow,
+                selectedIndex = safeIndex,
+                onSelectIndex = { nextIndex ->
+                    if (nextIndex != safeIndex) {
+                        selectedIndex = nextIndex
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                },
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = shortMonthDay(chartWindow.days.first().date),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (selectedDay != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                        ) {
+                            AnimatedContent(
+                                targetState = selectedDay,
+                                transitionSpec = {
+                                    if (animated) {
+                                        fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec)
+                                    } else {
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    }
+                                },
+                                label = "m3eSelectedBarDay",
+                            ) { current ->
+                                Text(
+                                    text = stringResource(
+                                        R.string.electricity_chart_selected,
+                                        shortMonthDay(current.date),
+                                        formatNumber(current.use),
+                                        unit,
+                                    ),
+                                    style = MaterialTheme.typography.labelMediumEmphasized.copy(
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (chartWindow.days.size > 1) {
+                    Text(
+                        text = shortMonthDay(chartWindow.days.last().date),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * MD3 Expressive 胶囊柱状图（最近 14 天）：
+ * 全圆胶囊柱体 + 默认选中最新一天 + 顶部圆点指示 + 点击/横向划选查看单日用量。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun M3EElectricityBarChart(
+    chartWindow: ElectricityChartWindow,
+    selectedIndex: Int,
+    onSelectIndex: (index: Int) -> Unit,
+) {
+    val days = chartWindow.days
+    if (days.isEmpty()) return
+
+    val animated = animationsEnabled()
+    val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val density = LocalDensity.current
+    val gapPx = with(density) { 6.dp.toPx() }
+    val maxBarWidthPx = with(density) { 20.dp.toPx() }
+    val dotSlotPx = with(density) { 8.dp.toPx() }
+    val dotRadiusPx = with(density) { 2.dp.toPx() }
+
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val inactiveColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val chartDescription = stringResource(R.string.electricity_chart_a11y, days.size)
+
+    var target by remember(days) { mutableStateOf(if (animated) 0f else 1f) }
+    LaunchedEffect(days, animated) { target = 1f }
+    val progress by animateFloatAsState(
+        targetValue = target,
+        animationSpec = if (animated) spatialSpec else tween(0),
+        label = "m3eElectricityBars",
+    )
+
+    val latestOnSelect by rememberUpdatedState(onSelectIndex)
+
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .semantics { contentDescription = chartDescription }
+            .pointerInput(days, gapPx, maxBarWidthPx) {
+                detectTapGestures { offset ->
+                    val geometry = computeElectricityBarGeometry(
+                        totalWidth = size.width.toFloat(),
+                        count = days.size,
+                        gap = gapPx,
+                        maxBarWidth = maxBarWidthPx,
+                    )
+                    val hit = hitTestElectricityBarIndex(offset.x, days.size, geometry)
+                    if (hit >= 0) latestOnSelect(hit)
+                }
+            }
+            .pointerInput(days, gapPx, maxBarWidthPx) {
+                detectHorizontalDragGestures { change, _ ->
+                    val geometry = computeElectricityBarGeometry(
+                        totalWidth = size.width.toFloat(),
+                        count = days.size,
+                        gap = gapPx,
+                        maxBarWidth = maxBarWidthPx,
+                    )
+                    val hit = hitTestElectricityBarIndex(change.position.x, days.size, geometry)
+                    if (hit >= 0) latestOnSelect(hit)
+                }
+            },
+    ) {
+        val geometry = computeElectricityBarGeometry(
+            totalWidth = size.width,
+            count = days.size,
+            gap = gapPx,
+            maxBarWidth = maxBarWidthPx,
         )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (geometry.barWidth <= 0f) return@Canvas
+
+        val barAreaHeight = (size.height - dotSlotPx).coerceAtLeast(geometry.barWidth)
+        val radius = CornerRadius(geometry.barWidth / 2f, geometry.barWidth / 2f)
+        val animScale = progress.coerceAtLeast(0f)
+
+        days.forEachIndexed { index, item ->
+            val ratio = electricityBarRatio(item.use, chartWindow.maxUse)
+            val rawHeight = if (ratio > 0f) {
+                barAreaHeight * ratio * animScale
+            } else {
+                geometry.barWidth * animScale
+            }
+            val barHeight = rawHeight.coerceIn(
+                minimumValue = (geometry.barWidth * animScale).coerceAtMost(barAreaHeight),
+                maximumValue = barAreaHeight,
+            )
+            if (barHeight <= 0f) return@forEachIndexed
+
+            val left = geometry.startOffset + index * (geometry.barWidth + geometry.gap)
+            val top = size.height - barHeight
+            val isSelected = index == selectedIndex
+            drawRoundRect(
+                color = if (isSelected) primaryColor else inactiveColor,
+                topLeft = Offset(left, top),
+                size = Size(geometry.barWidth, barHeight),
+                cornerRadius = radius,
+            )
+
+            // 选中柱顶部绘制指示圆点，不单靠颜色区分选中态（M3E 无障碍规则）。
+            if (isSelected) {
+                val dotCenterY = (top - dotRadiusPx * 2.2f).coerceAtLeast(dotRadiusPx)
+                drawCircle(
+                    color = primaryColor,
+                    radius = dotRadiusPx,
+                    center = Offset(left + geometry.barWidth / 2f, dotCenterY),
+                )
+            }
+        }
     }
 }
 
@@ -1632,12 +2093,16 @@ private fun M3ECampusSection(
     refreshResult: ActionFeedback?,
     onRefresh: () -> Unit,
     onAction: (CampusAction) -> Unit,
+    onOpenAccessDetails: () -> Unit,
 ) {
     val campus = state.campus
     val semantic = LocalAppSemanticColors.current
-    var showDetails by remember { mutableStateOf(false) }
+    val animated = animationsEnabled()
     val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val colorEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    val cornerSpec = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
+    val outerCorner = KitM3EGroupMetrics.OuterCorner
+    val innerCorner = KitM3EGroupMetrics.InnerCorner
 
     // 三态异形底托：在线 MaterialShapes.Sunny / 未认证 MaterialShapes.Diamond / 离线 CircleShape。
     val statusShape = when (campus?.state) {
@@ -1656,6 +2121,63 @@ private fun M3ECampusSection(
         else -> semantic.neutral
     }
 
+    val showActions = shouldShowCampusActionRow(campus?.state, state.campusSkipped)
+    val statusBottomCorner by animateDpAsState(
+        targetValue = if (showActions) innerCorner else outerCorner,
+        animationSpec = if (animated) cornerSpec else tween(0),
+        label = "m3eCampusStatusBottomCorner",
+    )
+
+    val actionsEnabled = state.campusActionsEnabled && state.campusActing == null
+    val primaryAction = resolveCampusPrimaryAction(campus?.state)
+    val primaryEnabled = actionsEnabled &&
+        (campus?.state == CampusState.ONLINE || campus?.state == CampusState.UNAUTH)
+    val primaryLoading = state.campusActing == primaryAction
+    val reloginLoading = state.campusActing == CampusAction.RELOGIN
+    val hasDetails = hasCampusAccessDetails(campus)
+
+    val primaryTargetBg = when {
+        !(primaryEnabled || primaryLoading) -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
+        primaryAction == CampusAction.LOGOUT -> semantic.errorContainer
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val primaryTargetFg = when {
+        !(primaryEnabled || primaryLoading) -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        primaryAction == CampusAction.LOGOUT -> semantic.onErrorContainer
+        else -> MaterialTheme.colorScheme.onPrimary
+    }
+    val reloginTargetBg = if (actionsEnabled || reloginLoading) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
+    }
+    val reloginTargetFg = if (actionsEnabled || reloginLoading) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    }
+
+    val primaryBg by animateColorAsState(
+        targetValue = primaryTargetBg,
+        animationSpec = if (animated) colorEffectsSpec else tween(0),
+        label = "m3eCampusPrimaryBg",
+    )
+    val primaryFg by animateColorAsState(
+        targetValue = primaryTargetFg,
+        animationSpec = if (animated) colorEffectsSpec else tween(0),
+        label = "m3eCampusPrimaryFg",
+    )
+    val reloginBg by animateColorAsState(
+        targetValue = reloginTargetBg,
+        animationSpec = if (animated) colorEffectsSpec else tween(0),
+        label = "m3eCampusReloginBg",
+    )
+    val reloginFg by animateColorAsState(
+        targetValue = reloginTargetFg,
+        animationSpec = if (animated) colorEffectsSpec else tween(0),
+        label = "m3eCampusReloginFg",
+    )
+
     Column(modifier = Modifier.fillMaxWidth()) {
         StyleSectionHeader(
             title = stringResource(R.string.section_campusnet),
@@ -1669,182 +2191,145 @@ private fun M3ECampusSection(
             },
         )
 
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        // 上下窄缝 Bento：上块全宽状态 + 右侧接入详情弹层入口；下块仅在线/未认证时展示紧凑双按钮（离线隐藏）。
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(MoreM3EBentoGap),
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(statusShape)
-                            .background(badgeBg),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = statusIcon,
-                            contentDescription = null,
-                            tint = badgeFg,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Crossfade(
-                            targetState = campus?.state,
-                            animationSpec = effectsSpec,
-                            label = "m3eCampusState",
-                        ) { target ->
-                            Text(
-                                text = target?.let { campusStateLabel(it) }
-                                    ?: stringResource(R.string.loading),
-                                style = MaterialTheme.typography.titleMediumEmphasized,
-                                color = statusTextColor,
-                            )
-                        }
-                        if (campus?.checkedAt?.isNotBlank() == true) {
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = stringResource(R.string.campus_probed_at, shortStamp(campus.checkedAt)),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-
-                if (campus?.state == CampusState.OFFLINE) {
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = stringResource(
-                            if (state.campusSkipped) R.string.campusnet_wifi_only_hint
-                            else R.string.campusnet_offline_hint,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                val hasDetails = campus != null && (
-                    campus.brasName.isNotBlank() ||
-                        campus.brasAddress.isNotBlank() ||
-                        campus.vlan.isNotBlank() ||
-                        campus.deviceIp.isNotBlank() ||
-                        campus.mac.isNotBlank()
-                    )
-                if (hasDetails) {
-                    Spacer(Modifier.height(10.dp))
+            Surface(
+                shape = RoundedCornerShape(
+                    topStart = outerCorner,
+                    topEnd = outerCorner,
+                    bottomEnd = statusBottomCorner,
+                    bottomStart = statusBottomCorner,
+                ),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.small)
-                            .clickable { showDetails = !showDetails }
-                            .padding(vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = stringResource(R.string.campus_access_details),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                        val rotation by animateFloatAsState(
-                            targetValue = if (showDetails) 180f else 0f,
-                            animationSpec = spatialSpec,
-                            label = "m3eDetailsChevron",
-                        )
-                        Icon(
-                            imageVector = TabIcons.ChevronDown,
-                            contentDescription = if (showDetails) {
-                                stringResource(R.string.action_collapse)
-                            } else {
-                                stringResource(R.string.action_expand)
-                            },
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Box(
                             modifier = Modifier
-                                .size(18.dp)
-                                .graphicsLayer { rotationZ = rotation },
-                        )
-                    }
-                    AnimatedVisibility(visible = showDetails) {
-                        val details = listOf(
-                            stringResource(R.string.campus_bras_name) to campus.brasName,
-                            stringResource(R.string.campus_bras_address) to campus.brasAddress,
-                            stringResource(R.string.campus_vlan) to campus.vlan,
-                            stringResource(R.string.campus_device_ip) to campus.deviceIp,
-                            stringResource(R.string.campus_mac) to campus.mac,
-                        ).filter { it.second.isNotBlank() }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp),
+                                .size(40.dp)
+                                .clip(statusShape)
+                                .background(badgeBg),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            details.forEach { (label, value) ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 4.dp),
+                            Icon(
+                                imageVector = statusIcon,
+                                contentDescription = null,
+                                tint = badgeFg,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Crossfade(
+                                targetState = campus?.state,
+                                animationSpec = if (animated) effectsSpec else tween(0),
+                                label = "m3eCampusState",
+                            ) { target ->
+                                Text(
+                                    text = target?.let { campusStateLabel(it) }
+                                        ?: stringResource(R.string.loading),
+                                    style = MaterialTheme.typography.titleMediumEmphasized,
+                                    color = statusTextColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (campus?.checkedAt?.isNotBlank() == true) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = stringResource(R.string.campus_probed_at, shortStamp(campus.checkedAt)),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (hasDetails && campus?.state != CampusState.OFFLINE) {
+                            Spacer(Modifier.width(8.dp))
+                            Surface(
+                                onClick = onOpenAccessDetails,
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.heightIn(min = 34.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.width(96.dp),
-                                    )
-                                    Text(
-                                        text = value,
-                                        style = MaterialTheme.typography.bodySmall,
+                                        text = stringResource(R.string.campus_access_details_short),
+                                        style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
                                     )
                                 }
                             }
                         }
                     }
+
+                    if (campus?.state == CampusState.OFFLINE) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = stringResource(
+                                if (state.campusSkipped) R.string.campusnet_wifi_only_hint
+                                else R.string.campusnet_offline_hint,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
+            }
 
-                Spacer(Modifier.height(14.dp))
-                // 官方 Standard ButtonGroup（overflowIndicator 必填）：仅推荐动作实心，其余 Tonal。
-                val enabled = state.campusActionsEnabled && state.campusActing == null
-                val loginLabel = stringResource(R.string.action_login)
-                val reloginLabel = stringResource(R.string.action_relogin)
-                val logoutLabel = stringResource(R.string.action_logout)
-
-                ButtonGroup(
-                    overflowIndicator = { menuState ->
-                        ButtonGroupDefaults.OverflowIndicator(menuState)
-                    },
+            if (showActions) {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(MoreM3EBentoGap),
                 ) {
-                    campusButtonGroupItem(
-                        label = loginLabel,
-                        icon = TabIcons.Login,
-                        emphasized = campus?.state == CampusState.UNAUTH,
-                        enabled = enabled && campus?.state == CampusState.UNAUTH,
-                        loading = state.campusActing == CampusAction.LOGIN,
-                        onClick = { onAction(CampusAction.LOGIN) },
+                    M3ECampusBentoActionTile(
+                        label = stringResource(
+                            if (primaryAction == CampusAction.LOGOUT) R.string.action_logout else R.string.action_login,
+                        ),
+                        icon = if (primaryAction == CampusAction.LOGOUT) TabIcons.Logout else TabIcons.Login,
+                        containerColor = primaryBg,
+                        contentColor = primaryFg,
+                        enabled = primaryEnabled,
+                        loading = primaryLoading,
+                        isLeadingSlot = true,
+                        onClick = { onAction(primaryAction) },
+                        modifier = Modifier
+                            .weight(1.3f)
+                            .height(46.dp),
                     )
-                    campusButtonGroupItem(
-                        label = reloginLabel,
+                    M3ECampusBentoActionTile(
+                        label = stringResource(R.string.action_relogin),
                         icon = TabIcons.Refresh,
-                        emphasized = false,
-                        enabled = enabled,
-                        loading = state.campusActing == CampusAction.RELOGIN,
+                        containerColor = reloginBg,
+                        contentColor = reloginFg,
+                        enabled = actionsEnabled,
+                        loading = reloginLoading,
+                        isLeadingSlot = false,
                         onClick = { onAction(CampusAction.RELOGIN) },
-                    )
-                    campusButtonGroupItem(
-                        label = logoutLabel,
-                        icon = TabIcons.Logout,
-                        emphasized = campus?.state == CampusState.ONLINE,
-                        enabled = enabled && campus?.state == CampusState.ONLINE,
-                        loading = state.campusActing == CampusAction.LOGOUT,
-                        onClick = { onAction(CampusAction.LOGOUT) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp),
                     )
                 }
             }
@@ -1852,26 +2337,71 @@ private fun M3ECampusSection(
     }
 }
 
+/**
+ * 校园网底部紧凑 Bento 动作条：带 M3E 按压圆角形变（Press Shape Morph）与语义容器色。
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun ButtonGroupScope.campusButtonGroupItem(
+@Composable
+private fun M3ECampusBentoActionTile(
     label: String,
     icon: ImageVector,
-    emphasized: Boolean,
+    containerColor: Color,
+    contentColor: Color,
     enabled: Boolean,
     loading: Boolean,
+    isLeadingSlot: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    customItem(
-        buttonGroupContent = {
-            val interactionSource = remember { MutableInteractionSource() }
-            val height = ButtonDefaults.MinHeight
-            val shapes = ButtonDefaults.shapesFor(height)
-            val itemModifier = Modifier
-                .weight(1f)
-                .animateWidth(interactionSource)
-                .heightIn(min = height)
-            val contentPadding = PaddingValues(horizontal = 10.dp)
-            val buttonContent: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+    val animated = animationsEnabled()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val cornerSpec = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
+    val outerCorner by animateDpAsState(
+        targetValue = if (pressed && enabled) 14.dp else KitM3EGroupMetrics.OuterCorner,
+        animationSpec = if (animated) cornerSpec else tween(0),
+        label = "m3eCampusActionOuterCorner",
+    )
+    val innerCorner by animateDpAsState(
+        targetValue = if (pressed && enabled) 12.dp else KitM3EGroupMetrics.InnerCorner,
+        animationSpec = if (animated) cornerSpec else tween(0),
+        label = "m3eCampusActionInnerCorner",
+    )
+    val tileShape = if (isLeadingSlot) {
+        RoundedCornerShape(
+            topStart = innerCorner,
+            topEnd = innerCorner,
+            bottomEnd = innerCorner,
+            bottomStart = outerCorner,
+        )
+    } else {
+        RoundedCornerShape(
+            topStart = innerCorner,
+            topEnd = innerCorner,
+            bottomEnd = outerCorner,
+            bottomStart = innerCorner,
+        )
+    }
+
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = tileShape,
+        color = containerColor,
+        contentColor = contentColor,
+        interactionSource = interactionSource,
+        modifier = modifier,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
                 if (loading) {
                     StyleLoadingIndicator(
                         inlineButton = true,
@@ -1881,62 +2411,183 @@ private fun ButtonGroupScope.campusButtonGroupItem(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                        tint = contentColor,
+                        modifier = Modifier.size(17.dp),
                     )
                 }
-                Spacer(Modifier.width(5.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(
                     text = label,
-                    style = if (emphasized) {
-                        MaterialTheme.typography.labelLargeEmphasized
-                    } else {
-                        MaterialTheme.typography.labelLarge
-                    },
+                    style = MaterialTheme.typography.labelLargeEmphasized,
+                    color = contentColor,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (emphasized) {
-                Button(
-                    onClick = onClick,
-                    shapes = shapes,
-                    modifier = itemModifier,
-                    enabled = enabled,
-                    contentPadding = contentPadding,
-                    interactionSource = interactionSource,
-                    content = buttonContent,
-                )
-            } else {
-                FilledTonalButton(
-                    onClick = onClick,
-                    shapes = shapes,
-                    modifier = itemModifier,
-                    enabled = enabled,
-                    contentPadding = contentPadding,
-                    interactionSource = interactionSource,
-                    content = buttonContent,
-                )
-            }
-        },
-        menuContent = { menuState ->
-            DropdownMenuItem(
-                text = { Text(label) },
-                enabled = enabled,
-                leadingIcon = {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                onClick = {
-                    menuState.dismiss()
-                    onClick()
-                },
-            )
-        },
+        }
+    }
+}
+
+/**
+ * 校园网接入详情底部弹层（MD3 Expressive）：
+ * 仅展示本机非空的五项接入字段，点击条目复制到剪贴板；不渲染上游 `errorMsg`（docs/privacy.md §4）。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun M3ECampusAccessDetailsSheet(
+    campus: CampusStatus,
+    onDismiss: () -> Unit,
+    onShowMessage: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val semantic = LocalAppSemanticColors.current
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
+
+    val statusShape = when (campus.state) {
+        CampusState.ONLINE -> MaterialShapes.Sunny.toShape()
+        CampusState.UNAUTH -> MaterialShapes.Diamond.toShape()
+        CampusState.OFFLINE -> CircleShape
+    }
+    val (statusIcon, badgeBg, badgeFg) = when (campus.state) {
+        CampusState.ONLINE -> Triple(TabIcons.Campus, semantic.successContainer, semantic.onSuccessContainer)
+        CampusState.UNAUTH -> Triple(TabIcons.PlugConnected, semantic.warningContainer, semantic.onWarningContainer)
+        CampusState.OFFLINE -> Triple(TabIcons.Campus, semantic.neutralContainer, semantic.onNeutralContainer)
+    }
+
+    val details = listOf(
+        stringResource(R.string.campus_bras_name) to campus.brasName,
+        stringResource(R.string.campus_bras_address) to campus.brasAddress,
+        stringResource(R.string.campus_vlan) to campus.vlan,
+        stringResource(R.string.campus_device_ip) to campus.deviceIp,
+        stringResource(R.string.campus_mac) to campus.mac,
+    ).filter { it.second.isNotBlank() }
+
+    val statusSummary = buildString {
+        append(campusStateLabel(campus.state))
+        if (campus.checkedAt.isNotBlank()) {
+            append(" · ")
+            append(stringResource(R.string.campus_probed_at, shortStamp(campus.checkedAt)))
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(statusShape)
+                        .background(badgeBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = statusIcon,
+                        contentDescription = null,
+                        tint = badgeFg,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.campus_access_details),
+                        style = MaterialTheme.typography.titleLargeEmphasized,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = statusSummary,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.campus_access_details_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(14.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = screenHeight * 0.56f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(KitM3EGroupMetrics.SegmentedGap),
+            ) {
+                details.forEachIndexed { index, (label, value) ->
+                    StyleGroupItem(
+                        position = groupPositionFor(index, details.size),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        outerCorner = KitM3EGroupMetrics.DenseOuterCorner,
+                        onClick = {
+                            val clipboard = context.getSystemService(ClipboardManager::class.java)
+                            clipboard?.setPrimaryClip(ClipData.newPlainText(label, value))
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onShowMessage(context.getString(R.string.campus_detail_copied, label))
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = value,
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Icon(
+                                imageVector = TabIcons.Copy,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
