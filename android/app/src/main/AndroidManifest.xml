@@ -63,6 +63,44 @@
                 android:resource="@xml/widget_today_timetable_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.NextClassWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_next_class_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_next_class_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.UpcomingTimetableWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_upcoming_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_upcoming_timetable_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TimetableWidgetAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.github.echoping07.kemaolife.widget.ACTION_TIMETABLE_REFRESH" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".widget.TodayTimetableWidgetService"
             android:exported="false"

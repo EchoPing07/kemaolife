@@ -9,21 +9,26 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.Toast
 import com.github.echoping07.kemaolife.MainActivity
 import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.AppPreferences
+import com.github.echoping07.kemaolife.data.DaySchedule
 import com.github.echoping07.kemaolife.data.ElectricityNotifier
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 /**
- * 「今日课程」桌面小组件（2×2 ~ 4×4，单列）：
+ * 「今日课程」桌面小组件（默认 2×3，最小 2×2，不限制最大尺寸，单列）：
  *
  * - 纯离线读本地课表（不发网络请求、不放刷新按钮）；
  * - 遵循系统浅/深色 + Android 12+ 莫奈动态取色；
- * - 到达下课时间后自动隐藏已结束课程，并链式排程下一个下课时刻或次日 00:01 刷新。
+ * - 按宿主宽高自适应头部与单行/双行课名，避免 2×2 / 2×4 下第二节课被截断；
+ * - 到达下课时间后自动隐藏已结束课程，当天无剩余课程统一展示带颜文字空态。
  */
 class TodayTimetableWidgetProvider : AppWidgetProvider() {
 
@@ -34,7 +39,7 @@ class TodayTimetableWidgetProvider : AppWidgetProvider() {
                 WidgetUpdater.markPinCallbackReceived()
                 Toast.makeText(
                     context.applicationContext,
-                    R.string.widget_pin_success,
+                    context.getString(R.string.widget_pin_success, context.getString(R.string.widget_timetable_label)),
                     Toast.LENGTH_SHORT,
                 ).show()
                 val manager = AppWidgetManager.getInstance(context)
@@ -79,9 +84,21 @@ class TodayTimetableWidgetProvider : AppWidgetProvider() {
         refreshAsync(context, appWidgetManager, appWidgetIds)
     }
 
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        refreshAsync(context, appWidgetManager, intArrayOf(appWidgetId))
+    }
+
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        WidgetAlarmScheduler.cancel(context)
+        if (!WidgetUpdater.hasAnyTimetableWidgets(context)) {
+            WidgetAlarmScheduler.cancel(context)
+        }
     }
 
     private fun refreshAsync(
@@ -106,21 +123,23 @@ class TodayTimetableWidgetProvider : AppWidgetProvider() {
                     prefixLocationAt = prefs.prefixLocationAt,
                     isDark = isDark,
                 )
-                val headerTitle = TodayTimetableWidgetLogic.formatHeaderTitle(
-                    baseTitle = appContext.getString(R.string.widget_timetable_header),
-                    day = day,
-                )
                 val headerDate = TodayTimetableWidgetLogic.formatHeaderDate(nowMillis)
                 val headerWeekday = TodayTimetableWidgetLogic.formatHeaderWeekday(nowMillis)
 
                 for (widgetId in appWidgetIds) {
+                    val options = appWidgetManager.getAppWidgetOptions(widgetId)
+                    val sizeMode = TodayTimetableWidgetLogic.resolveTodayWidgetSizeMode(
+                        minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0),
+                        minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0),
+                    )
                     val views = buildRemoteViews(
                         context = appContext,
                         appWidgetId = widgetId,
-                        headerTitle = headerTitle,
+                        day = day,
                         headerDate = headerDate,
                         headerWeekday = headerWeekday,
                         state = state,
+                        sizeMode = sizeMode,
                     )
                     appWidgetManager.updateAppWidget(widgetId, views)
                     if (state is TodayWidgetState.HasCourses && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
@@ -141,20 +160,38 @@ class TodayTimetableWidgetProvider : AppWidgetProvider() {
     private fun buildRemoteViews(
         context: Context,
         appWidgetId: Int,
-        headerTitle: String,
+        day: DaySchedule?,
         headerDate: String,
         headerWeekday: String,
         state: TodayWidgetState,
+        sizeMode: TodayWidgetSizeMode,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_today_timetable)
+        val headerTitle = TodayTimetableWidgetLogic.formatHeaderTitleForSize(
+            baseTitle = context.getString(R.string.widget_timetable_header),
+            compactBaseTitle = context.getString(R.string.widget_timetable_header_compact),
+            day = day,
+            sizeMode = sizeMode,
+        )
         views.setTextViewText(R.id.widget_header_title, headerTitle)
         views.setTextViewText(R.id.widget_header_date, headerDate)
         views.setTextViewText(R.id.widget_header_weekday, headerWeekday)
 
-        val openAppIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(ElectricityNotifier.EXTRA_OPEN_TAB, MainActivity.TAB_TIMETABLE)
+        val (padH, padV, headerSp) = when (sizeMode) {
+            TodayWidgetSizeMode.COMPACT_NARROW -> Triple(12, 10, 11.5f)
+            TodayWidgetSizeMode.TWO_ROW_3COL -> Triple(15, 12, 13.5f)
+            TodayWidgetSizeMode.TWO_ROW_4COL -> Triple(14, 10, 12f)
+            TodayWidgetSizeMode.TALL -> Triple(16, 14, 13f)
         }
+        val density = context.resources.displayMetrics.density
+        val padHPx = (padH * density).roundToInt()
+        val padVPx = (padV * density).roundToInt()
+        views.setViewPadding(R.id.widget_timetable_root, padHPx, padVPx, padHPx, padVPx)
+        views.setTextViewTextSize(R.id.widget_header_title, TypedValue.COMPLEX_UNIT_SP, headerSp)
+        views.setTextViewTextSize(R.id.widget_header_date, TypedValue.COMPLEX_UNIT_SP, headerSp)
+        views.setTextViewTextSize(R.id.widget_header_weekday, TypedValue.COMPLEX_UNIT_SP, headerSp)
+
+        val openAppIntent = createOpenTimetableIntent(context)
         val rootPendingIntent = PendingIntent.getActivity(
             context,
             REQUEST_OPEN_APP_ROOT,
@@ -171,10 +208,18 @@ class TodayTimetableWidgetProvider : AppWidgetProvider() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val collection = RemoteViews.RemoteCollectionItems.Builder().apply {
                         state.items.forEachIndexed { index, item ->
-                            addItem(index.toLong(), buildCourseItemRemoteViews(context, item))
+                            addItem(
+                                index.toLong(),
+                                buildCourseItemRemoteViews(
+                                    context = context,
+                                    item = item,
+                                    sizeMode = sizeMode,
+                                    totalItems = state.items.size,
+                                ),
+                            )
                         }
                         setHasStableIds(false)
-                        setViewTypeCount(1)
+                        setViewTypeCount(2)
                     }.build()
                     views.setRemoteAdapter(R.id.widget_course_list, collection)
                 } else {
@@ -212,8 +257,9 @@ class TodayTimetableWidgetProvider : AppWidgetProvider() {
     private fun emptyMessageRes(reason: TodayWidgetEmptyReason): Int = when (reason) {
         TodayWidgetEmptyReason.NO_DATA -> R.string.widget_timetable_no_data
         TodayWidgetEmptyReason.NOT_IN_SEMESTER -> R.string.timetable_not_in_semester
-        TodayWidgetEmptyReason.NO_CLASS_TODAY -> R.string.timetable_no_class
-        TodayWidgetEmptyReason.ALL_ENDED_TODAY -> R.string.widget_timetable_all_ended
+        TodayWidgetEmptyReason.NO_CLASS_TODAY,
+        TodayWidgetEmptyReason.ALL_ENDED_TODAY,
+        -> R.string.timetable_no_class
     }
 
     companion object {
@@ -223,5 +269,11 @@ class TodayTimetableWidgetProvider : AppWidgetProvider() {
         private val worker = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "timetable-widget").apply { isDaemon = true }
         }
+
+        internal fun createOpenTimetableIntent(context: Context): Intent =
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(ElectricityNotifier.EXTRA_OPEN_TAB, MainActivity.TAB_TIMETABLE)
+            }
     }
 }
