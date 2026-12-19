@@ -107,10 +107,37 @@ class CustomThemePaletteTest {
         listOf(0xFF26A69A.toInt(), 0xFFFFFF00.toInt(), 0xFF0000FF.toInt(), 0xFF000000.toInt()).forEach { seed ->
             val palette = CustomThemePalette.generate(seed, dark = false)
             val ratio = CustomThemePalette.contrastRatio(white, palette.surfacePage)
-            assertTrue("white card should stand out from page surface (got $ratio)", ratio in 1.12..1.45)
+            // 页面 tone 96：白卡仍是唯一亮面，但对比不再靠过度压暗页面；
+            // 对比过低则卡片浮不起来。
+            assertTrue("white card should stand out from page surface (got $ratio)", ratio in 1.08..1.16)
             assertTrue(
                 "navigation container should sit below the page surface (got $ratio)",
-                CustomThemePalette.contrastRatio(palette.surfacePage, palette.surfaceContainer) >= 1.08,
+                CustomThemePalette.contrastRatio(palette.surfacePage, palette.surfaceContainer) >= 1.05,
+            )
+        }
+    }
+
+    @Test
+    fun lightSurfaceLadderKeepsPillBelowBars() {
+        // 底栏与药丸的 tone 顺序是硬约束：page > surfaceContainer > surfaceContainerHigh > secondaryContainer。
+        // 药丸比底栏更亮会让指示器在底栏上发白，看起来脏。
+        listOf(0xFFD98F93.toInt(), 0xFF8FCE71.toInt(), 0xFF71A9DB.toInt()).forEach { seed ->
+            val palette = CustomThemePalette.generate(seed, dark = false)
+            val pageTone = tone(palette.surfacePage)
+            val containerTone = tone(palette.surfaceContainer)
+            val highTone = tone(palette.surfaceHigh)
+            val pillTone = tone(palette.secondaryContainer)
+            val selectedTextTone = tone(palette.secondary)
+            assertTrue("page ($pageTone) must be brighter than container ($containerTone)", pageTone > containerTone)
+            assertTrue(
+                "container ($containerTone) must be brighter than high ($highTone)",
+                containerTone > highTone,
+            )
+            assertTrue("high ($highTone) must be brighter than pill ($pillTone)", highTone > pillTone)
+            assertTrue("selected text ($selectedTextTone) must stay below pill ($pillTone)", selectedTextTone < pillTone)
+            assertTrue(
+                "selected label must stay readable on the pill",
+                CustomThemePalette.contrastRatio(palette.secondary, palette.secondaryContainer) >= 4.5,
             )
         }
     }
@@ -129,10 +156,12 @@ class CustomThemePaletteTest {
                 "page surface should keep only a hint of the seed hue (got ${hsl.saturation} for ${seed.toHex()})",
                 hsl.saturation <= 0.075f,
             )
-            val containerHsl = CustomThemePalette.rgbToHsl(palette.surfaceContainer)
+            // 表面中性色现在走 CIE L* tone 派生，不再保证 HSL lightness 单调；
+            // 用相对亮度比较才与视觉阶梯一致。
             assertTrue(
-                "container surface should be a darker neutral step (got ${containerHsl.lightness} for ${seed.toHex()})",
-                containerHsl.lightness < hsl.lightness,
+                "container surface should be a darker neutral step for ${seed.toHex()}",
+                CustomThemePalette.relativeLuminance(palette.surfaceContainer) <
+                    CustomThemePalette.relativeLuminance(palette.surfacePage),
             )
         }
     }
@@ -257,6 +286,16 @@ class CustomThemePaletteTest {
     ): Float {
         val diff = abs(a - b) % 360f
         return if (diff > 180f) 360f - diff else diff
+    }
+
+    /** CIE L* 亮度（M3 Tone，0..100）；按 8-bit 量化后的相对亮度反解。 */
+    private fun tone(argb: Int): Float {
+        val y = CustomThemePalette.relativeLuminance(argb)
+        return if (y <= 0.008856) {
+            (903.2962962962963 * y).toFloat()
+        } else {
+            (116.0 * Math.cbrt(y) - 16.0).toFloat()
+        }
     }
 
     private fun Int.toHex(): String = "#%06X".format(this and 0x00FFFFFF)

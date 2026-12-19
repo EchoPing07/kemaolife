@@ -100,31 +100,12 @@ internal fun customColorScheme(
     return if (dark && amoled) colored.withAmoledSurfaces() else colored
 }
 
-/** 浅色表面色阶：单色预设无可用色相，沿用既有冷中性。 */
-private fun AppThemeColor.lightSurface(lightness: Float): Color {
-    if (this == AppThemeColor.MONOCHROMATIC) {
-        // 用同一 HSL 公式的中性分支，明度与彩色预设一致。
-        val hsl = floatArrayOf(210f, 0.06f, lightness)
-        return Color(ColorUtils.HSLToColor(hsl))
-    }
-    val hsl = FloatArray(3)
-    ColorUtils.colorToHSL(secondarySeed.toArgb(), hsl)
-    // M3 的中性表面是「近乎中性、只留一点色相」的灰：大面积底色不应用明显色偏，
-    // 但仍需保留一线主题色相，否则 8 个预设会退成同一种冷灰。
-    // 主题辨识度主要交给 primary / secondaryContainer / tertiary。
-    hsl[1] = 0.06f
-    hsl[2] = lightness
-    return Color(ColorUtils.HSLToColor(hsl))
-}
-
 /**
- * 浅色表面色阶：页面底色取当前预设 secondarySeed 的色相，固定低饱和与固定明度。
+ * 浅色表面色阶：页面 / 底栏 / 浮层取当前预设 secondarySeed 的色相，按 CIE L* tone 派生。
  *
- * 为什么固定明度而不是按 seed 直接混色：AOSP 8 个基础色的明度差很大（黄 vs 蓝），
- * 按比例混合会让绿色主题页面明显更亮、白卡对比变弱。统一 HSL 明度后 8 个预设的
- * 页面接近 M3 浅色表面（tone ≈ 95），既不发白也不偏脏；白卡仍是唯一亮面。
- * `container` 是导航区域（底栏）的独立灰阶，与页面底色区分，恢复 M3 的
- * 「body = surface，navigation = surfaceContainer」区域映射。
+ * 不再用固定 HSL 明度：同一 tone 下不同色相的视觉明度一致，页面与底栏 / 药丸之间的
+ * 阶梯才稳定；中性表面饱和度压到 [NeutralSurfaceSaturation]，否则大面积浅灰显脏。
+ * 顺序硬约束：`page(96) > container(92) > high(90) > secondaryContainer(88)`。
  */
 private data class LightSurfaces(
     val page: Color,
@@ -133,12 +114,23 @@ private data class LightSurfaces(
     val highest: Color,
 )
 
+private fun AppThemeColor.lightSurface(tone: Float): Color =
+    Color(CustomThemePalette.colorAtTone(surfaceHue(), NeutralSurfaceSaturation, tone))
+
+/** 单色预设无可用色相，沿用冷中性色相，保证 8 个预设的灰阶同明度。 */
+private fun AppThemeColor.surfaceHue(): Float =
+    if (this == AppThemeColor.MONOCHROMATIC) {
+        210f
+    } else {
+        CustomThemePalette.rgbToHsl(secondarySeed.toArgb()).hue
+    }
+
 private fun AppThemeColor.lightSurfaces(): LightSurfaces =
     LightSurfaces(
-        page = lightSurface(0.94f),
-        container = lightSurface(0.895f),
-        high = lightSurface(0.865f),
-        highest = lightSurface(0.825f),
+        page = lightSurface(LightSurfacePageTone),
+        container = lightSurface(LightSurfaceContainerTone),
+        high = lightSurface(LightSurfaceHighTone),
+        highest = lightSurface(LightSurfaceHighestTone),
     )
 
 /**
@@ -176,63 +168,70 @@ private fun buildPresetColorScheme(
     val secArgb = theme.secondarySeed.toArgb()
     val tertArgb = theme.tertiarySeed.toArgb()
 
-    // AOSP 基础色是浅亮 seed；浅色主题先把它压到 M3 primary 的深色区间，
-    // 再由 primaryContainer 派生为浅容器色，避免浅粉色 / 黄色直接作主色时对比不足。
-    val lightPrimary = ColorUtils.blendARGB(argb, android.graphics.Color.BLACK, 0.45f)
-    val lightContainer = ColorUtils.blendARGB(argb, android.graphics.Color.WHITE, 0.18f)
-    val primary =
-        if (dark) {
-            ColorUtils.blendARGB(argb, android.graphics.Color.WHITE, 0.15f)
-        } else {
-            lightPrimary
-        }
-    val container =
-        if (dark) {
-            ColorUtils.blendARGB(argb, android.graphics.Color.BLACK, 0.58f)
-        } else {
-            lightContainer
-        }
-    val secondary =
-        if (dark) {
-            ColorUtils.blendARGB(secArgb, android.graphics.Color.WHITE, 0.38f)
-        } else {
-            ColorUtils.blendARGB(secArgb, android.graphics.Color.BLACK, 0.06f)
-        }
-    val secContainer =
-        if (dark) {
-            ColorUtils.blendARGB(secArgb, android.graphics.Color.BLACK, 0.45f)
-        } else {
-            ColorUtils.blendARGB(secArgb, android.graphics.Color.WHITE, 0.84f)
-        }
-    val tertiary =
-        if (dark) {
-            ColorUtils.blendARGB(tertArgb, android.graphics.Color.WHITE, 0.38f)
-        } else {
-            ColorUtils.blendARGB(tertArgb, android.graphics.Color.BLACK, 0.06f)
-        }
-    val tertContainer =
-        if (dark) {
-            ColorUtils.blendARGB(tertArgb, android.graphics.Color.BLACK, 0.45f)
-        } else {
-            ColorUtils.blendARGB(tertArgb, android.graphics.Color.WHITE, 0.85f)
-        }
+    // AOSP 基础色是浅亮 seed；先把 seed 归一为 M3 角色用的「色相 + 饱和」再按 tone 出值，
+    // 不再用 HSL 明度 + 白 / 黑混合：混合会让高明度黄 / 绿落到 tone 60+，
+    // 选中文字与药丸对比不足（M3 要求 secondary = tone 40）。
+    val primaryHue = CustomThemePalette.rgbToHsl(argb).hue
+    val secondaryHue = CustomThemePalette.rgbToHsl(secArgb).hue
+    val tertiaryHue = CustomThemePalette.rgbToHsl(tertArgb).hue
+    val primarySat = accentSat(argb, minSaturation = 0.18f, maxSaturation = 0.88f)
+    val secondarySat = accentSat(secArgb, minSaturation = 0.10f, maxSaturation = 0.34f)
+    val tertiarySat = accentSat(tertArgb, minSaturation = 0.18f, maxSaturation = 0.56f)
+    val primaryContainerSat = (primarySat * 0.78f).coerceAtMost(0.66f)
+    val tertiaryContainerSat = (tertiarySat * 0.78f).coerceAtMost(0.60f)
 
-    // 浅色：页面底色（surface）与顶栏共用，底栏（surfaceContainer）低一档灰阶，
-    // 卡片 / 分组项用最亮表面纯白，白卡成为唯一亮面；深色与 AMOLED 不参与。
-    val base = baseColorScheme(dark = dark, surfaces = if (dark) null else theme.lightSurfaces())
-    return base.copy(
-        primary = Color(primary),
-        onPrimary = if (dark) Color(0xFF101418) else Color.White,
-        primaryContainer = Color(container),
-        onPrimaryContainer = if (dark) Color(0xFFEAF2F8) else Color(primary).darken(0.38f),
-        secondary = Color(secondary),
-        onSecondary = if (dark) Color(0xFF101418) else Color.White,
-        secondaryContainer = Color(secContainer),
-        onSecondaryContainer = if (dark) Color(0xFFEAF2F8) else Color(secondary).darken(0.38f),
-        tertiary = Color(tertiary),
-        tertiaryContainer = Color(tertContainer),
-        onTertiaryContainer = if (dark) Color(0xFFFFE9BD) else Color(tertiary).darken(0.38f),
-    )
+    val base =
+        baseColorScheme(
+            dark = dark,
+            surfaces = if (dark) null else theme.lightSurfaces(),
+        )
+    return if (dark) {
+        base.copy(
+            primary = Color(CustomThemePalette.colorAtTone(primaryHue, (primarySat * 0.85f).coerceAtMost(0.78f), 80f)),
+            onPrimary = Color(0xFF101418),
+            primaryContainer = Color(CustomThemePalette.colorAtTone(primaryHue, primarySat, 30f)),
+            onPrimaryContainer = Color(0xFFEAF2F8),
+            secondary = Color(CustomThemePalette.colorAtTone(secondaryHue, secondarySat, 80f)),
+            onSecondary = Color(0xFF101418),
+            secondaryContainer = Color(CustomThemePalette.colorAtTone(secondaryHue, secondarySat, 30f)),
+            onSecondaryContainer = Color(0xFFEAF2F8),
+            tertiary = Color(CustomThemePalette.colorAtTone(tertiaryHue, (tertiarySat * 0.85f).coerceAtMost(0.70f), 80f)),
+            tertiaryContainer = Color(CustomThemePalette.colorAtTone(tertiaryHue, tertiarySat, 30f)),
+            onTertiaryContainer = Color(0xFFFFE9BD),
+        )
+    } else {
+        base.copy(
+            primary = Color(CustomThemePalette.colorAtTone(primaryHue, primarySat, LightAccentTone)),
+            onPrimary = Color.White,
+            primaryContainer = Color(CustomThemePalette.colorAtTone(primaryHue, primaryContainerSat, 90f)),
+            onPrimaryContainer = Color(CustomThemePalette.colorAtTone(primaryHue, primarySat, LightOnAccentTone)),
+            secondary = Color(CustomThemePalette.colorAtTone(secondaryHue, secondarySat, LightAccentTone)),
+            onSecondary = Color.White,
+            secondaryContainer =
+                Color(CustomThemePalette.colorAtTone(secondaryHue, secondarySat, LightAccentContainerTone)),
+            onSecondaryContainer =
+                Color(CustomThemePalette.colorAtTone(secondaryHue, secondarySat, LightOnAccentTone)),
+            tertiary = Color(CustomThemePalette.colorAtTone(tertiaryHue, tertiarySat, LightAccentTone)),
+            tertiaryContainer =
+                Color(CustomThemePalette.colorAtTone(tertiaryHue, tertiaryContainerSat, 90f)),
+            onTertiaryContainer =
+                Color(CustomThemePalette.colorAtTone(tertiaryHue, tertiarySat, LightOnAccentTone)),
+        )
+    }
+}
+
+/**
+ * 从 seed 取饱和度并夹到目标角色区间；无彩 seed（近黑 / 近白 / 灰）饱和度为 0，
+ * 避免灰色 seed 被强制拉成彩色。
+ */
+private fun accentSat(
+    argb: Int,
+    minSaturation: Float,
+    maxSaturation: Float,
+): Float {
+    val saturation = CustomThemePalette.rgbToHsl(argb).saturation
+    if (saturation < 0.04f) return 0f
+    return saturation.coerceIn(minSaturation, maxSaturation)
 }
 
 private fun baseColorScheme(
@@ -284,26 +283,34 @@ private fun ColorScheme.withAmoledSurfaces(): ColorScheme =
     )
 
 /**
- * 动态取色（Android 12+）的浅色分支对齐预设主题的明度与分区。
+ * 动态取色（Android 12+）的浅色分支对齐预设主题的 t偶阶与分区。
  *
- * 系统浅色 surface 是 tone 98（接近纯白）、surfaceContainer 是 tone 94、
- * surfaceContainerHigh 是 tone 92、surfaceContainerHighest 是 tone 90；直接用会有
- * 「页面比卡片更亮」且整体发白的问题。这里把页面压到 surfaceContainer（tone 94），
- * 卡片用 surfaceContainerLowest（纯白），导航区域用 surfaceContainerHigh（tone 92），
- * 高层级容器用 surfaceContainerHighest（tone 90），与预设侧一致。
- * 深色分支不动，避免纯黑上出现灰片。
+ * 系统浅色 surface 是 tone 98（接近纯白），直接用会让页面比卡片更亮且整体发白；
+ * 但也不能像之前那样把 `surfaceContainerHigh` 挤到 `surfaceContainerHighest`：系统
+ * `secondaryContainer`（药丸）本来就是 tone 90，一旦底栏被挤到 90，悬浮底栏与药丸
+ * 就变成同一个色阶（对比 1.0），药丸直接糊掉。
+ *
+ * 现在只动三件事，其余保持系统的 tone 阶梯：
+ * - 页面 = `surface` 与 `surfaceContainer` 混合（tone ≈ 96），仍比底栏亮；
+ * - 卡片 `surfaceContainerLow` = 纯白（唯一亮面）；
+ * - `surfaceContainer` / `surfaceContainerHigh` / `surfaceContainerHighest` 不重映射，
+ *   保持系统 94 / 92 / 90，药丸 90 自然比底栏暗一档。
  */
 private fun ColorScheme.withLightPageSurfaces(): ColorScheme =
     copy(
-        background = surfaceContainer,
-        surface = surfaceContainer,
+        background = surface.liftToward(surfaceContainer, 0.55f),
+        surface = surface.liftToward(surfaceContainer, 0.55f),
         surfaceContainerLow = surfaceContainerLowest,
-        surfaceContainer = surfaceContainerHigh,
-        surfaceContainerHigh = surfaceContainerHighest,
-        surfaceContainerHighest = surfaceDim,
     )
 
-private fun Color.darken(amount: Float) = Color(ColorUtils.blendARGB(toArgb(), android.graphics.Color.BLACK, amount))
+/**
+ * 把 `this` 向 `target` 插值；用于动态浅色把系统 `surface`（tone 98）压回 preset 的
+ * page tone（≈ 96），避免页面过白。
+ */
+private fun Color.liftToward(
+    target: Color,
+    ratio: Float,
+): Color = Color(ColorUtils.blendARGB(toArgb(), target.toArgb(), ratio))
 
 /**
  * Miuix AMOLED 深色表面覆写：仅在 `dark && amoled` 时应用，

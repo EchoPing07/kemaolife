@@ -43,6 +43,25 @@ internal data class CustomPaletteColors(
     val surfaceHighest: Int,
 )
 
+/**
+ * 浅色表面与强调色的 tone 阶梯（对齐 M3 官方 tone，整体下移 2 档让白卡成为唯一亮面）。
+ *
+ * 相对顺序是硬约束：`page(96) > surfaceContainer(92) > surfaceContainerHigh(90) > secondaryContainer(88)`，
+ * 底栏比页面暗一档，药丸又比底栏暗一档，才不会出现「药丸比底栏还亮」的脏感。
+ */
+internal const val LightSurfacePageTone = 96f
+internal const val LightSurfaceContainerTone = 92f
+internal const val LightSurfaceHighTone = 90f
+internal const val LightSurfaceHighestTone = 87f
+
+/** 中性表面只留一线色相；饱和度越高，低明度灰阶越容易发脏。 */
+internal const val NeutralSurfaceSaturation = 0.03f
+
+/** 浅色药丸（`secondaryContainer`）：tone 88，低于悬浮底栏 90，高于选中文字 40。 */
+internal const val LightAccentContainerTone = 88f
+internal const val LightAccentTone = 40f
+internal const val LightOnAccentTone = 10f
+
 internal object CustomThemePalette {
     fun rgbToHsl(argb: Int): HslColor {
         val r = ((argb ushr 16) and 0xFF) / 255f
@@ -194,28 +213,28 @@ internal object CustomThemePalette {
             )
         } else {
             val surfaceHue = primaryHue
-            // 中性表面只留一线色相（与预设主题一致）：大面积页面底色不显色偏，
-            // 同时保留可辨的主题倾向；明度对齐 M3 浅色表面（tone ≈ 95）。
-            val surfaceSat = 0.06f
-            val surfacePage = hslToRgb(surfaceHue, surfaceSat, 0.94f)
-            val surfaceContainer = hslToRgb(surfaceHue, surfaceSat, 0.895f)
-            val surfaceHigh = hslToRgb(surfaceHue, surfaceSat, 0.865f)
-            val surfaceHighest = hslToRgb(surfaceHue, surfaceSat, 0.825f)
+            // 表面色阶走 CIE L* tone，不再用 HSL 明度：同一 tone 下各色相的视觉明度一致，
+            // 页面与底栏 / 药丸之间的阶梯才稳定；饱和度压到 0.03，避免大面积浅灰显脏。
+            val surfacePage = colorAtTone(surfaceHue, NeutralSurfaceSaturation, LightSurfacePageTone)
+            val surfaceContainer = colorAtTone(surfaceHue, NeutralSurfaceSaturation, LightSurfaceContainerTone)
+            val surfaceHigh = colorAtTone(surfaceHue, NeutralSurfaceSaturation, LightSurfaceHighTone)
+            val surfaceHighest = colorAtTone(surfaceHue, NeutralSurfaceSaturation, LightSurfaceHighestTone)
             val containerSat = (primarySat * 0.78f).coerceAtMost(0.66f)
             val tertiaryContainerSat = (tertiarySat * 0.78f).coerceAtMost(0.60f)
             CustomPaletteColors(
-                primary = colorAtTone(primaryHue, primarySat, 42f),
+                primary = colorAtTone(primaryHue, primarySat, LightAccentTone),
                 onPrimary = 0xFFFFFFFF.toInt(),
                 primaryContainer = colorAtTone(primaryHue, containerSat, 90f),
-                onPrimaryContainer = colorAtTone(primaryHue, primarySat, 12f),
-                secondary = colorAtTone(secondaryHue, secondarySat, 42f),
+                onPrimaryContainer = colorAtTone(primaryHue, primarySat, LightOnAccentTone),
+                secondary = colorAtTone(secondaryHue, secondarySat, LightAccentTone),
                 onSecondary = 0xFFFFFFFF.toInt(),
-                secondaryContainer = colorAtTone(secondaryHue, secondarySat, 90f),
-                onSecondaryContainer = colorAtTone(secondaryHue, secondarySat, 12f),
-                tertiary = colorAtTone(tertiaryHue, tertiarySat, 42f),
+                // 药丸（secondaryContainer）比底栏低一档，选中文字 tone 40 才够 4.5:1。
+                secondaryContainer = colorAtTone(secondaryHue, secondarySat, LightAccentContainerTone),
+                onSecondaryContainer = colorAtTone(secondaryHue, secondarySat, LightOnAccentTone),
+                tertiary = colorAtTone(tertiaryHue, tertiarySat, LightAccentTone),
                 onTertiary = 0xFFFFFFFF.toInt(),
                 tertiaryContainer = colorAtTone(tertiaryHue, tertiaryContainerSat, 90f),
-                onTertiaryContainer = colorAtTone(tertiaryHue, tertiarySat, 12f),
+                onTertiaryContainer = colorAtTone(tertiaryHue, tertiarySat, LightOnAccentTone),
                 surfacePage = surfacePage,
                 surfaceContainer = surfaceContainer,
                 surfaceHigh = surfaceHigh,
