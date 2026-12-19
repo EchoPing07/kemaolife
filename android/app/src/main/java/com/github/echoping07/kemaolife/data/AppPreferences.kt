@@ -24,6 +24,7 @@ class AppPreferences(context: Context) {
 
     private val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
     private val timetableCacheFile = File(context.filesDir, TIMETABLE_CACHE_FILE)
+    private val widgetNextWeekCacheFile = File(context.filesDir, WIDGET_NEXT_WEEK_CACHE_FILE)
     private val electricityCacheFile = File(context.filesDir, ELECTRICITY_CACHE_FILE)
     private val gradesCacheFile = File(context.filesDir, GRADES_CACHE_FILE)
     private val tenskillsCacheFile = File(context.filesDir, TENSKILLS_CACHE_FILE)
@@ -310,10 +311,24 @@ class AppPreferences(context: Context) {
             removeLegacyPref(KEY_TIMETABLE_CACHE)
         }
 
+    /** 下周课表展示镜像（供「近日课程」桌面小组件跨周末/跨周零 JNI 读取），落在 `filesDir/widget_next_week_cache.json`。 */
+    var widgetNextWeekCacheJson: String
+        get() = synchronized(cacheFileLock) {
+            readCacheFile(
+                file = widgetNextWeekCacheFile,
+                readLegacy = { null },
+                removeLegacy = {},
+            )
+        }
+        set(value) = synchronized(cacheFileLock) {
+            writeCacheFile(widgetNextWeekCacheFile, value)
+        }
+
     /** 换账号时与电费缓存一起清掉，避免旧账号课表先显示（docs/contract.md §6 规则 2）。 */
     fun clearTimetableCache() {
         synchronized(cacheFileLock) {
             deleteCacheFile(timetableCacheFile)
+            deleteCacheFile(widgetNextWeekCacheFile)
             if (prefs.contains(KEY_TIMETABLE_CACHE)) {
                 prefs.editCommit { remove(KEY_TIMETABLE_CACHE) }
             }
@@ -606,6 +621,7 @@ class AppPreferences(context: Context) {
         }
 
         private const val TIMETABLE_CACHE_FILE = "timetable_cache.json"
+        private const val WIDGET_NEXT_WEEK_CACHE_FILE = "widget_next_week_cache.json"
         private const val ELECTRICITY_CACHE_FILE = "electricity_cache.json"
         private const val GRADES_CACHE_FILE = "grades_cache.json"
         private const val TENSKILLS_CACHE_FILE = "tenskills_cache.json"

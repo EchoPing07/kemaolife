@@ -2,6 +2,8 @@
 <resources>
     <!-- Android 7~11 浅色小组件配色；Android 12+ 由 values-v31 莫奈动态取色覆写。 -->
     <color name="widget_surface">#F4F6FA</color>
+    <color name="widget_subcard_surface">#E8EDF7</color>
+    <color name="widget_bar_muted">#D4D8E2</color>
     <color name="widget_text_primary">#1A1C1E</color>
     <color name="widget_text_secondary">#44474E</color>
     <color name="widget_text_muted">#74777F</color>

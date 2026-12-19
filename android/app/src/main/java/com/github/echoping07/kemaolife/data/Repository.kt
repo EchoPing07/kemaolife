@@ -48,6 +48,15 @@ class Repository(private val bridge: Bridge) {
             )
         }
 
+    /** `timetable.date`：纯读缓存，返回指定 `YYYY-MM-DD` 日期课表（0 请求；近日课程小组件回退用）。 */
+    fun date(date: String): Result<TodayView> =
+        bridge.call("timetable.date", "date" to date).toResult { env, data ->
+            TodayView(
+                schedule = DaySchedule.from(data),
+                syncedAt = env.syncedAt,
+            )
+        }
+
     /** `timetable.week`：纯读缓存，`week == 0` 表示当周，负数也是显式周次。 */
     fun week(week: Int = 0): Result<WeekView> =
         bridge.call("timetable.week", "week" to week).toResult { env, data ->

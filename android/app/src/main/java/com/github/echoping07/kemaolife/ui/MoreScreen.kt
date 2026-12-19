@@ -135,6 +135,7 @@ import com.github.echoping07.kemaolife.ui.theme.LocalAppSemanticColors
 import com.github.echoping07.kemaolife.ui.theme.LocalMiuixBlurActive
 import com.github.echoping07.kemaolife.ui.theme.LocalUiStyle
 import com.github.echoping07.kemaolife.ui.theme.coursePalette
+import com.github.echoping07.kemaolife.widget.TimetableWidgetStyle
 import com.github.echoping07.kemaolife.widget.WidgetPinPostCheck
 import com.github.echoping07.kemaolife.widget.WidgetPinRequestResult
 import com.github.echoping07.kemaolife.widget.WidgetUpdater
@@ -218,7 +219,7 @@ internal fun MoreScreen(
         }
     }
 
-    val onConfirmPinWidget: () -> Unit = {
+    val onConfirmPinWidget: (TimetableWidgetStyle) -> Unit = { selectedStyle ->
         activeOverlay = null
         pinScope.launch {
             // 等底部弹层（尤其 MD3E ModalBottomSheet 的独立 Dialog Window）完全销毁并把焦点还给主 Activity，
@@ -230,7 +231,7 @@ internal fun MoreScreen(
                 waitedFocusMs += 20
             }
 
-            val session = WidgetUpdater.requestPinTodayTimetableWidget(context)
+            val session = WidgetUpdater.requestPinTimetableWidget(context, selectedStyle)
             if (session.result != WidgetPinRequestResult.REQUESTED) {
                 activeOverlay = ActiveMoreOverlay.ManualPinGuide
                 return@launch
@@ -243,7 +244,7 @@ internal fun MoreScreen(
             repeat(3) {
                 delay(250)
                 val callbackReceived = WidgetUpdater.hasPinCallbackSince(session.callbackEpochBefore)
-                val afterIds = WidgetUpdater.getCurrentTimetableWidgetIds(context)
+                val afterIds = WidgetUpdater.getCurrentTimetableWidgetIds(context, selectedStyle)
                 val isResumedNow = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                 val hasFocusNow = view.hasWindowFocus()
                 outcome = evaluateWidgetPinPostCheck(
@@ -256,7 +257,8 @@ internal fun MoreScreen(
                 if (outcome != WidgetPinPostCheck.SILENTLY_IGNORED) {
                     // 若系统静默直接添加（如部分米系桌面）但未发成功回调，经宿主消息通道补一次明确成功提示。
                     if (outcome == WidgetPinPostCheck.CONFIRMED_ADDED && !callbackReceived) {
-                        latestOnShowMessage(context.getString(R.string.widget_pin_success))
+                        val label = context.getString(widgetStyleLabelRes(selectedStyle))
+                        latestOnShowMessage(context.getString(R.string.widget_pin_success, label))
                     }
                     return@launch
                 }
@@ -334,7 +336,7 @@ private fun MoreScreenMiuix(
     activeOverlay: ActiveMoreOverlay?,
     cachedCourseDetail: MoreCourseTarget?,
     onOpenPinWidget: () -> Unit,
-    onConfirmPinWidget: () -> Unit,
+    onConfirmPinWidget: (TimetableWidgetStyle) -> Unit,
     onGoHomeForManualPin: () -> Unit,
     onDismissOverlay: () -> Unit,
     onClearCourseDetail: () -> Unit,
@@ -1105,7 +1107,7 @@ private fun MoreScreenM3E(
     cachedCourseDetail: MoreCourseTarget?,
     onOpenPinWidget: () -> Unit,
     onOpenCampusDetails: () -> Unit,
-    onConfirmPinWidget: () -> Unit,
+    onConfirmPinWidget: (TimetableWidgetStyle) -> Unit,
     onGoHomeForManualPin: () -> Unit,
     onDismissOverlay: () -> Unit,
     onClearCourseDetail: () -> Unit,
@@ -3039,22 +3041,43 @@ private fun M3EMoreCourseDetailSheet(
     }
 }
 
+private fun widgetStyleLabelRes(style: TimetableWidgetStyle): Int = when (style) {
+    TimetableWidgetStyle.TODAY -> R.string.widget_timetable_label
+    TimetableWidgetStyle.NEXT_CLASS -> R.string.widget_next_class_label
+    TimetableWidgetStyle.UPCOMING -> R.string.widget_upcoming_label
+}
+
+private fun widgetStyleDescRes(style: TimetableWidgetStyle): Int = when (style) {
+    TimetableWidgetStyle.TODAY -> R.string.widget_timetable_desc
+    TimetableWidgetStyle.NEXT_CLASS -> R.string.widget_next_class_desc
+    TimetableWidgetStyle.UPCOMING -> R.string.widget_upcoming_desc
+}
+
+private fun widgetStyleBadgeRes(style: TimetableWidgetStyle): Int = when (style) {
+    TimetableWidgetStyle.TODAY -> R.string.widget_timetable_size_badge
+    TimetableWidgetStyle.NEXT_CLASS -> R.string.widget_next_class_size_badge
+    TimetableWidgetStyle.UPCOMING -> R.string.widget_upcoming_size_badge
+}
+
 @Composable
 private fun MiuixWidgetPinSheet(
     show: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
+    onConfirm: (TimetableWidgetStyle) -> Unit,
 ) {
     val guard = remember { OverlaySessionGuard() }
     val activeToken = guard.onShowChanged(show)
     val latestShow by rememberUpdatedState(show)
+    var selectedStyle by remember { mutableStateOf(TimetableWidgetStyle.TODAY) }
 
     OverlayBottomSheet(
         show = show,
         title = stringResource(R.string.widget_add_to_home),
         onDismissRequest = onDismiss,
         onDismissFinished = {
-            guard.shouldRunDismissCleanup(activeToken, latestShow)
+            if (guard.shouldRunDismissCleanup(activeToken, latestShow)) {
+                selectedStyle = TimetableWidgetStyle.TODAY
+            }
         },
     ) {
         Column(
@@ -3069,44 +3092,81 @@ private fun MiuixWidgetPinSheet(
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
             Spacer(Modifier.height(12.dp))
-            MiuixCard(
-                modifier = Modifier.fillMaxWidth(),
-                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .squircleBackground(
-                                color = MiuixTheme.colorScheme.tertiaryContainer,
-                                cornerRadius = 14.dp,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        MiuixIcon(
-                            imageVector = TabIcons.Timetable,
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
-                        )
+            MiuixCard(modifier = Modifier.fillMaxWidth()) {
+                TimetableWidgetStyle.entries.forEachIndexed { index, style ->
+                    if (index > 0) {
+                        MiuixHorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     }
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        MiuixText(
-                            text = stringResource(R.string.widget_timetable_label),
-                            style = MiuixTheme.textStyles.headline2,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MiuixTheme.colorScheme.onBackground,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        MiuixText(
-                            text = stringResource(R.string.widget_timetable_desc),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
+                    val selected = selectedStyle == style
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.RadioButton) { selectedStyle = style }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .squircleBackground(
+                                    color = if (selected) {
+                                        MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                    } else {
+                                        MiuixTheme.colorScheme.tertiaryContainer
+                                    },
+                                    cornerRadius = 12.dp,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            MiuixIcon(
+                                imageVector = TabIcons.Timetable,
+                                contentDescription = null,
+                                tint = if (selected) {
+                                    MiuixTheme.colorScheme.primary
+                                } else {
+                                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                },
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                MiuixText(
+                                    text = stringResource(widgetStyleLabelRes(style)),
+                                    style = MiuixTheme.textStyles.headline2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.onBackground,
+                                )
+                                MiuixText(
+                                    text = stringResource(widgetStyleBadgeRes(style)),
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = if (selected) {
+                                        MiuixTheme.colorScheme.primary
+                                    } else {
+                                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            MiuixText(
+                                text = stringResource(widgetStyleDescRes(style)),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        if (selected) {
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(MiuixTheme.colorScheme.primary),
+                            )
+                        }
                     }
                 }
             }
@@ -3124,7 +3184,7 @@ private fun MiuixWidgetPinSheet(
                 )
                 MiuixTextButton(
                     text = stringResource(R.string.widget_pin_confirm),
-                    onClick = onConfirm,
+                    onClick = { onConfirm(selectedStyle) },
                     colors = MiuixButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.weight(1f),
                 )
@@ -3137,7 +3197,7 @@ private fun MiuixWidgetPinSheet(
 @Composable
 private fun M3EWidgetPinSheet(
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
+    onConfirm: (TimetableWidgetStyle) -> Unit,
 ) {
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
@@ -3145,6 +3205,7 @@ private fun M3EWidgetPinSheet(
     )
     val sheetScope = rememberCoroutineScope()
     var confirming by remember { mutableStateOf(false) }
+    var selectedStyle by remember { mutableStateOf(TimetableWidgetStyle.TODAY) }
     val buttonHeight = ButtonDefaults.MediumContainerHeight
     val buttonShapes = ButtonDefaults.shapesFor(buttonHeight)
     val buttonPadding = ButtonDefaults.contentPaddingFor(buttonHeight)
@@ -3175,46 +3236,91 @@ private fun M3EWidgetPinSheet(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
 
-            Surface(
-                shape = MaterialTheme.shapes.largeIncreased,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            Column(
                 modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(KitM3EGroupMetrics.SegmentedGap),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center,
+                TimetableWidgetStyle.entries.forEachIndexed { index, style ->
+                    val selected = selectedStyle == style
+                    StyleGroupItem(
+                        position = groupPositionFor(index, TimetableWidgetStyle.entries.size),
+                        containerColor = if (selected) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        outerCorner = 20.dp,
+                        onClick = { if (!confirming) selectedStyle = style },
                     ) {
-                        Icon(
-                            imageVector = TabIcons.Timetable,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(23.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.widget_timetable_label),
-                            style = MaterialTheme.typography.titleMediumEmphasized,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = stringResource(R.string.widget_timetable_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .background(
+                                        if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHighest
+                                        },
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = TabIcons.Timetable,
+                                    contentDescription = null,
+                                    tint = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(widgetStyleLabelRes(style)),
+                                        style = MaterialTheme.typography.titleMediumEmphasized,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                    )
+                                    Text(
+                                        text = stringResource(widgetStyleBadgeRes(style)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = stringResource(widgetStyleDescRes(style)),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -3243,11 +3349,12 @@ private fun M3EWidgetPinSheet(
                     onClick = {
                         if (confirming) return@Button
                         confirming = true
+                        val targetStyle = selectedStyle
                         sheetScope.launch {
                             try {
                                 sheetState.hide()
                             } finally {
-                                onConfirm()
+                                onConfirm(targetStyle)
                             }
                         }
                     },

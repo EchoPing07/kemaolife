@@ -23,6 +23,8 @@ Thumbs.db
 
 # Android / gomobile 产物
 .gradle/
+# Kotlin 2.x 编译器会话缓存
+.kotlin/
 **/build/
 local.properties
 *.iml

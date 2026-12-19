@@ -1581,6 +1581,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val seq = ++weekSeq
         _state.update { it.copy(weekLoading = true) }
         val result = withContext(Dispatchers.IO) { repo.week(week) }
+        val nextWeekView = result.getOrNull()?.takeIf { week == 0 && seq == weekSeq && it.schedule.week > 0 }
+            ?.let { current ->
+                withContext(Dispatchers.IO) { repo.week(current.schedule.week + 1).getOrNull() }
+            }
         return result.fold(
             onSuccess = { view ->
                 if (week == 0 && seq == weekSeq) {
@@ -1589,6 +1593,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // Kotlin 不自己算周（AGENTS A3）。
                     persistPrefs {
                         preferences.timetableCacheJson = TimetableCache.encode(view.schedule, view.syncedAt)
+                        if (nextWeekView != null) {
+                            preferences.widgetNextWeekCacheJson =
+                                TimetableCache.encode(nextWeekView.schedule, nextWeekView.syncedAt)
+                        }
                         WidgetUpdater.refreshTimetableWidgets(getApplication())
                     }
                 }
