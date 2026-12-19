@@ -21,7 +21,7 @@ import java.util.concurrent.Executors
  *
  * - 纯离线读本地课表（0 网络请求）；
  * - 展示当天当前正在进行或即将开始的下一节课（课程名、上课地点与时间分行展示）；
- * - 当天无剩余课程时统一展示带颜文字空态（与「今日课程」一致）。
+ * - 当天无剩余课程时统一展示带 🎉 的空态（与「今日课程」一致）。
  */
 class NextClassWidgetProvider : AppWidgetProvider() {
 
