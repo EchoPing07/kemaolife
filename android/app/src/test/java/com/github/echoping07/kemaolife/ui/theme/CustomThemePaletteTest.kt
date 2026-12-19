@@ -16,20 +16,20 @@ import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import kotlin.math.abs
 
 class CustomThemePaletteTest {
-
     @Test
     fun hsvAndHslConversionsRoundTripRepresentativeColors() {
-        val samples = listOf(
-            0xFFFF0000.toInt(),
-            0xFF00FF00.toInt(),
-            0xFF0000FF.toInt(),
-            0xFF26A69A.toInt(),
-            0xFFE11D48.toInt(),
-            0xFFD97706.toInt(),
-            0xFF808080.toInt(),
-            0xFF000000.toInt(),
-            0xFFFFFFFF.toInt(),
-        )
+        val samples =
+            listOf(
+                0xFFFF0000.toInt(),
+                0xFF00FF00.toInt(),
+                0xFF0000FF.toInt(),
+                0xFF26A69A.toInt(),
+                0xFFE11D48.toInt(),
+                0xFFD97706.toInt(),
+                0xFF808080.toInt(),
+                0xFF000000.toInt(),
+                0xFFFFFFFF.toInt(),
+            )
         samples.forEach { argb ->
             val hsl = CustomThemePalette.rgbToHsl(argb)
             assertColorClose(argb, CustomThemePalette.hslToRgb(hsl.hue, hsl.saturation, hsl.lightness))
@@ -41,18 +41,19 @@ class CustomThemePaletteTest {
 
     @Test
     fun generatedPalettesMeetReadableContrastAcrossExtremeSeeds() {
-        val seeds = listOf(
-            0xFFFFFF00.toInt(), // 纯黄（高明度难色）
-            0xFF00FFFF.toInt(), // 纯青
-            0xFF0000FF.toInt(), // 纯蓝（低明度）
-            0xFFFF0000.toInt(), // 纯红
-            0xFF26A69A.toInt(), // 默认青绿
-            0xFF0A192F.toInt(), // 极深藏青
-            0xFFFFE4EC.toInt(), // 极浅樱粉
-            0xFF000000.toInt(), // 纯黑
-            0xFFFFFFFF.toInt(), // 纯白
-            0xFF808080.toInt(), // 中灰
-        )
+        val seeds =
+            listOf(
+                0xFFFFFF00.toInt(), // 纯黄（高明度难色）
+                0xFF00FFFF.toInt(), // 纯青
+                0xFF0000FF.toInt(), // 纯蓝（低明度）
+                0xFFFF0000.toInt(), // 纯红
+                0xFF26A69A.toInt(), // 默认青绿
+                0xFF0A192F.toInt(), // 极深藏青
+                0xFFFFE4EC.toInt(), // 极浅樱粉
+                0xFF000000.toInt(), // 纯黑
+                0xFFFFFFFF.toInt(), // 纯白
+                0xFF808080.toInt(), // 中灰
+            )
         seeds.forEach { seed ->
             val light = CustomThemePalette.generate(seed, dark = false)
             assertTrue(
@@ -107,6 +108,32 @@ class CustomThemePaletteTest {
             val palette = CustomThemePalette.generate(seed, dark = false)
             val ratio = CustomThemePalette.contrastRatio(white, palette.surfacePage)
             assertTrue("white card should stand out from page surface (got $ratio)", ratio in 1.12..1.45)
+            assertTrue(
+                "navigation container should sit below the page surface (got $ratio)",
+                CustomThemePalette.contrastRatio(palette.surfacePage, palette.surfaceContainer) >= 1.08,
+            )
+        }
+    }
+
+    @Test
+    fun lightSurfacesStayNearNeutralAcrossSeeds() {
+        listOf(
+            0xFFD98F93.toInt(),
+            0xFFD99A56.toInt(),
+            0xFF8FCE71.toInt(),
+            0xFF71A9DB.toInt(),
+        ).forEach { seed ->
+            val palette = CustomThemePalette.generate(seed, dark = false)
+            val hsl = CustomThemePalette.rgbToHsl(palette.surfacePage)
+            assertTrue(
+                "page surface should keep only a hint of the seed hue (got ${hsl.saturation} for ${seed.toHex()})",
+                hsl.saturation <= 0.075f,
+            )
+            val containerHsl = CustomThemePalette.rgbToHsl(palette.surfaceContainer)
+            assertTrue(
+                "container surface should be a darker neutral step (got ${containerHsl.lightness} for ${seed.toHex()})",
+                containerHsl.lightness < hsl.lightness,
+            )
         }
     }
 
@@ -120,53 +147,59 @@ class CustomThemePaletteTest {
 
     @Test
     fun miuixMonochromaticUsesStaticModeWithoutYellowSeed() {
-        val lightSpec = resolveMiuixThemeSpec(
-            ThemeSettings(themeColor = "MONOCHROMATIC", themeMode = THEME_MODE_LIGHT, dynamicColor = false),
-            dynamicAvailable = true,
-        )
+        val lightSpec =
+            resolveMiuixThemeSpec(
+                ThemeSettings(themeColor = "MONOCHROMATIC", themeMode = THEME_MODE_LIGHT, dynamicColor = false),
+                dynamicAvailable = true,
+            )
         assertEquals(ColorSchemeMode.Light, lightSpec.mode)
         assertNull(lightSpec.keyColor)
 
-        val darkSpec = resolveMiuixThemeSpec(
-            ThemeSettings(themeColor = "MONOCHROMATIC", themeMode = THEME_MODE_DARK, dynamicColor = false),
-            dynamicAvailable = true,
-        )
+        val darkSpec =
+            resolveMiuixThemeSpec(
+                ThemeSettings(themeColor = "MONOCHROMATIC", themeMode = THEME_MODE_DARK, dynamicColor = false),
+                dynamicAvailable = true,
+            )
         assertEquals(ColorSchemeMode.Dark, darkSpec.mode)
         assertNull(darkSpec.keyColor)
 
-        val systemSpec = resolveMiuixThemeSpec(
-            ThemeSettings(themeColor = "MONOCHROMATIC", themeMode = THEME_MODE_SYSTEM, dynamicColor = true),
-            dynamicAvailable = false,
-        )
+        val systemSpec =
+            resolveMiuixThemeSpec(
+                ThemeSettings(themeColor = "MONOCHROMATIC", themeMode = THEME_MODE_SYSTEM, dynamicColor = true),
+                dynamicAvailable = false,
+            )
         assertEquals(ColorSchemeMode.System, systemSpec.mode)
         assertNull(systemSpec.keyColor)
     }
 
     @Test
     fun miuixDynamicAndCustomColorSpecsResolveAccurately() {
-        val dynamicSpec = resolveMiuixThemeSpec(
-            ThemeSettings(themeColor = "BLUE", themeMode = THEME_MODE_SYSTEM, dynamicColor = true),
-            dynamicAvailable = true,
-        )
+        val dynamicSpec =
+            resolveMiuixThemeSpec(
+                ThemeSettings(themeColor = "BLUE", themeMode = THEME_MODE_SYSTEM, dynamicColor = true),
+                dynamicAvailable = true,
+            )
         assertEquals(ColorSchemeMode.MonetSystem, dynamicSpec.mode)
         assertNull(dynamicSpec.keyColor)
 
-        val customSpec = resolveMiuixThemeSpec(
-            ThemeSettings(
-                themeColor = THEME_COLOR_CUSTOM,
-                customThemeColor = 0x0026A69A,
-                themeMode = THEME_MODE_DARK,
-                dynamicColor = false,
-            ),
-            dynamicAvailable = true,
-        )
+        val customSpec =
+            resolveMiuixThemeSpec(
+                ThemeSettings(
+                    themeColor = THEME_COLOR_CUSTOM,
+                    customThemeColor = 0x0026A69A,
+                    themeMode = THEME_MODE_DARK,
+                    dynamicColor = false,
+                ),
+                dynamicAvailable = true,
+            )
         assertEquals(ColorSchemeMode.MonetDark, customSpec.mode)
         assertEquals(Color(0xFF26A69A), customSpec.keyColor)
 
-        val blueSpec = resolveMiuixThemeSpec(
-            ThemeSettings(themeColor = "BLUE", themeMode = THEME_MODE_LIGHT, dynamicColor = false),
-            dynamicAvailable = true,
-        )
+        val blueSpec =
+            resolveMiuixThemeSpec(
+                ThemeSettings(themeColor = "BLUE", themeMode = THEME_MODE_LIGHT, dynamicColor = false),
+                dynamicAvailable = true,
+            )
         assertEquals(ColorSchemeMode.MonetLight, blueSpec.mode)
         assertEquals(AppThemeColor.BLUE.color, blueSpec.keyColor)
     }
@@ -208,14 +241,20 @@ class CustomThemePaletteTest {
         }
     }
 
-    private fun assertColorClose(expected: Int, actual: Int) {
+    private fun assertColorClose(
+        expected: Int,
+        actual: Int,
+    ) {
         assertEquals(0xFF, (actual ushr 24) and 0xFF)
         assertTrue(abs(((expected ushr 16) and 0xFF) - ((actual ushr 16) and 0xFF)) <= 1)
         assertTrue(abs(((expected ushr 8) and 0xFF) - ((actual ushr 8) and 0xFF)) <= 1)
         assertTrue(abs((expected and 0xFF) - (actual and 0xFF)) <= 1)
     }
 
-    private fun hueDistance(a: Float, b: Float): Float {
+    private fun hueDistance(
+        a: Float,
+        b: Float,
+    ): Float {
         val diff = abs(a - b) % 360f
         return if (diff > 180f) 360f - diff else diff
     }

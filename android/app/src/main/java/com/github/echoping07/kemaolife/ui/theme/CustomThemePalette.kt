@@ -38,6 +38,7 @@ internal data class CustomPaletteColors(
     val tertiaryContainer: Int,
     val onTertiaryContainer: Int,
     val surfacePage: Int,
+    val surfaceContainer: Int,
     val surfaceHigh: Int,
     val surfaceHighest: Int,
 )
@@ -59,7 +60,11 @@ internal object CustomThemePalette {
         return HslColor(hue, s, l)
     }
 
-    fun hslToRgb(hue: Float, saturation: Float, lightness: Float): Int {
+    fun hslToRgb(
+        hue: Float,
+        saturation: Float,
+        lightness: Float,
+    ): Int {
         val h = normalizeHue(hue)
         val s = saturation.coerceIn(0f, 1f)
         val l = lightness.coerceIn(0f, 1f)
@@ -81,7 +86,11 @@ internal object CustomThemePalette {
         return HsvColor(hue, s, max)
     }
 
-    fun hsvToRgb(hue: Float, saturation: Float, value: Float): Int {
+    fun hsvToRgb(
+        hue: Float,
+        saturation: Float,
+        value: Float,
+    ): Int {
         val h = normalizeHue(hue)
         val s = saturation.coerceIn(0f, 1f)
         val v = value.coerceIn(0f, 1f)
@@ -100,7 +109,10 @@ internal object CustomThemePalette {
     }
 
     /** WCAG 2.1 对比度比值（1.0 ~ 21.0）。 */
-    fun contrastRatio(firstArgb: Int, secondArgb: Int): Double {
+    fun contrastRatio(
+        firstArgb: Int,
+        secondArgb: Int,
+    ): Double {
         val l1 = relativeLuminance(firstArgb)
         val l2 = relativeLuminance(secondArgb)
         val lighter = maxOf(l1, l2)
@@ -123,7 +135,11 @@ internal object CustomThemePalette {
      * 固定色相与饱和度，通过二分搜索 HSL 明度使输出命中目标 Tone 的相对亮度。
      * 相对亮度对 HSL lightness 严格单调递增，16 次迭代即可稳定收敛到 8-bit 精度。
      */
-    fun colorAtTone(hue: Float, saturation: Float, tone: Float): Int {
+    fun colorAtTone(
+        hue: Float,
+        saturation: Float,
+        tone: Float,
+    ): Int {
         if (tone <= 0f) return 0xFF000000.toInt()
         if (tone >= 100f) return 0xFFFFFFFF.toInt()
         val targetY = toneToLuminance(tone)
@@ -138,7 +154,10 @@ internal object CustomThemePalette {
     }
 
     /** 从任意用户种子色派生完整的 M3 强调色与浅色页面表面色阶。 */
-    fun generate(seedArgb: Int, dark: Boolean): CustomPaletteColors {
+    fun generate(
+        seedArgb: Int,
+        dark: Boolean,
+    ): CustomPaletteColors {
         val normalized = normalizeCustomThemeColor(seedArgb)
         val hsl = rgbToHsl(normalized)
         // 近灰 / 极黑 / 极白缺乏稳定色相，回落单色中性策略。
@@ -169,13 +188,17 @@ internal object CustomThemePalette {
                 onTertiaryContainer = colorAtTone(tertiaryHue, (tertiarySat * 0.75f).coerceAtMost(0.60f), 90f),
                 // 深色主题使用固定暗灰表面阶，跳过浅色表面 HSL 计算。
                 surfacePage = 0xFF0F1113.toInt(),
+                surfaceContainer = 0xFF202327.toInt(),
                 surfaceHigh = 0xFF282C30.toInt(),
                 surfaceHighest = 0xFF32363B.toInt(),
             )
         } else {
             val surfaceHue = primaryHue
-            val surfaceSat = if (isAchromatic) 0.02f else (hsl.saturation * 0.16f).coerceIn(0.04f, 0.12f)
-            val surfacePage = hslToRgb(surfaceHue, surfaceSat, 0.91f)
+            // 中性表面只留一线色相（与预设主题一致）：大面积页面底色不显色偏，
+            // 同时保留可辨的主题倾向；明度对齐 M3 浅色表面（tone ≈ 95）。
+            val surfaceSat = 0.06f
+            val surfacePage = hslToRgb(surfaceHue, surfaceSat, 0.94f)
+            val surfaceContainer = hslToRgb(surfaceHue, surfaceSat, 0.895f)
             val surfaceHigh = hslToRgb(surfaceHue, surfaceSat, 0.865f)
             val surfaceHighest = hslToRgb(surfaceHue, surfaceSat, 0.825f)
             val containerSat = (primarySat * 0.78f).coerceAtMost(0.66f)
@@ -194,24 +217,37 @@ internal object CustomThemePalette {
                 tertiaryContainer = colorAtTone(tertiaryHue, tertiaryContainerSat, 90f),
                 onTertiaryContainer = colorAtTone(tertiaryHue, tertiarySat, 12f),
                 surfacePage = surfacePage,
+                surfaceContainer = surfaceContainer,
                 surfaceHigh = surfaceHigh,
                 surfaceHighest = surfaceHighest,
             )
         }
     }
 
-    private fun computeHue(r: Float, g: Float, b: Float, max: Float, delta: Float): Float {
-        val raw = when (max) {
-            r -> ((g - b) / delta) % 6f
-            g -> (b - r) / delta + 2f
-            else -> (r - g) / delta + 4f
-        } * 60f
+    private fun computeHue(
+        r: Float,
+        g: Float,
+        b: Float,
+        max: Float,
+        delta: Float,
+    ): Float {
+        val raw =
+            when (max) {
+                r -> ((g - b) / delta) % 6f
+                g -> (b - r) / delta + 2f
+                else -> (r - g) / delta + 4f
+            } * 60f
         return normalizeHue(raw)
     }
 
     private fun normalizeHue(hue: Float): Float = ((hue % 360f) + 360f) % 360f
 
-    private fun packSextantRgb(h: Float, c: Float, x: Float, m: Float): Int {
+    private fun packSextantRgb(
+        h: Float,
+        c: Float,
+        x: Float,
+        m: Float,
+    ): Int {
         val r1: Float
         val g1: Float
         val b1: Float
@@ -221,26 +257,31 @@ internal object CustomThemePalette {
                 g1 = x
                 b1 = 0f
             }
+
             h < 120f -> {
                 r1 = x
                 g1 = c
                 b1 = 0f
             }
+
             h < 180f -> {
                 r1 = 0f
                 g1 = c
                 b1 = x
             }
+
             h < 240f -> {
                 r1 = 0f
                 g1 = x
                 b1 = c
             }
+
             h < 300f -> {
                 r1 = x
                 g1 = 0f
                 b1 = c
             }
+
             else -> {
                 r1 = c
                 g1 = 0f

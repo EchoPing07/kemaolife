@@ -59,34 +59,44 @@ internal enum class AppThemeColor(
 }
 
 /** 预览与实际主题共用生成逻辑，确保容器色和深色色阶一致。 */
-internal fun AppThemeColor.previewColorScheme(dark: Boolean, amoled: Boolean = false): ColorScheme =
-    presetColorScheme(this, dark, amoled)
+internal fun AppThemeColor.previewColorScheme(
+    dark: Boolean,
+    amoled: Boolean = false,
+): ColorScheme = presetColorScheme(this, dark, amoled)
 
 /** 自定义主题色的色板生成入口，供预览与全局主题共用。 */
-internal fun customColorScheme(seedArgb: Int, dark: Boolean, amoled: Boolean = false): ColorScheme {
+internal fun customColorScheme(
+    seedArgb: Int,
+    dark: Boolean,
+    amoled: Boolean = false,
+): ColorScheme {
     val palette = CustomThemePalette.generate(seedArgb, dark)
-    val base = baseColorScheme(
-        dark = dark,
-        surfaces = LightSurfaces(
-            page = Color(palette.surfacePage),
-            high = Color(palette.surfaceHigh),
-            highest = Color(palette.surfaceHighest),
-        ),
-    )
-    val colored = base.copy(
-        primary = Color(palette.primary),
-        onPrimary = Color(palette.onPrimary),
-        primaryContainer = Color(palette.primaryContainer),
-        onPrimaryContainer = Color(palette.onPrimaryContainer),
-        secondary = Color(palette.secondary),
-        onSecondary = Color(palette.onSecondary),
-        secondaryContainer = Color(palette.secondaryContainer),
-        onSecondaryContainer = Color(palette.onSecondaryContainer),
-        tertiary = Color(palette.tertiary),
-        onTertiary = Color(palette.onTertiary),
-        tertiaryContainer = Color(palette.tertiaryContainer),
-        onTertiaryContainer = Color(palette.onTertiaryContainer),
-    )
+    val base =
+        baseColorScheme(
+            dark = dark,
+            surfaces =
+                LightSurfaces(
+                    page = Color(palette.surfacePage),
+                    container = Color(palette.surfaceContainer),
+                    high = Color(palette.surfaceHigh),
+                    highest = Color(palette.surfaceHighest),
+                ),
+        )
+    val colored =
+        base.copy(
+            primary = Color(palette.primary),
+            onPrimary = Color(palette.onPrimary),
+            primaryContainer = Color(palette.primaryContainer),
+            onPrimaryContainer = Color(palette.onPrimaryContainer),
+            secondary = Color(palette.secondary),
+            onSecondary = Color(palette.onSecondary),
+            secondaryContainer = Color(palette.secondaryContainer),
+            onSecondaryContainer = Color(palette.onSecondaryContainer),
+            tertiary = Color(palette.tertiary),
+            onTertiary = Color(palette.onTertiary),
+            tertiaryContainer = Color(palette.tertiaryContainer),
+            onTertiaryContainer = Color(palette.onTertiaryContainer),
+        )
     return if (dark && amoled) colored.withAmoledSurfaces() else colored
 }
 
@@ -94,31 +104,42 @@ internal fun customColorScheme(seedArgb: Int, dark: Boolean, amoled: Boolean = f
 private fun AppThemeColor.lightSurface(lightness: Float): Color {
     if (this == AppThemeColor.MONOCHROMATIC) {
         // 用同一 HSL 公式的中性分支，明度与彩色预设一致。
-        val hsl = floatArrayOf(210f, 0.02f, lightness)
+        val hsl = floatArrayOf(210f, 0.06f, lightness)
         return Color(ColorUtils.HSLToColor(hsl))
     }
     val hsl = FloatArray(3)
     ColorUtils.colorToHSL(secondarySeed.toArgb(), hsl)
-    hsl[1] = 0.12f
+    // M3 的中性表面是「近乎中性、只留一点色相」的灰：大面积底色不应用明显色偏，
+    // 但仍需保留一线主题色相，否则 8 个预设会退成同一种冷灰。
+    // 主题辨识度主要交给 primary / secondaryContainer / tertiary。
+    hsl[1] = 0.06f
     hsl[2] = lightness
     return Color(ColorUtils.HSLToColor(hsl))
 }
 
 /**
- * 浅色页面底色：取当前预设 secondarySeed 的色相，固定低饱和与固定明度。
+ * 浅色表面色阶：页面底色取当前预设 secondarySeed 的色相，固定低饱和与固定明度。
  *
  * 为什么固定明度而不是按 seed 直接混色：AOSP 8 个基础色的明度差很大（黄 vs 蓝），
  * 按比例混合会让绿色主题页面明显更亮、白卡对比变弱。统一 HSL 明度后 8 个预设的
- * 白卡 / 底色对比都在 1.2 左右，页面色相仍随主题变化，卡片始终是最亮的面。
- * 同色相的低明度派生色用于卡片内的指标块 / 弹层，避免暖色主题里嵌冷蓝灰。
+ * 页面接近 M3 浅色表面（tone ≈ 95），既不发白也不偏脏；白卡仍是唯一亮面。
+ * `container` 是导航区域（底栏）的独立灰阶，与页面底色区分，恢复 M3 的
+ * 「body = surface，navigation = surfaceContainer」区域映射。
  */
-private data class LightSurfaces(val page: Color, val high: Color, val highest: Color)
-
-private fun AppThemeColor.lightSurfaces(): LightSurfaces = LightSurfaces(
-    page = lightSurface(0.91f),
-    high = lightSurface(0.865f),
-    highest = lightSurface(0.825f),
+private data class LightSurfaces(
+    val page: Color,
+    val container: Color,
+    val high: Color,
+    val highest: Color,
 )
+
+private fun AppThemeColor.lightSurfaces(): LightSurfaces =
+    LightSurfaces(
+        page = lightSurface(0.94f),
+        container = lightSurface(0.895f),
+        high = lightSurface(0.865f),
+        highest = lightSurface(0.825f),
+    )
 
 /**
  * 缓存 16 组 `(AppThemeColor, dark)` 预设配色（另按需缓存 8 组深色 AMOLED），
@@ -126,20 +147,31 @@ private fun AppThemeColor.lightSurfaces(): LightSurfaces = LightSurfaces(
  */
 private val presetSchemeCache = ConcurrentHashMap<Int, ColorScheme>()
 
-private fun presetCacheKey(theme: AppThemeColor, dark: Boolean, amoled: Boolean): Int =
-    (theme.ordinal shl 2) or (if (dark) 2 else 0) or (if (dark && amoled) 1 else 0)
+private fun presetCacheKey(
+    theme: AppThemeColor,
+    dark: Boolean,
+    amoled: Boolean,
+): Int = (theme.ordinal shl 2) or (if (dark) 2 else 0) or (if (dark && amoled) 1 else 0)
 
-private fun presetColorScheme(theme: AppThemeColor, dark: Boolean, amoled: Boolean): ColorScheme {
-    val base = presetSchemeCache.computeIfAbsent(presetCacheKey(theme, dark, amoled = false)) {
-        buildPresetColorScheme(theme, dark)
-    }
+private fun presetColorScheme(
+    theme: AppThemeColor,
+    dark: Boolean,
+    amoled: Boolean,
+): ColorScheme {
+    val base =
+        presetSchemeCache.computeIfAbsent(presetCacheKey(theme, dark, amoled = false)) {
+            buildPresetColorScheme(theme, dark)
+        }
     if (!dark || !amoled) return base
     return presetSchemeCache.computeIfAbsent(presetCacheKey(theme, dark = true, amoled = true)) {
         base.withAmoledSurfaces()
     }
 }
 
-private fun buildPresetColorScheme(theme: AppThemeColor, dark: Boolean): ColorScheme {
+private fun buildPresetColorScheme(
+    theme: AppThemeColor,
+    dark: Boolean,
+): ColorScheme {
     val argb = theme.color.toArgb()
     val secArgb = theme.secondarySeed.toArgb()
     val tertArgb = theme.tertiarySeed.toArgb()
@@ -148,20 +180,44 @@ private fun buildPresetColorScheme(theme: AppThemeColor, dark: Boolean): ColorSc
     // 再由 primaryContainer 派生为浅容器色，避免浅粉色 / 黄色直接作主色时对比不足。
     val lightPrimary = ColorUtils.blendARGB(argb, android.graphics.Color.BLACK, 0.45f)
     val lightContainer = ColorUtils.blendARGB(argb, android.graphics.Color.WHITE, 0.18f)
-    val primary = if (dark) ColorUtils.blendARGB(argb, android.graphics.Color.WHITE, 0.15f)
-    else lightPrimary
-    val container = if (dark) ColorUtils.blendARGB(argb, android.graphics.Color.BLACK, 0.58f)
-    else lightContainer
-    val secondary = if (dark) ColorUtils.blendARGB(secArgb, android.graphics.Color.WHITE, 0.38f)
-    else ColorUtils.blendARGB(secArgb, android.graphics.Color.BLACK, 0.06f)
-    val secContainer = if (dark) ColorUtils.blendARGB(secArgb, android.graphics.Color.BLACK, 0.45f)
-    else ColorUtils.blendARGB(secArgb, android.graphics.Color.WHITE, 0.84f)
-    val tertiary = if (dark) ColorUtils.blendARGB(tertArgb, android.graphics.Color.WHITE, 0.38f)
-    else ColorUtils.blendARGB(tertArgb, android.graphics.Color.BLACK, 0.06f)
-    val tertContainer = if (dark) ColorUtils.blendARGB(tertArgb, android.graphics.Color.BLACK, 0.45f)
-    else ColorUtils.blendARGB(tertArgb, android.graphics.Color.WHITE, 0.85f)
+    val primary =
+        if (dark) {
+            ColorUtils.blendARGB(argb, android.graphics.Color.WHITE, 0.15f)
+        } else {
+            lightPrimary
+        }
+    val container =
+        if (dark) {
+            ColorUtils.blendARGB(argb, android.graphics.Color.BLACK, 0.58f)
+        } else {
+            lightContainer
+        }
+    val secondary =
+        if (dark) {
+            ColorUtils.blendARGB(secArgb, android.graphics.Color.WHITE, 0.38f)
+        } else {
+            ColorUtils.blendARGB(secArgb, android.graphics.Color.BLACK, 0.06f)
+        }
+    val secContainer =
+        if (dark) {
+            ColorUtils.blendARGB(secArgb, android.graphics.Color.BLACK, 0.45f)
+        } else {
+            ColorUtils.blendARGB(secArgb, android.graphics.Color.WHITE, 0.84f)
+        }
+    val tertiary =
+        if (dark) {
+            ColorUtils.blendARGB(tertArgb, android.graphics.Color.WHITE, 0.38f)
+        } else {
+            ColorUtils.blendARGB(tertArgb, android.graphics.Color.BLACK, 0.06f)
+        }
+    val tertContainer =
+        if (dark) {
+            ColorUtils.blendARGB(tertArgb, android.graphics.Color.BLACK, 0.45f)
+        } else {
+            ColorUtils.blendARGB(tertArgb, android.graphics.Color.WHITE, 0.85f)
+        }
 
-    // 浅色：页面底色、固定顶栏（surface）与底栏（surfaceContainer）共用同一色，
+    // 浅色：页面底色（surface）与顶栏共用，底栏（surfaceContainer）低一档灰阶，
     // 卡片 / 分组项用最亮表面纯白，白卡成为唯一亮面；深色与 AMOLED 不参与。
     val base = baseColorScheme(dark = dark, surfaces = if (dark) null else theme.lightSurfaces())
     return base.copy(
@@ -179,61 +235,73 @@ private fun buildPresetColorScheme(theme: AppThemeColor, dark: Boolean): ColorSc
     )
 }
 
-private fun baseColorScheme(dark: Boolean, surfaces: LightSurfaces?): ColorScheme = if (dark) {
-    darkColorScheme(
-        background = Color(0xFF0F1113),
-        surface = Color(0xFF0F1113),
-        surfaceContainerLowest = Color(0xFF090A0C),
-        surfaceContainerLow = Color(0xFF181B1E),
-        surfaceContainer = Color(0xFF202327),
-        surfaceContainerHigh = Color(0xFF282C30),
-        surfaceContainerHighest = Color(0xFF32363B),
-        onSurface = Color(0xFFE2E4E6),
-        onSurfaceVariant = Color(0xFFC2C7CB),
-        outline = Color(0xFF8C9296),
-        outlineVariant = Color(0xFF42484C),
-    )
-} else {
-    val light = requireNotNull(surfaces)
-    lightColorScheme(
-        background = light.page,
-        surface = light.page,
-        surfaceContainerLowest = Color(0xFFFFFFFF),
-        surfaceContainerLow = Color(0xFFFFFFFF),
-        surfaceContainer = light.page,
-        surfaceContainerHigh = light.high,
-        surfaceContainerHighest = light.highest,
-        onSurface = Color(0xFF191C1E),
-        onSurfaceVariant = Color(0xFF44474B),
-        outline = Color(0xFF74777B),
-        outlineVariant = Color(0xFFC4C7CC),
-    )
-}
+private fun baseColorScheme(
+    dark: Boolean,
+    surfaces: LightSurfaces?,
+): ColorScheme =
+    if (dark) {
+        darkColorScheme(
+            background = Color(0xFF0F1113),
+            surface = Color(0xFF0F1113),
+            surfaceContainerLowest = Color(0xFF090A0C),
+            surfaceContainerLow = Color(0xFF181B1E),
+            surfaceContainer = Color(0xFF202327),
+            surfaceContainerHigh = Color(0xFF282C30),
+            surfaceContainerHighest = Color(0xFF32363B),
+            onSurface = Color(0xFFE2E4E6),
+            onSurfaceVariant = Color(0xFFC2C7CB),
+            outline = Color(0xFF8C9296),
+            outlineVariant = Color(0xFF42484C),
+        )
+    } else {
+        val light = requireNotNull(surfaces)
+        lightColorScheme(
+            background = light.page,
+            surface = light.page,
+            surfaceContainerLowest = Color(0xFFFFFFFF),
+            surfaceContainerLow = Color(0xFFFFFFFF),
+            surfaceContainer = light.container,
+            surfaceContainerHigh = light.high,
+            surfaceContainerHighest = light.highest,
+            onSurface = Color(0xFF191C1E),
+            onSurfaceVariant = Color(0xFF44474B),
+            outline = Color(0xFF74777B),
+            outlineVariant = Color(0xFFC4C7CC),
+        )
+    }
 
 /** 只覆盖深色背景与表面层级；动态主色、内容色和其它角色保持原样。 */
-private fun ColorScheme.withAmoledSurfaces(): ColorScheme = copy(
-    background = Color.Black,
-    surface = Color.Black,
-    surfaceDim = Color.Black,
-    surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF080808),
-    surfaceContainer = Color(0xFF101010),
-    surfaceContainerHigh = Color(0xFF181818),
-    surfaceContainerHighest = Color(0xFF202020),
-)
+private fun ColorScheme.withAmoledSurfaces(): ColorScheme =
+    copy(
+        background = Color.Black,
+        surface = Color.Black,
+        surfaceDim = Color.Black,
+        surfaceContainerLowest = Color.Black,
+        surfaceContainerLow = Color(0xFF080808),
+        surfaceContainer = Color(0xFF101010),
+        surfaceContainerHigh = Color(0xFF181818),
+        surfaceContainerHighest = Color(0xFF202020),
+    )
 
 /**
- * 动态取色（Android 12+）的浅色分支与预设主题保持同一明暗关系。
+ * 动态取色（Android 12+）的浅色分支对齐预设主题的明度与分区。
  *
- * 系统浅色里 background / surface 是 tone 98、surfaceContainerLow 是 tone 96，
- * 直接用默认值会出现「页面比卡片更亮」。页面统一退到 surfaceContainer（tone 94），
- * 卡片升到 surfaceContainerLowest（纯白）；深色分支不动，避免纯黑上出现灰片。
+ * 系统浅色 surface 是 tone 98（接近纯白）、surfaceContainer 是 tone 94、
+ * surfaceContainerHigh 是 tone 92、surfaceContainerHighest 是 tone 90；直接用会有
+ * 「页面比卡片更亮」且整体发白的问题。这里把页面压到 surfaceContainer（tone 94），
+ * 卡片用 surfaceContainerLowest（纯白），导航区域用 surfaceContainerHigh（tone 92），
+ * 高层级容器用 surfaceContainerHighest（tone 90），与预设侧一致。
+ * 深色分支不动，避免纯黑上出现灰片。
  */
-private fun ColorScheme.withLightPageSurfaces(): ColorScheme = copy(
-    background = surfaceContainer,
-    surface = surfaceContainer,
-    surfaceContainerLow = surfaceContainerLowest,
-)
+private fun ColorScheme.withLightPageSurfaces(): ColorScheme =
+    copy(
+        background = surfaceContainer,
+        surface = surfaceContainer,
+        surfaceContainerLow = surfaceContainerLowest,
+        surfaceContainer = surfaceContainerHigh,
+        surfaceContainerHigh = surfaceContainerHighest,
+        surfaceContainerHighest = surfaceDim,
+    )
 
 private fun Color.darken(amount: Float) = Color(ColorUtils.blendARGB(toArgb(), android.graphics.Color.BLACK, amount))
 
@@ -241,14 +309,15 @@ private fun Color.darken(amount: Float) = Color(ColorUtils.blendARGB(toArgb(), a
  * Miuix AMOLED 深色表面覆写：仅在 `dark && amoled` 时应用，
  * 将页面画布压至纯黑并保留清晰的容器阶梯与原有强调色/文字前景对比度。
  */
-internal fun Colors.withMiuixAmoledSurfaces(): Colors = copy(
-    background = Color.Black,
-    surface = Color.Black,
-    surfaceVariant = Color(0xFF080808),
-    surfaceContainer = Color(0xFF101010),
-    surfaceContainerHigh = Color(0xFF181818),
-    surfaceContainerHighest = Color(0xFF202020),
-)
+internal fun Colors.withMiuixAmoledSurfaces(): Colors =
+    copy(
+        background = Color.Black,
+        surface = Color.Black,
+        surfaceVariant = Color(0xFF080808),
+        surfaceContainer = Color(0xFF101010),
+        surfaceContainerHigh = Color(0xFF181818),
+        surfaceContainerHighest = Color(0xFF202020),
+    )
 
 /**
  * 解析 Miuix 侧的 `(ColorSchemeMode, keyColor)` 映射（纯函数，供 JVM 单测覆盖）。
@@ -271,17 +340,19 @@ internal fun resolveMiuixThemeSpec(
     val normalizedMode = normalizeThemeMode(settings.themeMode)
     val normalizedColor = normalizeThemeColor(settings.themeColor)
 
-    fun staticMode(): ColorSchemeMode = when (normalizedMode) {
-        THEME_MODE_LIGHT -> ColorSchemeMode.Light
-        THEME_MODE_DARK -> ColorSchemeMode.Dark
-        else -> ColorSchemeMode.System
-    }
+    fun staticMode(): ColorSchemeMode =
+        when (normalizedMode) {
+            THEME_MODE_LIGHT -> ColorSchemeMode.Light
+            THEME_MODE_DARK -> ColorSchemeMode.Dark
+            else -> ColorSchemeMode.System
+        }
 
-    fun monetMode(): ColorSchemeMode = when (normalizedMode) {
-        THEME_MODE_LIGHT -> ColorSchemeMode.MonetLight
-        THEME_MODE_DARK -> ColorSchemeMode.MonetDark
-        else -> ColorSchemeMode.MonetSystem
-    }
+    fun monetMode(): ColorSchemeMode =
+        when (normalizedMode) {
+            THEME_MODE_LIGHT -> ColorSchemeMode.MonetLight
+            THEME_MODE_DARK -> ColorSchemeMode.MonetDark
+            else -> ColorSchemeMode.MonetSystem
+        }
 
     if (settings.dynamicColor && dynamicAvailable) {
         return MiuixThemeSpec(mode = monetMode(), keyColor = null)
@@ -292,8 +363,9 @@ internal fun resolveMiuixThemeSpec(
             keyColor = Color(normalizeCustomThemeColor(settings.customThemeColor)),
         )
     }
-    val preset = AppThemeColor.entries.firstOrNull { it.name == normalizedColor }
-        ?: AppThemeColor.MONOCHROMATIC
+    val preset =
+        AppThemeColor.entries.firstOrNull { it.name == normalizedColor }
+            ?: AppThemeColor.MONOCHROMATIC
     if (preset == AppThemeColor.MONOCHROMATIC) {
         return MiuixThemeSpec(mode = staticMode(), keyColor = null)
     }
@@ -304,17 +376,18 @@ internal fun resolveMiuixThemeSpec(
  * M3E 排版：保留 `MaterialExpressiveTheme` 默认的 15 基线 + 15 `*Emphasized` 槽位，
  * 仅对中文标题字距做轻微收敛，不破坏任何 `*Emphasized` 槽位。
  */
-internal val AppM3ETypography = Typography().let { base ->
-    base.copy(
-        displaySmall = base.displaySmall.copy(letterSpacing = 0.sp),
-        headlineLarge = base.headlineLarge.copy(letterSpacing = 0.sp),
-        headlineMedium = base.headlineMedium.copy(fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = 0.sp),
-        headlineSmall = base.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = 0.sp),
-        titleLarge = base.titleLarge.copy(fontSize = 19.sp, lineHeight = 25.sp, letterSpacing = 0.sp),
-        titleMedium = base.titleMedium.copy(letterSpacing = 0.sp),
-        titleSmall = base.titleSmall.copy(letterSpacing = 0.sp),
-    )
-}
+internal val AppM3ETypography =
+    Typography().let { base ->
+        base.copy(
+            displaySmall = base.displaySmall.copy(letterSpacing = 0.sp),
+            headlineLarge = base.headlineLarge.copy(letterSpacing = 0.sp),
+            headlineMedium = base.headlineMedium.copy(fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = 0.sp),
+            headlineSmall = base.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = 0.sp),
+            titleLarge = base.titleLarge.copy(fontSize = 19.sp, lineHeight = 25.sp, letterSpacing = 0.sp),
+            titleMedium = base.titleMedium.copy(letterSpacing = 0.sp),
+            titleSmall = base.titleSmall.copy(letterSpacing = 0.sp),
+        )
+    }
 
 internal fun resolveM3EColorScheme(
     context: Context,
@@ -331,10 +404,15 @@ internal fun resolveM3EColorScheme(
                 else -> dynamic
             }
         }
-        normalizedTheme == THEME_COLOR_CUSTOM -> customColorScheme(settings.customThemeColor, dark, settings.amoled)
+
+        normalizedTheme == THEME_COLOR_CUSTOM -> {
+            customColorScheme(settings.customThemeColor, dark, settings.amoled)
+        }
+
         else -> {
-            val preset = AppThemeColor.entries.firstOrNull { it.name == normalizedTheme }
-                ?: AppThemeColor.MONOCHROMATIC
+            val preset =
+                AppThemeColor.entries.firstOrNull { it.name == normalizedTheme }
+                    ?: AppThemeColor.MONOCHROMATIC
             presetColorScheme(preset, dark, settings.amoled)
         }
     }
@@ -346,21 +424,23 @@ internal fun rememberMiuixColors(
     dark: Boolean,
 ): Colors {
     val dynamicAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val spec = remember(
-        settings.themeMode,
-        settings.dynamicColor,
-        settings.themeColor,
-        settings.customThemeColor,
-        dynamicAvailable,
-    ) {
-        resolveMiuixThemeSpec(settings, dynamicAvailable)
-    }
-    val controller = remember(spec) {
-        ThemeController(
-            colorSchemeMode = spec.mode,
-            keyColor = spec.keyColor,
-        )
-    }
+    val spec =
+        remember(
+            settings.themeMode,
+            settings.dynamicColor,
+            settings.themeColor,
+            settings.customThemeColor,
+            dynamicAvailable,
+        ) {
+            resolveMiuixThemeSpec(settings, dynamicAvailable)
+        }
+    val controller =
+        remember(spec) {
+            ThemeController(
+                colorSchemeMode = spec.mode,
+                keyColor = spec.keyColor,
+            )
+        }
     val derived = controller.currentColors()
     return remember(derived, dark, settings.amoled) {
         if (dark && settings.amoled) derived.withMiuixAmoledSurfaces() else derived
@@ -395,16 +475,17 @@ internal fun M3EChromeTheme(
 ) {
     val dark = isDarkTheme(settings.themeMode, darkTheme)
     val context = LocalContext.current
-    val m3eColors = remember(
-        context,
-        settings.dynamicColor,
-        dark,
-        settings.amoled,
-        settings.themeColor,
-        settings.customThemeColor,
-    ) {
-        resolveM3EColorScheme(context = context, settings = settings, dark = dark)
-    }
+    val m3eColors =
+        remember(
+            context,
+            settings.dynamicColor,
+            dark,
+            settings.amoled,
+            settings.themeColor,
+            settings.customThemeColor,
+        ) {
+            resolveM3EColorScheme(context = context, settings = settings, dark = dark)
+        }
     MaterialExpressiveTheme(
         colorScheme = m3eColors,
         motionScheme = MotionScheme.expressive(),
@@ -427,22 +508,25 @@ fun KemaolifeTheme(
 ) {
     val dark = isDarkTheme(settings.themeMode, darkTheme)
     val context = LocalContext.current
-    val m3eColors = remember(
-        context,
-        settings.dynamicColor,
-        dark,
-        settings.amoled,
-        settings.themeColor,
-        settings.customThemeColor,
-    ) {
-        resolveM3EColorScheme(context = context, settings = settings, dark = dark)
-    }
-    val semanticColors = remember(dark, settings.uiStyle) {
-        appSemanticColors(dark = dark, uiStyle = settings.uiStyle)
-    }
-    val blurActive = remember(settings.miuixBlurEnabled, settings.usesMiuixChrome) {
-        settings.miuixBlurEnabled && settings.usesMiuixChrome && isRuntimeShaderSupported()
-    }
+    val m3eColors =
+        remember(
+            context,
+            settings.dynamicColor,
+            dark,
+            settings.amoled,
+            settings.themeColor,
+            settings.customThemeColor,
+        ) {
+            resolveM3EColorScheme(context = context, settings = settings, dark = dark)
+        }
+    val semanticColors =
+        remember(dark, settings.uiStyle) {
+            appSemanticColors(dark = dark, uiStyle = settings.uiStyle)
+        }
+    val blurActive =
+        remember(settings.miuixBlurEnabled, settings.usesMiuixChrome) {
+            settings.miuixBlurEnabled && settings.usesMiuixChrome && isRuntimeShaderSupported()
+        }
 
     CompositionLocalProvider(
         LocalUiStyle provides settings.uiStyle,
