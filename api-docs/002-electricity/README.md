@@ -126,20 +126,20 @@ curl -s -X POST 'https://xqh5.17wanxiao.com/smartWaterAndElectricityService/SWAE
 
 ## 5. 命令一览
 
-| cmd | 作用 | 必填参数 |
-|---|---|---|
-| `login` | 校验身份，返回姓名 / 学校 | `account` |
-| `getbindroom` | 已绑定房间 + 余额概况 | `account` |
-| `getstuindexpage` | 首页数据：近 7 天、历史月份、供电状态；本项目两个主请求成功后固定发一次，仅取 `collecdate` | `account`（可选 `roomverify`） |
-| `getusedetail` | 指定月份的每日用量 | `account`, `roomverify`, `businesstype`, `yearmonth` |
-| `getrechargelist` | 充值记录（按月分组） | `account`, `roomnum`, `roomverify`, `businesstype`, `chargetype` |
-| `getorderdetail` | 单笔订单详情（电价、状态流转） | `account`, `orderid`, `type`, `businesstype`, `chargetype` |
-| `getzonelist` | 分区列表（绑定流程第 1 步） | `account` |
-| `getbuildlist` | 楼栋列表（第 2 步） | `zoneid` |
-| `getfloorlist` | 楼层列表（第 3 步） | `buildid` |
-| `getroomnumlist` | 房间列表（第 4 步） | `floorid` |
-| `bindroom` | 绑定房间 | `zoneid`, `buildid`, `floorid`, `roomnum` |
-| `unbindroom` | 解绑房间 | — |
+| cmd               | 作用                                                    | 必填参数                                                             |
+| ----------------- | ----------------------------------------------------- | ---------------------------------------------------------------- |
+| `login`           | 校验身份，返回姓名 / 学校                                        | `account`                                                        |
+| `getbindroom`     | 已绑定房间 + 余额概况                                          | `account`                                                        |
+| `getstuindexpage` | 首页数据：近 7 天、历史月份、供电状态；本项目两个主请求成功后固定发一次，仅取 `collecdate` | `account`（可选 `roomverify`）                                       |
+| `getusedetail`    | 指定月份的每日用量                                             | `account`, `roomverify`, `businesstype`, `yearmonth`             |
+| `getrechargelist` | 充值记录（按月分组）                                            | `account`, `roomnum`, `roomverify`, `businesstype`, `chargetype` |
+| `getorderdetail`  | 单笔订单详情（电价、状态流转）                                       | `account`, `orderid`, `type`, `businesstype`, `chargetype`       |
+| `getzonelist`     | 分区列表（绑定流程第 1 步）                                       | `account`                                                        |
+| `getbuildlist`    | 楼栋列表（第 2 步）                                           | `zoneid`                                                         |
+| `getfloorlist`    | 楼层列表（第 3 步）                                           | `buildid`                                                        |
+| `getroomnumlist`  | 房间列表（第 4 步）                                           | `floorid`                                                        |
+| `bindroom`        | 绑定房间                                                  | `zoneid`, `buildid`, `floorid`, `roomnum`                        |
+| `unbindroom`      | 解绑房间                                                  | —                                                                |
 
 > 本工具主路径用 **`getbindroom`**（余额）与 **`getusedetail`**（每日用量），另用 **`getstuindexpage`** 的 `collecdate` 作为「数据截至」的准确采集时刻；该请求失败或缺失时降级到 `getusedetail.opdtdate`（只有截止日）。其余命令记录在此以便排查。
 

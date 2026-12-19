@@ -11,7 +11,6 @@ import java.util.Calendar
 import java.util.TimeZone
 
 class TodayTimetableWidgetLogicTest {
-
     private val tz = TimeZone.getTimeZone("Asia/Shanghai")
 
     private fun entry(
@@ -43,11 +42,20 @@ class TodayTimetableWidgetLogicTest {
         entries = entries,
     )
 
-    private fun millisAt(year: Int, month1Based: Int, day: Int, hour: Int, minute: Int, second: Int = 0): Long =
-        Calendar.getInstance(tz).apply {
-            set(year, month1Based - 1, day, hour, minute, second)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
+    private fun millisAt(
+        year: Int,
+        month1Based: Int,
+        day: Int,
+        hour: Int,
+        minute: Int,
+        second: Int = 0,
+    ): Long =
+        Calendar
+            .getInstance(tz)
+            .apply {
+                set(year, month1Based - 1, day, hour, minute, second)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
 
     @Test
     fun `parseEndMinuteOfDay parses standard and hyphen formats`() {
@@ -93,11 +101,23 @@ class TodayTimetableWidgetLogicTest {
         )
         assertEquals(
             TodayWidgetState.Empty(TodayWidgetEmptyReason.NOT_IN_SEMESTER),
-            TodayTimetableWidgetLogic.buildState(day(inSemester = false), 9 * 60, optimizeLocation = true, prefixLocationAt = true, isDark = false),
+            TodayTimetableWidgetLogic.buildState(
+                day(inSemester = false),
+                9 * 60,
+                optimizeLocation = true,
+                prefixLocationAt = true,
+                isDark = false,
+            ),
         )
         assertEquals(
             TodayWidgetState.Empty(TodayWidgetEmptyReason.NO_CLASS_TODAY),
-            TodayTimetableWidgetLogic.buildState(day(entries = emptyList()), 9 * 60, optimizeLocation = true, prefixLocationAt = true, isDark = false),
+            TodayTimetableWidgetLogic.buildState(
+                day(entries = emptyList()),
+                9 * 60,
+                optimizeLocation = true,
+                prefixLocationAt = true,
+                isDark = false,
+            ),
         )
         assertEquals(
             TodayWidgetState.Empty(TodayWidgetEmptyReason.ALL_ENDED_TODAY),
@@ -113,13 +133,14 @@ class TodayTimetableWidgetLogicTest {
 
     @Test
     fun `buildState formats subtitle time and reuses course bar color`() {
-        val state = TodayTimetableWidgetLogic.buildState(
-            day = day(entries = listOf(entry(name = "数据结构", time = "15:30~16:50"))),
-            nowMinuteOfDay = 14 * 60,
-            optimizeLocation = true,
-            prefixLocationAt = false,
-            isDark = false,
-        )
+        val state =
+            TodayTimetableWidgetLogic.buildState(
+                day = day(entries = listOf(entry(name = "数据结构", time = "15:30~16:50"))),
+                nowMinuteOfDay = 14 * 60,
+                optimizeLocation = true,
+                prefixLocationAt = false,
+                isDark = false,
+            )
         assertTrue(state is TodayWidgetState.HasCourses)
         val item = (state as TodayWidgetState.HasCourses).items.single()
         assertEquals("数据结构", item.name)
@@ -128,13 +149,14 @@ class TodayTimetableWidgetLogicTest {
         assertEquals(courseBarColorArgb("数据结构", dark = false), item.barColorArgb)
 
         // 开启课室前显示@ 与关闭课室显示优化
-        val stateWithAt = TodayTimetableWidgetLogic.buildState(
-            day = day(entries = listOf(entry(name = "数据结构", time = "", periods = "7-8"))),
-            nowMinuteOfDay = 14 * 60,
-            optimizeLocation = false,
-            prefixLocationAt = true,
-            isDark = true,
-        ) as TodayWidgetState.HasCourses
+        val stateWithAt =
+            TodayTimetableWidgetLogic.buildState(
+                day = day(entries = listOf(entry(name = "数据结构", time = "", periods = "7-8"))),
+                nowMinuteOfDay = 14 * 60,
+                optimizeLocation = false,
+                prefixLocationAt = true,
+                isDark = true,
+            ) as TodayWidgetState.HasCourses
         assertEquals("@教学楼101(实训室) 张老师", stateWithAt.items.single().subtitle)
         assertEquals("第7-8节", stateWithAt.items.single().timeText)
         assertEquals(courseBarColorArgb("数据结构", dark = true), stateWithAt.items.single().barColorArgb)
@@ -142,12 +164,14 @@ class TodayTimetableWidgetLogicTest {
 
     @Test
     fun `nextRefreshTriggerMillis chains by class end time then rolls over to next day 00-01`() {
-        val schedule = day(
-            entries = listOf(
-                entry(name = "课1", time = "08:30~10:00"),
-                entry(name = "课2", time = "15:30~16:50"),
-            ),
-        )
+        val schedule =
+            day(
+                entries =
+                    listOf(
+                        entry(name = "课1", time = "08:30~10:00"),
+                        entry(name = "课2", time = "15:30~16:50"),
+                    ),
+            )
 
         // 08:00 → 下一次刷新是 10:00:01
         assertEquals(
@@ -353,21 +377,24 @@ class TodayTimetableWidgetLogicTest {
 
     @Test
     fun `buildNextClassState selects first upcoming course and splits location and time`() {
-        val schedule = day(
-            entries = listOf(
-                entry(name = "早课", time = "08:30~10:00", shortLocation = "1号楼101"),
-                entry(name = "下节高数", time = "10:20~11:50", shortLocation = "2号楼205"),
-                entry(name = "下午课", time = "14:00~15:30", shortLocation = "3号楼301"),
-            ),
-        )
+        val schedule =
+            day(
+                entries =
+                    listOf(
+                        entry(name = "早课", time = "08:30~10:00", shortLocation = "1号楼101"),
+                        entry(name = "下节高数", time = "10:20~11:50", shortLocation = "2号楼205"),
+                        entry(name = "下午课", time = "14:00~15:30", shortLocation = "3号楼301"),
+                    ),
+            )
 
-        val next = TodayTimetableWidgetLogic.buildNextClassState(
-            day = schedule,
-            nowMinuteOfDay = 10 * 60 + 5,
-            optimizeLocation = true,
-            prefixLocationAt = true,
-            isDark = false,
-        )
+        val next =
+            TodayTimetableWidgetLogic.buildNextClassState(
+                day = schedule,
+                nowMinuteOfDay = 10 * 60 + 5,
+                optimizeLocation = true,
+                prefixLocationAt = true,
+                isDark = false,
+            )
         assertTrue(next is NextClassWidgetState.HasNext)
         next as NextClassWidgetState.HasNext
         assertEquals("下节高数", next.name)
@@ -399,36 +426,40 @@ class TodayTimetableWidgetLogicTest {
     @Test
     fun `buildUpcomingState handles week number tomorrow weekend lookahead and empty states`() {
         val fridayMillis = millisAt(2026, 12, 18, 19, 20, 0) // 周五晚上，今天已无课
-        val friday = DaySchedule(
-            date = "2026-12-18",
-            week = 16,
-            weekday = 5,
-            weekdayCn = "五",
-            inSemester = true,
-            entries = listOf(entry(name = "树木学", time = "11:00~12:00")),
-        )
-        val saturday = DaySchedule(
-            date = "2026-12-19",
-            week = 16,
-            weekday = 6,
-            weekdayCn = "六",
-            inSemester = true,
-            entries = listOf(
-                entry(name = "蔬菜学", time = "09:00~10:00", shortLocation = "6号楼219"),
-                entry(name = "昆虫学", time = "11:00~12:00", shortLocation = "实训室"),
-                entry(name = "生态学", time = "14:00~15:30"),
-            ),
-        )
+        val friday =
+            DaySchedule(
+                date = "2026-12-18",
+                week = 16,
+                weekday = 5,
+                weekdayCn = "五",
+                inSemester = true,
+                entries = listOf(entry(name = "树木学", time = "11:00~12:00")),
+            )
+        val saturday =
+            DaySchedule(
+                date = "2026-12-19",
+                week = 16,
+                weekday = 6,
+                weekdayCn = "六",
+                inSemester = true,
+                entries =
+                    listOf(
+                        entry(name = "蔬菜学", time = "09:00~10:00", shortLocation = "6号楼219"),
+                        entry(name = "昆虫学", time = "11:00~12:00", shortLocation = "实训室"),
+                        entry(name = "生态学", time = "14:00~15:30"),
+                    ),
+            )
 
-        val stateTomorrow = TodayTimetableWidgetLogic.buildUpcomingState(
-            today = friday,
-            upcomingDays = listOf(saturday),
-            nowMillis = fridayMillis,
-            optimizeLocation = true,
-            prefixLocationAt = true,
-            isDark = false,
-            timeZone = tz,
-        )
+        val stateTomorrow =
+            TodayTimetableWidgetLogic.buildUpcomingState(
+                today = friday,
+                upcomingDays = listOf(saturday),
+                nowMillis = fridayMillis,
+                optimizeLocation = true,
+                prefixLocationAt = true,
+                isDark = false,
+                timeZone = tz,
+            )
         assertEquals("18", stateTomorrow.todayDayNumber)
         assertEquals("周五", stateTomorrow.todayWeekday)
         assertEquals("第16周", stateTomorrow.weekText)
@@ -445,44 +476,56 @@ class TodayTimetableWidgetLogicTest {
         // 周末无课时自动顺延展示周一课程
         val saturdayEmpty = saturday.copy(entries = emptyList())
         val sundayEmpty = DaySchedule("2026-12-20", 16, 7, "日", true, emptyList())
-        val mondayNext = DaySchedule(
-            date = "2026-12-21",
-            week = 17,
-            weekday = 1,
-            weekdayCn = "一",
-            inSemester = true,
-            entries = listOf(entry(name = "植物生理学", time = "08:30~10:00")),
-        )
-        val stateMonday = TodayTimetableWidgetLogic.buildUpcomingState(
-            today = friday,
-            upcomingDays = listOf(saturdayEmpty, sundayEmpty, mondayNext),
-            nowMillis = fridayMillis,
-            optimizeLocation = true,
-            prefixLocationAt = true,
-            isDark = false,
-            timeZone = tz,
-        )
+        val mondayNext =
+            DaySchedule(
+                date = "2026-12-21",
+                week = 17,
+                weekday = 1,
+                weekdayCn = "一",
+                inSemester = true,
+                entries = listOf(entry(name = "植物生理学", time = "08:30~10:00")),
+            )
+        val stateMonday =
+            TodayTimetableWidgetLogic.buildUpcomingState(
+                today = friday,
+                upcomingDays = listOf(saturdayEmpty, sundayEmpty, mondayNext),
+                nowMillis = fridayMillis,
+                optimizeLocation = true,
+                prefixLocationAt = true,
+                isDark = false,
+                timeZone = tz,
+            )
         assertEquals("12.21 周一", stateMonday.sections.single().header)
-        assertEquals("植物生理学", stateMonday.sections.single().items.single().name)
+        assertEquals(
+            "植物生理学",
+            stateMonday.sections
+                .single()
+                .items
+                .single()
+                .name,
+        )
 
         // 今天还有课时全部保留（不再只取前 2 节）
         val fridayMorning = millisAt(2026, 12, 18, 8, 0, 0)
-        val busyFriday = friday.copy(
-            entries = listOf(
-                entry(name = "A", time = "08:30~10:00"),
-                entry(name = "B", time = "10:20~11:50"),
-                entry(name = "C", time = "14:00~15:30"),
-            ),
-        )
-        val stateBusy = TodayTimetableWidgetLogic.buildUpcomingState(
-            today = busyFriday,
-            upcomingDays = emptyList(),
-            nowMillis = fridayMorning,
-            optimizeLocation = true,
-            prefixLocationAt = true,
-            isDark = false,
-            timeZone = tz,
-        )
+        val busyFriday =
+            friday.copy(
+                entries =
+                    listOf(
+                        entry(name = "A", time = "08:30~10:00"),
+                        entry(name = "B", time = "10:20~11:50"),
+                        entry(name = "C", time = "14:00~15:30"),
+                    ),
+            )
+        val stateBusy =
+            TodayTimetableWidgetLogic.buildUpcomingState(
+                today = busyFriday,
+                upcomingDays = emptyList(),
+                nowMillis = fridayMorning,
+                optimizeLocation = true,
+                prefixLocationAt = true,
+                isDark = false,
+                timeZone = tz,
+            )
         assertEquals(listOf("A", "B", "C"), stateBusy.todayItems.map { it.name })
         assertEquals(UpcomingRightEmptyReason.NO_UPCOMING_CLASSES, stateBusy.rightEmptyReason)
 
@@ -510,25 +553,27 @@ class TodayTimetableWidgetLogicTest {
         }
     }
 
-    private fun names(rows: List<UpcomingFlowRow>): List<String> = rows.map { row ->
-        when (row) {
-            is UpcomingFlowRow.Course -> row.item.name
-            is UpcomingFlowRow.DayHeader -> "#${row.text}"
-            is UpcomingFlowRow.More -> if (row.partial) "+${row.count}" else "=${row.count}"
+    private fun names(rows: List<UpcomingFlowRow>): List<String> =
+        rows.map { row ->
+            when (row) {
+                is UpcomingFlowRow.Course -> row.item.name
+                is UpcomingFlowRow.DayHeader -> "#${row.text}"
+                is UpcomingFlowRow.More -> if (row.partial) "+${row.count}" else "=${row.count}"
+            }
         }
-    }
 
     @Test
     fun `upcoming flow continues today into right column before next days`() {
         // 左栏只放得下 1 张卡，右栏 2 张：今天 3 节 = 左 1 + 右 2，明天放不下不出现
-        val layout = TodayTimetableWidgetLogic.layoutUpcomingFlow(
-            todayItems = listOf(card("A"), card("B"), card("C")),
-            sections = listOf(UpcomingDaySection("明天", listOf(card("D")))),
-            leftCapacity = 60f,
-            rightCapacity = 90f,
-            rowGap = 5f,
-            rowHeight = fixedHeight,
-        )
+        val layout =
+            TodayTimetableWidgetLogic.layoutUpcomingFlow(
+                todayItems = listOf(card("A"), card("B"), card("C")),
+                sections = listOf(UpcomingDaySection("明天", listOf(card("D")))),
+                leftCapacity = 60f,
+                rightCapacity = 90f,
+                rowGap = 5f,
+                rowHeight = fixedHeight,
+            )
         assertEquals(listOf("A"), names(layout.left))
         assertEquals(listOf("B", "C"), names(layout.right))
     }
@@ -536,43 +581,47 @@ class TodayTimetableWidgetLogicTest {
     @Test
     fun `upcoming flow summarizes overflow instead of silently dropping courses`() {
         // 今天 5 节：左 1，右栏 2 张后放不下第 4 张 → 回退第 3 张腾位置给「其他 3 节」
-        val todayOverflow = TodayTimetableWidgetLogic.layoutUpcomingFlow(
-            todayItems = listOf(card("A"), card("B"), card("C"), card("D"), card("E")),
-            sections = emptyList(),
-            leftCapacity = 60f,
-            rightCapacity = 90f,
-            rowGap = 5f,
-            rowHeight = fixedHeight,
-        )
+        val todayOverflow =
+            TodayTimetableWidgetLogic.layoutUpcomingFlow(
+                todayItems = listOf(card("A"), card("B"), card("C"), card("D"), card("E")),
+                sections = emptyList(),
+                leftCapacity = 60f,
+                rightCapacity = 90f,
+                rowGap = 5f,
+                rowHeight = fixedHeight,
+            )
         assertEquals(listOf("A"), names(todayOverflow.left))
         assertEquals(listOf("B", "+3"), names(todayOverflow.right))
 
         // 今天 2 节后右栏只剩「标题 + 汇总」的空间：明天以「N 节课」汇总
-        val nextDaySummary = TodayTimetableWidgetLogic.layoutUpcomingFlow(
-            todayItems = listOf(card("A"), card("B")),
-            sections = listOf(UpcomingDaySection("明天", listOf(card("C"), card("D")))),
-            leftCapacity = 60f,
-            rightCapacity = 90f,
-            rowGap = 5f,
-            rowHeight = fixedHeight,
-        )
+        val nextDaySummary =
+            TodayTimetableWidgetLogic.layoutUpcomingFlow(
+                todayItems = listOf(card("A"), card("B")),
+                sections = listOf(UpcomingDaySection("明天", listOf(card("C"), card("D")))),
+                leftCapacity = 60f,
+                rightCapacity = 90f,
+                rowGap = 5f,
+                rowHeight = fixedHeight,
+            )
         assertEquals(listOf("A"), names(nextDaySummary.left))
         assertEquals(listOf("B", "#明天", "=2"), names(nextDaySummary.right))
     }
 
     @Test
     fun `upcoming flow fills right column with several days when today is empty`() {
-        val layout = TodayTimetableWidgetLogic.layoutUpcomingFlow(
-            todayItems = emptyList(),
-            sections = listOf(
-                UpcomingDaySection("明天", listOf(card("A"))),
-                UpcomingDaySection("后天 · 周日", listOf(card("B"), card("C"))),
-            ),
-            leftCapacity = 60f,
-            rightCapacity = 150f,
-            rowGap = 5f,
-            rowHeight = fixedHeight,
-        )
+        val layout =
+            TodayTimetableWidgetLogic.layoutUpcomingFlow(
+                todayItems = emptyList(),
+                sections =
+                    listOf(
+                        UpcomingDaySection("明天", listOf(card("A"))),
+                        UpcomingDaySection("后天 · 周日", listOf(card("B"), card("C"))),
+                    ),
+                leftCapacity = 60f,
+                rightCapacity = 150f,
+                rowGap = 5f,
+                rowHeight = fixedHeight,
+            )
         assertTrue(layout.left.isEmpty())
         // 14 + 5+40 + 5+14 + 5+40 = 123，再放第二张需 168 > 150 → 汇总剩余 1 节：123+25=148
         assertEquals(listOf("#明天", "A", "#后天 · 周日", "B", "+1"), names(layout.right))

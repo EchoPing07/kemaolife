@@ -25,8 +25,13 @@ internal enum class TodayWidgetEmptyReason {
 }
 
 internal sealed class TodayWidgetState {
-    data class HasCourses(val items: List<WidgetCourseItem>) : TodayWidgetState()
-    data class Empty(val reason: TodayWidgetEmptyReason) : TodayWidgetState()
+    data class HasCourses(
+        val items: List<WidgetCourseItem>,
+    ) : TodayWidgetState()
+
+    data class Empty(
+        val reason: TodayWidgetEmptyReason,
+    ) : TodayWidgetState()
 }
 
 /** 「今日课程」小组件尺寸档位：按宿主的可用宽高选择头部文案与条目紧凑度。 */
@@ -53,7 +58,9 @@ internal sealed class NextClassWidgetState {
         val barColorArgb: Int,
     ) : NextClassWidgetState()
 
-    data class Empty(val reason: TodayWidgetEmptyReason) : NextClassWidgetState()
+    data class Empty(
+        val reason: TodayWidgetEmptyReason,
+    ) : NextClassWidgetState()
 }
 
 /** 「近日课程」小组件单张子卡条目。 */
@@ -93,15 +100,22 @@ internal data class UpcomingWidgetState(
 /** 「近日课程」流式排版中的一行。 */
 internal sealed class UpcomingFlowRow {
     /** 今天之后某日的日期标题（如 `明天` / `后天 · 周日`）。 */
-    data class DayHeader(val text: String) : UpcomingFlowRow()
+    data class DayHeader(
+        val text: String,
+    ) : UpcomingFlowRow()
 
-    data class Course(val item: UpcomingCardItem) : UpcomingFlowRow()
+    data class Course(
+        val item: UpcomingCardItem,
+    ) : UpcomingFlowRow()
 
     /**
      * 排不下时的汇总行：[count] 为未展示的节数；[partial] 表示同组已展示过至少一节
      * （文案区分「其他 N 节课」与「N 节课」）。
      */
-    data class More(val count: Int, val partial: Boolean) : UpcomingFlowRow()
+    data class More(
+        val count: Int,
+        val partial: Boolean,
+    ) : UpcomingFlowRow()
 }
 
 /** 「近日课程」左右两栏的最终排版结果。 */
@@ -124,7 +138,6 @@ internal enum class UpcomingWidgetSizeMode {
  * - 计算下一次小组件刷新闹钟时刻（下一个最近下课时刻 + 1 秒，当天无剩余课程则取次日 00:01）。
  */
 internal object TodayTimetableWidgetLogic {
-
     /**
      * 解析 `entry.time`（如 `"15:30~16:50"` 或 `"15:30 - 16:50"`）的结束分钟数（0..1440）。
      * 格式缺失或不可解析时返回 null（调用方保守保留该课程，不误藏）。
@@ -145,14 +158,20 @@ internal object TodayTimetableWidgetLogic {
     }
 
     /** 过滤出尚未结束的课程；无法解析下课时间的课程保守保留。 */
-    fun filterUpcomingEntries(entries: List<Entry>, nowMinuteOfDay: Int): List<Entry> =
+    fun filterUpcomingEntries(
+        entries: List<Entry>,
+        nowMinuteOfDay: Int,
+    ): List<Entry> =
         entries.filter { entry ->
             val endMinute = parseEndMinuteOfDay(entry.time)
             endMinute == null || endMinute > nowMinuteOfDay
         }
 
     /** 统一格式化时间段：`"15:30~16:50"` → `"15:30 - 16:50"`；缺时间段时回退节次。 */
-    fun formatDisplayTime(timeRange: String, periods: String): String {
+    fun formatDisplayTime(
+        timeRange: String,
+        periods: String,
+    ): String {
         val raw = timeRange.trim()
         if (raw.isNotEmpty()) {
             val sepIndex = raw.indexOf('~')
@@ -200,14 +219,15 @@ internal object TodayTimetableWidgetLogic {
         if (upcoming.isEmpty()) {
             return TodayWidgetState.Empty(TodayWidgetEmptyReason.ALL_ENDED_TODAY)
         }
-        val items = upcoming.map { entry ->
-            WidgetCourseItem(
-                name = entry.name.trim(),
-                subtitle = formatCourseSubtitle(entry, optimizeLocation, prefixLocationAt),
-                timeText = formatDisplayTime(entry.time, entry.periods),
-                barColorArgb = courseBarColorArgb(entry.name, isDark),
-            )
-        }
+        val items =
+            upcoming.map { entry ->
+                WidgetCourseItem(
+                    name = entry.name.trim(),
+                    subtitle = formatCourseSubtitle(entry, optimizeLocation, prefixLocationAt),
+                    timeText = formatDisplayTime(entry.time, entry.periods),
+                    barColorArgb = courseBarColorArgb(entry.name, isDark),
+                )
+            }
         return TodayWidgetState.HasCourses(items)
     }
 
@@ -223,8 +243,9 @@ internal object TodayTimetableWidgetLogic {
         if (!day.inSemester) return NextClassWidgetState.Empty(TodayWidgetEmptyReason.NOT_IN_SEMESTER)
         if (day.entries.isEmpty()) return NextClassWidgetState.Empty(TodayWidgetEmptyReason.NO_CLASS_TODAY)
 
-        val next = filterUpcomingEntries(day.entries, nowMinuteOfDay).firstOrNull()
-            ?: return NextClassWidgetState.Empty(TodayWidgetEmptyReason.ALL_ENDED_TODAY)
+        val next =
+            filterUpcomingEntries(day.entries, nowMinuteOfDay).firstOrNull()
+                ?: return NextClassWidgetState.Empty(TodayWidgetEmptyReason.ALL_ENDED_TODAY)
 
         return NextClassWidgetState.HasNext(
             name = next.name.trim(),
@@ -252,11 +273,13 @@ internal object TodayTimetableWidgetLogic {
         when (todayState) {
             is TodayWidgetState.HasCourses -> {
                 val upcomingToday = filterUpcomingEntries(today!!.entries, nowMinute)
-                todayItems = upcomingToday.map { entry ->
-                    toUpcomingCardItem(entry, optimizeLocation, prefixLocationAt, isDark)
-                }
+                todayItems =
+                    upcomingToday.map { entry ->
+                        toUpcomingCardItem(entry, optimizeLocation, prefixLocationAt, isDark)
+                    }
                 todayEmptyReason = null
             }
+
             is TodayWidgetState.Empty -> {
                 todayItems = emptyList()
                 todayEmptyReason = todayState.reason
@@ -267,26 +290,36 @@ internal object TodayTimetableWidgetLogic {
         val weekText = if (weekNum != null) "第${weekNum}周" else ""
 
         val todayYmd = formatYmd(nowMillis, timeZone)
-        val sections = upcomingDays
-            .filter { it.inSemester && it.entries.isNotEmpty() }
-            .map { day ->
-                UpcomingDaySection(
-                    header = formatUpcomingDayHeader(todayYmd, day, timeZone),
-                    items = day.entries.map { entry ->
-                        toUpcomingCardItem(entry, optimizeLocation, prefixLocationAt, isDark)
-                    },
-                )
+        val sections =
+            upcomingDays
+                .filter { it.inSemester && it.entries.isNotEmpty() }
+                .map { day ->
+                    UpcomingDaySection(
+                        header = formatUpcomingDayHeader(todayYmd, day, timeZone),
+                        items =
+                            day.entries.map { entry ->
+                                toUpcomingCardItem(entry, optimizeLocation, prefixLocationAt, isDark)
+                            },
+                    )
+                }
+        val rightEmptyReason: UpcomingRightEmptyReason? =
+            if (sections.isNotEmpty()) {
+                null
+            } else {
+                when {
+                    today == null && upcomingDays.isEmpty() -> {
+                        UpcomingRightEmptyReason.NO_DATA
+                    }
+
+                    today != null && !today.inSemester && upcomingDays.none { it.inSemester } -> {
+                        UpcomingRightEmptyReason.NOT_IN_SEMESTER
+                    }
+
+                    else -> {
+                        UpcomingRightEmptyReason.NO_UPCOMING_CLASSES
+                    }
+                }
             }
-        val rightEmptyReason: UpcomingRightEmptyReason? = if (sections.isNotEmpty()) {
-            null
-        } else {
-            when {
-                today == null && upcomingDays.isEmpty() -> UpcomingRightEmptyReason.NO_DATA
-                today != null && !today.inSemester && upcomingDays.none { it.inSemester } ->
-                    UpcomingRightEmptyReason.NOT_IN_SEMESTER
-                else -> UpcomingRightEmptyReason.NO_UPCOMING_CLASSES
-            }
-        }
 
         return UpcomingWidgetState(
             todayDayNumber = formatHeaderDayOfMonth(nowMillis, timeZone),
@@ -303,7 +336,11 @@ internal object TodayTimetableWidgetLogic {
      * 「近日课程」大号日期旁的标签：`第15周 周五`；[stacked] 时周次与星期分两行，
      * 供窄宽度下一行放不下时使用（不截断）。非学期内只显示星期。
      */
-    fun formatUpcomingHeaderLabel(weekText: String, weekday: String, stacked: Boolean): String {
+    fun formatUpcomingHeaderLabel(
+        weekText: String,
+        weekday: String,
+        stacked: Boolean,
+    ): String {
         val parts = listOf(weekText.trim(), weekday.trim()).filter { it.isNotEmpty() }
         return parts.joinToString(if (stacked) "\n" else " ")
     }
@@ -369,7 +406,10 @@ internal object TodayTimetableWidgetLogic {
     }
 
     /** 单栏累计高度记账；容量比较留 0.5 的容差，避免浮点误差把刚好放得下的行挤掉。 */
-    private class FlowColumn(private val capacity: Float, private val gap: Float) {
+    private class FlowColumn(
+        private val capacity: Float,
+        private val gap: Float,
+    ) {
         val rows = mutableListOf<UpcomingFlowRow>()
         private val heights = mutableListOf<Float>()
         private var used = 0f
@@ -378,9 +418,15 @@ internal object TodayTimetableWidgetLogic {
 
         fun fits(height: Float) = used + cost(height) <= capacity + 0.5f
 
-        fun fitsAll(first: Float, second: Float) = used + cost(first) + gap + second <= capacity + 0.5f
+        fun fitsAll(
+            first: Float,
+            second: Float,
+        ) = used + cost(first) + gap + second <= capacity + 0.5f
 
-        fun add(row: UpcomingFlowRow, height: Float) {
+        fun add(
+            row: UpcomingFlowRow,
+            height: Float,
+        ) {
             used += cost(height)
             rows += row
             heights += height
@@ -394,7 +440,11 @@ internal object TodayTimetableWidgetLogic {
         }
 
         /** 以汇总行收尾：放不下时回退末尾课程卡（计入汇总），直到汇总行能放下或已无卡可退。 */
-        fun closeWithMore(remaining: Int, shownInGroup: Int, rowHeight: (UpcomingFlowRow) -> Float) {
+        fun closeWithMore(
+            remaining: Int,
+            shownInGroup: Int,
+            rowHeight: (UpcomingFlowRow) -> Float,
+        ) {
             var count = remaining
             var shown = shownInGroup
             var more = UpcomingFlowRow.More(count, partial = shown > 0)
@@ -409,7 +459,10 @@ internal object TodayTimetableWidgetLogic {
     }
 
     /** 根据宿主上报的最小宽高估算「今日课程」尺寸档位（0 = 未知，按 2×3 预设处理）。 */
-    fun resolveTodayWidgetSizeMode(minWidthDp: Int, minHeightDp: Int): TodayWidgetSizeMode {
+    fun resolveTodayWidgetSizeMode(
+        minWidthDp: Int,
+        minHeightDp: Int,
+    ): TodayWidgetSizeMode {
         if (minWidthDp in 1..209) return TodayWidgetSizeMode.COMPACT_NARROW
         if (minHeightDp >= 200) return TodayWidgetSizeMode.TALL
         if (minWidthDp in 210..315) return TodayWidgetSizeMode.TWO_ROW_3COL
@@ -446,13 +499,14 @@ internal object TodayTimetableWidgetLogic {
         }
         if (earliestEndMillis != null) return earliestEndMillis
 
-        val nextDay = (nowCal.clone() as Calendar).apply {
-            add(Calendar.DAY_OF_YEAR, 1)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 1)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
+        val nextDay =
+            (nowCal.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, 1)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 1)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
         return nextDay.timeInMillis
     }
 
@@ -465,7 +519,10 @@ internal object TodayTimetableWidgetLogic {
     }
 
     /** 顶栏左侧标题：处于学期内且周次有效时附带当前周次（如 `课程表 · 第14周`），否则仅显示基础标题。 */
-    fun formatHeaderTitle(baseTitle: String, day: DaySchedule?): String {
+    fun formatHeaderTitle(
+        baseTitle: String,
+        day: DaySchedule?,
+    ): String {
         val week = day?.takeIf { it.inSemester && it.week > 0 }?.week ?: return baseTitle
         return "$baseTitle · 第${week}周"
     }
@@ -508,16 +565,17 @@ internal object TodayTimetableWidgetLogic {
         timeZone: TimeZone = TimeZone.getDefault(),
     ): String {
         val cal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }
-        val cn = when (cal.get(Calendar.DAY_OF_WEEK)) {
-            Calendar.MONDAY -> "一"
-            Calendar.TUESDAY -> "二"
-            Calendar.WEDNESDAY -> "三"
-            Calendar.THURSDAY -> "四"
-            Calendar.FRIDAY -> "五"
-            Calendar.SATURDAY -> "六"
-            Calendar.SUNDAY -> "日"
-            else -> ""
-        }
+        val cn =
+            when (cal.get(Calendar.DAY_OF_WEEK)) {
+                Calendar.MONDAY -> "一"
+                Calendar.TUESDAY -> "二"
+                Calendar.WEDNESDAY -> "三"
+                Calendar.THURSDAY -> "四"
+                Calendar.FRIDAY -> "五"
+                Calendar.SATURDAY -> "六"
+                Calendar.SUNDAY -> "日"
+                else -> ""
+            }
         return if (cn.isNotEmpty()) "周$cn" else ""
     }
 
@@ -525,9 +583,10 @@ internal object TodayTimetableWidgetLogic {
         millis: Long,
         timeZone: TimeZone = TimeZone.getDefault(),
     ): String {
-        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-            this.timeZone = timeZone
-        }
+        val fmt =
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                this.timeZone = timeZone
+            }
         return fmt.format(Date(millis))
     }
 
@@ -544,12 +603,13 @@ internal object TodayTimetableWidgetLogic {
         optimizeLocation: Boolean,
         prefixLocationAt: Boolean,
         isDark: Boolean,
-    ): UpcomingCardItem = UpcomingCardItem(
-        name = entry.name.trim(),
-        locationText = entry.displayLocation(optimize = optimizeLocation, prefixAt = prefixLocationAt).trim(),
-        timeText = formatDisplayTime(entry.time, entry.periods),
-        barColorArgb = courseBarColorArgb(entry.name, isDark),
-    )
+    ): UpcomingCardItem =
+        UpcomingCardItem(
+            name = entry.name.trim(),
+            locationText = entry.displayLocation(optimize = optimizeLocation, prefixAt = prefixLocationAt).trim(),
+            timeText = formatDisplayTime(entry.time, entry.periods),
+            barColorArgb = courseBarColorArgb(entry.name, isDark),
+        )
 
     private fun formatUpcomingDayHeader(
         todayYmd: String,
@@ -557,10 +617,21 @@ internal object TodayTimetableWidgetLogic {
         timeZone: TimeZone,
     ): String {
         val diff = daysBetweenYmd(todayYmd, target.date, timeZone)
-        val weekday = target.weekdayCn.trim().takeIf { it.isNotEmpty() }?.let { "周$it" }.orEmpty()
+        val weekday =
+            target.weekdayCn
+                .trim()
+                .takeIf { it.isNotEmpty() }
+                ?.let { "周$it" }
+                .orEmpty()
         return when (diff) {
-            1 -> "明天"
-            2 -> if (weekday.isNotEmpty()) "后天 · $weekday" else "后天"
+            1 -> {
+                "明天"
+            }
+
+            2 -> {
+                if (weekday.isNotEmpty()) "后天 · $weekday" else "后天"
+            }
+
             else -> {
                 val md = formatDateFromYmd(target.date)
                 if (weekday.isNotEmpty()) "$md $weekday" else md
@@ -568,14 +639,21 @@ internal object TodayTimetableWidgetLogic {
         }
     }
 
-    private fun daysBetweenYmd(startYmd: String, endYmd: String, timeZone: TimeZone): Int? {
+    private fun daysBetweenYmd(
+        startYmd: String,
+        endYmd: String,
+        timeZone: TimeZone,
+    ): Int? {
         val startCal = parseYmdCalendar(startYmd, timeZone) ?: return null
         val endCal = parseYmdCalendar(endYmd, timeZone) ?: return null
         val diffMillis = endCal.timeInMillis - startCal.timeInMillis
         return kotlin.math.round(diffMillis / 86_400_000.0).toInt()
     }
 
-    private fun parseYmdCalendar(ymd: String, timeZone: TimeZone): Calendar? {
+    private fun parseYmdCalendar(
+        ymd: String,
+        timeZone: TimeZone,
+    ): Calendar? {
         val parts = ymd.trim().split('-')
         if (parts.size != 3) return null
         val year = parts[0].toIntOrNull() ?: return null
@@ -587,7 +665,11 @@ internal object TodayTimetableWidgetLogic {
         }
     }
 
-    private fun calendarForMinuteOfDay(base: Calendar, minuteOfDay: Int, second: Int): Calendar =
+    private fun calendarForMinuteOfDay(
+        base: Calendar,
+        minuteOfDay: Int,
+        second: Int,
+    ): Calendar =
         (base.clone() as Calendar).apply {
             if (minuteOfDay >= 24 * 60) {
                 add(Calendar.DAY_OF_YEAR, 1)

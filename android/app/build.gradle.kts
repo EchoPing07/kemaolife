@@ -7,9 +7,10 @@ android {
     namespace = "com.github.echoping07.kemaolife"
     buildToolsVersion = "37.0.0"
     compileSdk {
-        version = release(37) {
-            minorApiLevel = 2
-        }
+        version =
+            release(37) {
+                minorApiLevel = 2
+            }
     }
 
     defaultConfig {
