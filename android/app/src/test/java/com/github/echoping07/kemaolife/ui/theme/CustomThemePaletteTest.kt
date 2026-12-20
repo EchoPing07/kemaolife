@@ -13,6 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import top.yukonga.miuix.kmp.theme.lightColorScheme as miuixLightColorScheme
 import kotlin.math.abs
 
 class CustomThemePaletteTest {
@@ -103,15 +104,14 @@ class CustomThemePaletteTest {
 
     @Test
     fun lightPageSurfaceKeepsWhiteCardDistinct() {
-        val white = 0xFFFFFFFF.toInt()
+        val brightCard = CustomThemePalette.colorAtTone(0f, 0f, LightSurfaceBrightTone)
         listOf(0xFF26A69A.toInt(), 0xFFFFFF00.toInt(), 0xFF0000FF.toInt(), 0xFF000000.toInt()).forEach { seed ->
             val palette = CustomThemePalette.generate(seed, dark = false)
-            val ratio = CustomThemePalette.contrastRatio(white, palette.surfacePage)
-            // 页面 tone 96：白卡仍是唯一亮面，但对比不再靠过度压暗页面；
-            // 对比过低则卡片浮不起来。
-            assertTrue("white card should stand out from page surface (got $ratio)", ratio in 1.08..1.16)
+            val cardRatio = CustomThemePalette.contrastRatio(brightCard, palette.surfacePage)
+            // 画布 = 97（#F6F6F6），纯白卡 = 100（#FFFFFF），底栏 = 94（#EEEEEE）。
+            assertTrue("white card should stand out from page surface (got $cardRatio)", cardRatio in 1.06..1.12)
             assertTrue(
-                "navigation container should sit below the page surface (got $ratio)",
+                "navigation container should sit cleanly below page surface",
                 CustomThemePalette.contrastRatio(palette.surfacePage, palette.surfaceContainer) >= 1.05,
             )
         }
@@ -119,8 +119,7 @@ class CustomThemePaletteTest {
 
     @Test
     fun lightSurfaceLadderKeepsPillBelowBars() {
-        // 底栏与药丸的 tone 顺序是硬约束：page > surfaceContainer > surfaceContainerHigh > secondaryContainer。
-        // 药丸比底栏更亮会让指示器在底栏上发白，看起来脏。
+        // 纯无彩清透阶梯：page(97) > surfaceContainer(94) > high(92) > highest(90) > pill(88) > selectedText(40)。
         listOf(0xFFD98F93.toInt(), 0xFF8FCE71.toInt(), 0xFF71A9DB.toInt()).forEach { seed ->
             val palette = CustomThemePalette.generate(seed, dark = false)
             val pageTone = tone(palette.surfacePage)
@@ -143,7 +142,7 @@ class CustomThemePaletteTest {
     }
 
     @Test
-    fun lightSurfacesStayNearNeutralAcrossSeeds() {
+    fun lightSurfacesStayPureAchromaticAcrossSeeds() {
         listOf(
             0xFFD98F93.toInt(),
             0xFFD99A56.toInt(),
@@ -151,19 +150,56 @@ class CustomThemePaletteTest {
             0xFF71A9DB.toInt(),
         ).forEach { seed ->
             val palette = CustomThemePalette.generate(seed, dark = false)
-            val hsl = CustomThemePalette.rgbToHsl(palette.surfacePage)
-            assertTrue(
-                "page surface should keep only a hint of the seed hue (got ${hsl.saturation} for ${seed.toHex()})",
-                hsl.saturation <= 0.075f,
-            )
-            // 表面中性色现在走 CIE L* tone 派生，不再保证 HSL lightness 单调；
-            // 用相对亮度比较才与视觉阶梯一致。
-            assertTrue(
-                "container surface should be a darker neutral step for ${seed.toHex()}",
-                CustomThemePalette.relativeLuminance(palette.surfaceContainer) <
-                    CustomThemePalette.relativeLuminance(palette.surfacePage),
+            listOf(
+                palette.surfacePage,
+                palette.surfaceContainer,
+                palette.surfaceHigh,
+                palette.surfaceHighest,
+            ).forEach { argb ->
+                val hsl = CustomThemePalette.rgbToHsl(argb)
+                assertEquals(
+                    "surface should be pure achromatic for ${seed.toHex()} (got ${argb.toHex()})",
+                    0f,
+                    hsl.saturation,
+                    0f,
+                )
+            }
+            assertEquals(97f, tone(palette.surfacePage), 0.6f)
+            assertEquals(94f, tone(palette.surfaceContainer), 0.6f)
+            assertEquals(92f, tone(palette.surfaceHigh), 0.6f)
+            assertEquals(90f, tone(palette.surfaceHighest), 0.6f)
+        }
+    }
+
+    @Test
+    fun miuixLightNeutralSurfacesStayPureAchromatic() {
+        val neutral =
+            miuixLightColorScheme(
+                surface = Color(0xFFE8F0FF),
+                surfaceContainer = Color(0xFFF5F8FF),
+                surfaceContainerHigh = Color(0xFFDDE7F8),
+                surfaceContainerHighest = Color(0xFFD1DDF2),
+            ).withMiuixLightNeutralSurfaces()
+
+        listOf(
+            neutral.background,
+            neutral.surface,
+            neutral.surfaceVariant,
+            neutral.surfaceContainer,
+            neutral.surfaceContainerHigh,
+            neutral.surfaceContainerHighest,
+        ).forEach { color ->
+            assertEquals(
+                "miuix surface should be pure achromatic (${color.toArgb().toHex()})",
+                0f,
+                CustomThemePalette.rgbToHsl(color.toArgb()).saturation,
+                0f,
             )
         }
+        assertEquals(97f, tone(neutral.surface.toArgb()), 0.6f)
+        assertEquals(100f, tone(neutral.surfaceContainer.toArgb()), 0.6f)
+        assertEquals(92f, tone(neutral.surfaceContainerHigh.toArgb()), 0.6f)
+        assertEquals(90f, tone(neutral.surfaceContainerHighest.toArgb()), 0.6f)
     }
 
     @Test

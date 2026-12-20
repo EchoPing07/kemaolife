@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.ColorUtils
 import com.github.echoping07.kemaolife.data.THEME_COLOR_CUSTOM
 import com.github.echoping07.kemaolife.data.THEME_MODE_DARK
 import com.github.echoping07.kemaolife.data.THEME_MODE_LIGHT
@@ -101,12 +100,28 @@ internal fun customColorScheme(
 }
 
 /**
- * 浅色表面色阶：页面 / 底栏 / 浮层取当前预设 secondarySeed 的色相，按 CIE L* tone 派生。
- *
- * 不再用固定 HSL 明度：同一 tone 下不同色相的视觉明度一致，页面与底栏 / 药丸之间的
- * 阶梯才稳定；中性表面饱和度压到 [NeutralSurfaceSaturation]，否则大面积浅灰显脏。
- * 顺序硬约束：`page(96) > container(92) > high(90) > secondaryContainer(88)`。
+ * 浅色纯无彩表面色阶（`saturation = 0`）：
+ * 画布 / 顶栏初始态 `97`（`#F6F6F6`），卡片 / 弹层纯白 `100`（`#FFFFFF`），
+ * 底栏 / 顶栏滚动态 `94`（`#EEEEEE`），内嵌次级容器 `92 / 90`。
  */
+private val LightNeutralSurfaceBright =
+    Color(CustomThemePalette.colorAtTone(0f, NeutralSurfaceSaturation, LightSurfaceBrightTone))
+private val LightNeutralSurfacePage =
+    Color(CustomThemePalette.colorAtTone(0f, NeutralSurfaceSaturation, LightSurfacePageTone))
+private val LightNeutralSurfaceContainer =
+    Color(CustomThemePalette.colorAtTone(0f, NeutralSurfaceSaturation, LightSurfaceContainerTone))
+private val LightNeutralSurfaceHigh =
+    Color(CustomThemePalette.colorAtTone(0f, NeutralSurfaceSaturation, LightSurfaceHighTone))
+private val LightNeutralSurfaceHighest =
+    Color(CustomThemePalette.colorAtTone(0f, NeutralSurfaceSaturation, LightSurfaceHighestTone))
+private val LightNeutralSurfaceDim =
+    Color(CustomThemePalette.colorAtTone(0f, NeutralSurfaceSaturation, 87f))
+
+private val LightNeutralOnSurface = Color(0xFF1B1B1B)
+private val LightNeutralOnSurfaceVariant = Color(0xFF474747)
+private val LightNeutralOutline = Color(0xFF777777)
+private val LightNeutralOutlineVariant = Color(0xFFC7C7C7)
+
 private data class LightSurfaces(
     val page: Color,
     val container: Color,
@@ -114,23 +129,12 @@ private data class LightSurfaces(
     val highest: Color,
 )
 
-private fun AppThemeColor.lightSurface(tone: Float): Color =
-    Color(CustomThemePalette.colorAtTone(surfaceHue(), NeutralSurfaceSaturation, tone))
-
-/** 单色预设无可用色相，沿用冷中性色相，保证 8 个预设的灰阶同明度。 */
-private fun AppThemeColor.surfaceHue(): Float =
-    if (this == AppThemeColor.MONOCHROMATIC) {
-        210f
-    } else {
-        CustomThemePalette.rgbToHsl(secondarySeed.toArgb()).hue
-    }
-
-private fun AppThemeColor.lightSurfaces(): LightSurfaces =
+private val OfficialLightSurfaces =
     LightSurfaces(
-        page = lightSurface(LightSurfacePageTone),
-        container = lightSurface(LightSurfaceContainerTone),
-        high = lightSurface(LightSurfaceHighTone),
-        highest = lightSurface(LightSurfaceHighestTone),
+        page = LightNeutralSurfacePage,
+        container = LightNeutralSurfaceContainer,
+        high = LightNeutralSurfaceHigh,
+        highest = LightNeutralSurfaceHighest,
     )
 
 /**
@@ -183,7 +187,7 @@ private fun buildPresetColorScheme(
     val base =
         baseColorScheme(
             dark = dark,
-            surfaces = if (dark) null else theme.lightSurfaces(),
+            surfaces = if (dark) null else OfficialLightSurfaces,
         )
     return if (dark) {
         base.copy(
@@ -256,16 +260,20 @@ private fun baseColorScheme(
         val light = requireNotNull(surfaces)
         lightColorScheme(
             background = light.page,
+            onBackground = LightNeutralOnSurface,
             surface = light.page,
-            surfaceContainerLowest = Color(0xFFFFFFFF),
-            surfaceContainerLow = Color(0xFFFFFFFF),
+            surfaceBright = LightNeutralSurfaceBright,
+            surfaceDim = LightNeutralSurfaceDim,
+            surfaceVariant = light.highest,
+            surfaceContainerLowest = Color.White,
+            surfaceContainerLow = LightNeutralSurfaceBright,
             surfaceContainer = light.container,
             surfaceContainerHigh = light.high,
             surfaceContainerHighest = light.highest,
-            onSurface = Color(0xFF191C1E),
-            onSurfaceVariant = Color(0xFF44474B),
-            outline = Color(0xFF74777B),
-            outlineVariant = Color(0xFFC4C7CC),
+            onSurface = LightNeutralOnSurface,
+            onSurfaceVariant = LightNeutralOnSurfaceVariant,
+            outline = LightNeutralOutline,
+            outlineVariant = LightNeutralOutlineVariant,
         )
     }
 
@@ -283,34 +291,41 @@ private fun ColorScheme.withAmoledSurfaces(): ColorScheme =
     )
 
 /**
- * 动态取色（Android 12+）的浅色分支对齐预设主题的 t偶阶与分区。
- *
- * 系统浅色 surface 是 tone 98（接近纯白），直接用会让页面比卡片更亮且整体发白；
- * 但也不能像之前那样把 `surfaceContainerHigh` 挤到 `surfaceContainerHighest`：系统
- * `secondaryContainer`（药丸）本来就是 tone 90，一旦底栏被挤到 90，悬浮底栏与药丸
- * 就变成同一个色阶（对比 1.0），药丸直接糊掉。
- *
- * 现在只动三件事，其余保持系统的 tone 阶梯：
- * - 页面 = `surface` 与 `surfaceContainer` 混合（tone ≈ 96），仍比底栏亮；
- * - 卡片 `surfaceContainerLow` = 纯白（唯一亮面）；
- * - `surfaceContainer` / `surfaceContainerHigh` / `surfaceContainerHighest` 不重映射，
- *   保持系统 94 / 92 / 90，药丸 90 自然比底栏暗一档。
+ * 动态取色（Android 12+）浅色分支统一替换为纯无彩清透阶梯
+ * （卡片 `100`，画布 `97`，底栏 `94`，内嵌容器 `92 / 90`）；壁纸派生的强调色保持原样。
  */
 private fun ColorScheme.withLightPageSurfaces(): ColorScheme =
     copy(
-        background = surface.liftToward(surfaceContainer, 0.55f),
-        surface = surface.liftToward(surfaceContainer, 0.55f),
-        surfaceContainerLow = surfaceContainerLowest,
+        background = LightNeutralSurfacePage,
+        onBackground = LightNeutralOnSurface,
+        surface = LightNeutralSurfacePage,
+        surfaceBright = LightNeutralSurfaceBright,
+        surfaceDim = LightNeutralSurfaceDim,
+        surfaceVariant = LightNeutralSurfaceHighest,
+        surfaceContainerLowest = Color.White,
+        surfaceContainerLow = LightNeutralSurfaceBright,
+        surfaceContainer = LightNeutralSurfaceContainer,
+        surfaceContainerHigh = LightNeutralSurfaceHigh,
+        surfaceContainerHighest = LightNeutralSurfaceHighest,
+        onSurface = LightNeutralOnSurface,
+        onSurfaceVariant = LightNeutralOnSurfaceVariant,
+        outline = LightNeutralOutline,
+        outlineVariant = LightNeutralOutlineVariant,
     )
 
 /**
- * 把 `this` 向 `target` 插值；用于动态浅色把系统 `surface`（tone 98）压回 preset 的
- * page tone（≈ 96），避免页面过白。
+ * Miuix 浅色纯无彩清透覆写：页面画布 `surface` 设为 tone 97（`#F6F6F6`），
+ * 卡片 / 弹层 / 悬浮底栏使用纯白 tone 100（`#FFFFFF`），次级容器落到 tone 92 / 90。
  */
-private fun Color.liftToward(
-    target: Color,
-    ratio: Float,
-): Color = Color(ColorUtils.blendARGB(toArgb(), target.toArgb(), ratio))
+internal fun Colors.withMiuixLightNeutralSurfaces(): Colors =
+    copy(
+        background = LightNeutralSurfaceBright,
+        surface = LightNeutralSurfacePage,
+        surfaceVariant = LightNeutralSurfaceHigh,
+        surfaceContainer = LightNeutralSurfaceBright,
+        surfaceContainerHigh = LightNeutralSurfaceHigh,
+        surfaceContainerHighest = LightNeutralSurfaceHighest,
+    )
 
 /**
  * Miuix AMOLED 深色表面覆写：仅在 `dark && amoled` 时应用，
@@ -442,64 +457,21 @@ internal fun rememberMiuixColors(
             resolveMiuixThemeSpec(settings, dynamicAvailable)
         }
     val controller =
-        remember(spec) {
+        remember(spec, dark) {
             ThemeController(
                 colorSchemeMode = spec.mode,
                 keyColor = spec.keyColor,
+                isDark = dark,
             )
         }
     val derived = controller.currentColors()
     return remember(derived, dark, settings.amoled) {
-        if (dark && settings.amoled) derived.withMiuixAmoledSurfaces() else derived
-    }
-}
-
-/**
- * 轻量 Miuix 主题包裹：供 `HomeShell` 的独立 Miuix 底栏在「M3E 页面 + Miuix 底栏」混搭时使用，
- * 从同一份 `ThemeSettings` 派生色彩并保持状态同步。
- */
-@Composable
-internal fun MiuixChromeTheme(
-    settings: ThemeSettings,
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    content: @Composable () -> Unit,
-) {
-    val dark = isDarkTheme(settings.themeMode, darkTheme)
-    val miuixColors = rememberMiuixColors(settings = settings, dark = dark)
-    MiuixTheme(colors = miuixColors, content = content)
-}
-
-/**
- * 轻量 MD3 Expressive 主题包裹：供 `HomeShell` 的独立 M3E 底栏在「Miuix 页面 + M3E 底栏」混搭时使用，
- * 恢复 M3E 的 `MotionScheme.expressive()`、色彩与交互指示器。
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun M3EChromeTheme(
-    settings: ThemeSettings,
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    content: @Composable () -> Unit,
-) {
-    val dark = isDarkTheme(settings.themeMode, darkTheme)
-    val context = LocalContext.current
-    val m3eColors =
-        remember(
-            context,
-            settings.dynamicColor,
-            dark,
-            settings.amoled,
-            settings.themeColor,
-            settings.customThemeColor,
-        ) {
-            resolveM3EColorScheme(context = context, settings = settings, dark = dark)
+        when {
+            dark && settings.amoled -> derived.withMiuixAmoledSurfaces()
+            !dark -> derived.withMiuixLightNeutralSurfaces()
+            else -> derived
         }
-    MaterialExpressiveTheme(
-        colorScheme = m3eColors,
-        motionScheme = MotionScheme.expressive(),
-        shapes = AppM3EShapes,
-        typography = AppM3ETypography,
-        content = content,
-    )
+    }
 }
 
 /**

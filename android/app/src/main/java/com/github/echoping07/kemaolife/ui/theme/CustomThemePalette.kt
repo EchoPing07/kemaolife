@@ -44,20 +44,23 @@ internal data class CustomPaletteColors(
 )
 
 /**
- * 浅色表面与强调色的 tone 阶梯（对齐 M3 官方 tone，整体下移 2 档让白卡成为唯一亮面）。
+ * 浅色表面与强调色的 tone 阶梯（纯无彩 `saturation = 0`，清透浅灰底 + 纯白卡片）。
  *
- * 相对顺序是硬约束：`page(96) > surfaceContainer(92) > surfaceContainerHigh(90) > secondaryContainer(88)`，
- * 底栏比页面暗一档，药丸又比底栏暗一档，才不会出现「药丸比底栏还亮」的脏感。
+ * - 卡片 / 分组 / 弹层：`surfaceBright = surfaceContainerLow = 100`（纯白 `#FFFFFF`，相对页面约 1.08:1）；
+ * - 画布 / 顶栏初始态：`background = surface = 97`（`#F6F6F6`，清透浅灰不发闷）；
+ * - 底栏 / 顶栏滚动态：`surfaceContainer = 94`（`#EEEEEE`）；
+ * - 次级内嵌胶囊与药丸：`surfaceContainerHigh(92) > surfaceContainerHighest(90) > secondaryContainer(88)`。
  */
-internal const val LightSurfacePageTone = 96f
-internal const val LightSurfaceContainerTone = 92f
-internal const val LightSurfaceHighTone = 90f
-internal const val LightSurfaceHighestTone = 87f
+internal const val LightSurfaceBrightTone = 100f
+internal const val LightSurfacePageTone = 97f
+internal const val LightSurfaceContainerTone = 94f
+internal const val LightSurfaceHighTone = 92f
+internal const val LightSurfaceHighestTone = 90f
 
-/** 中性表面只留一线色相；饱和度越高，低明度灰阶越容易发脏。 */
-internal const val NeutralSurfaceSaturation = 0.03f
+/** 纯无彩灰白表面：饱和度置 0，完全去除色相偏向。 */
+internal const val NeutralSurfaceSaturation = 0f
 
-/** 浅色药丸（`secondaryContainer`）：tone 88，低于悬浮底栏 90，高于选中文字 40。 */
+/** 浅色药丸（`secondaryContainer`）：tone 88，在底栏（94）上对比清晰，高于选中文字 40。 */
 internal const val LightAccentContainerTone = 88f
 internal const val LightAccentTone = 40f
 internal const val LightOnAccentTone = 10f
@@ -212,13 +215,11 @@ internal object CustomThemePalette {
                 surfaceHighest = 0xFF32363B.toInt(),
             )
         } else {
-            val surfaceHue = primaryHue
-            // 表面色阶走 CIE L* tone，不再用 HSL 明度：同一 tone 下各色相的视觉明度一致，
-            // 页面与底栏 / 药丸之间的阶梯才稳定；饱和度压到 0.03，避免大面积浅灰显脏。
-            val surfacePage = colorAtTone(surfaceHue, NeutralSurfaceSaturation, LightSurfacePageTone)
-            val surfaceContainer = colorAtTone(surfaceHue, NeutralSurfaceSaturation, LightSurfaceContainerTone)
-            val surfaceHigh = colorAtTone(surfaceHue, NeutralSurfaceSaturation, LightSurfaceHighTone)
-            val surfaceHighest = colorAtTone(surfaceHue, NeutralSurfaceSaturation, LightSurfaceHighestTone)
+            // 表面色阶走 CIE L* tone 且饱和度置 0，全色相共享同一套清透纯无彩浅灰底 + 纯白卡阶梯（画布 97，底栏 94，卡片 100）。
+            val surfacePage = colorAtTone(0f, NeutralSurfaceSaturation, LightSurfacePageTone)
+            val surfaceContainer = colorAtTone(0f, NeutralSurfaceSaturation, LightSurfaceContainerTone)
+            val surfaceHigh = colorAtTone(0f, NeutralSurfaceSaturation, LightSurfaceHighTone)
+            val surfaceHighest = colorAtTone(0f, NeutralSurfaceSaturation, LightSurfaceHighestTone)
             val containerSat = (primarySat * 0.78f).coerceAtMost(0.66f)
             val tertiaryContainerSat = (tertiarySat * 0.78f).coerceAtMost(0.60f)
             CustomPaletteColors(

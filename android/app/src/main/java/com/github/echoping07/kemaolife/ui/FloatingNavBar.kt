@@ -152,7 +152,7 @@ internal object FloatingNavIndicatorMath {
 
 /**
  * 胶囊形悬浮底栏（MD3 Expressive 风格）：
- * - 去除生硬描边，使用 `surfaceContainerHigh` 胶囊 + `secondaryContainer` 流体滑动指示器；
+ * - 去除生硬描边，使用 `surfaceContainer` 胶囊（tone 94，低于页面 97、高于药丸 88）+ `secondaryContainer` 流体滑动指示器；
  * - 位移 / 尺寸 / 缩放全部迁至 `MaterialTheme.motionScheme.fastSpatialSpec()` / `defaultSpatialSpec()`；
  * - 颜色 / 透明度淡入淡出严格使用 `MaterialTheme.motionScheme.defaultEffectsSpec()`（无过冲）。
  */
@@ -217,7 +217,7 @@ internal fun FloatingNavBar(
     ) {
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = MaterialTheme.colorScheme.surfaceContainer,
             tonalElevation = 0.dp,
             shadowElevation = 6.dp,
         ) {

@@ -37,8 +37,6 @@ import com.github.echoping07.kemaolife.ui.FloatingNavItemData
 import com.github.echoping07.kemaolife.ui.PageBottomPadding
 import com.github.echoping07.kemaolife.ui.theme.LocalMiuixBlurActive
 import com.github.echoping07.kemaolife.ui.theme.LocalUiStyle
-import com.github.echoping07.kemaolife.ui.theme.M3EChromeTheme
-import com.github.echoping07.kemaolife.ui.theme.MiuixChromeTheme
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.LocalNavigationBarDisplayMode
@@ -66,8 +64,8 @@ internal val LocalTabReselectEvent = compositionLocalOf { TabReselectEvent() }
  * - 单一稳定 `Scaffold` 宿主：`HorizontalPager(userScrollEnabled = false, overscrollEffect = null)` +
  *   `SaveableStateHolder` 保持各 Tab 滚动状态、避免冷启动预触发非当前 Tab 副作用，并防止与课表周翻页冲突；
  * - 复点当前 Tab 分发 [TabReselectEvent] 驱动列表/课表平滑回顶；
- * - 底栏包裹独立轻量主题（`MiuixChromeTheme` / `M3EChromeTheme`），实现 2 风格 × 4 底栏无痕混搭，
- *   切换底栏样式时不移动内容子树位置；
+ * - 底栏直接消费根 `KemaolifeTheme`（已按 `uiStyle` 唯一提供 `MiuixTheme` 或 `MaterialExpressiveTheme`），
+ *   不再在底栏外层重复嵌套主题容器，避免深浅色切换时底栏与页面主题不同步；
  * - 混搭模式双层 `Backdrop` 隔离：只要底栏选用 Miuix 且 `blurActive == true`，内容区外层独立录制
  *   `shellBackdrop` 专供底栏采样，绝不与各页面顶栏的 `pageBackdrop` 混用。
  */
@@ -144,47 +142,39 @@ internal fun HomeShell(
         bottomBar = {
             when (bottomBarStyle) {
                 BottomBarStyle.MIUIX_FLOATING -> {
-                    MiuixChromeTheme(settings = theme) {
-                        MiuixFloatingBottomBar(
-                            items = wiredItems,
-                            showLabels = theme.showBottomBarLabels,
-                            backdrop = shellBackdrop,
-                            blurActive = needShellBackdrop,
-                        )
-                    }
+                    MiuixFloatingBottomBar(
+                        items = wiredItems,
+                        showLabels = theme.showBottomBarLabels,
+                        backdrop = shellBackdrop,
+                        blurActive = needShellBackdrop,
+                    )
                 }
                 BottomBarStyle.MIUIX_DOCKED -> {
-                    MiuixChromeTheme(settings = theme) {
-                        MiuixDockedBottomBar(
-                            items = wiredItems,
-                            showLabels = theme.showBottomBarLabels,
-                            backdrop = shellBackdrop,
-                            blurActive = needShellBackdrop,
-                        )
-                    }
+                    MiuixDockedBottomBar(
+                        items = wiredItems,
+                        showLabels = theme.showBottomBarLabels,
+                        backdrop = shellBackdrop,
+                        blurActive = needShellBackdrop,
+                    )
                 }
                 BottomBarStyle.M3E_FLOATING -> {
-                    M3EChromeTheme(settings = theme) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            FloatingNavBar(
-                                items = wiredItems,
-                                showLabels = theme.showBottomBarLabels,
-                                motionEnabled = motionEnabled,
-                            )
-                        }
-                    }
-                }
-                BottomBarStyle.M3E_DOCKED -> {
-                    M3EChromeTheme(settings = theme) {
-                        DockedNavBar(
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        FloatingNavBar(
                             items = wiredItems,
                             showLabels = theme.showBottomBarLabels,
                             motionEnabled = motionEnabled,
                         )
                     }
+                }
+                BottomBarStyle.M3E_DOCKED -> {
+                    DockedNavBar(
+                        items = wiredItems,
+                        showLabels = theme.showBottomBarLabels,
+                        motionEnabled = motionEnabled,
+                    )
                 }
             }
         },
