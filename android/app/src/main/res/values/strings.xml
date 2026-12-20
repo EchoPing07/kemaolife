@@ -258,7 +258,7 @@
     <string name="interval_clamped">低于下限，将按 %1$d %2$s 生效</string>
 
     <!-- 测试弹窗：*.probe 的结构化回报。 -->
-    <string name="probe_title">%1$s 测试</string>
+    <string name="probe_title">测试</string>
     <string name="probe_subtitle">会真的联网请求一次，用来确认这条链路是否可用</string>
     <string name="probe_running">正在测试…</string>
     <string name="probe_idle">尚未测试</string>

@@ -86,7 +86,7 @@ internal fun ProbeSheet(
     val uiStyle = LocalUiStyle.current
     val motionEnabled = animationsEnabled()
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    val title = display?.let { stringResource(R.string.probe_title, probeName(it.target)) }
+    val title = display?.let { stringResource(R.string.probe_title) }
 
     StyleBottomSheet(
         show = state != null,
@@ -494,16 +494,6 @@ private fun ProbeStatusBanner(
         }
     }
 }
-
-@Composable
-private fun probeName(target: ProbeTarget): String = stringResource(
-    when (target) {
-        ProbeTarget.TIMETABLE -> R.string.section_edu
-        ProbeTarget.ELECTRICITY -> R.string.section_power
-        ProbeTarget.LIBRARY -> R.string.section_library
-        ProbeTarget.CAMPUS -> R.string.section_portal
-    },
-)
 
 /** 值的中文化 / 简短化：wire 值与完整时间戳都不该原样摊给用户看。 */
 @Composable
