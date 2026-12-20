@@ -574,4 +574,18 @@ internal object TabIcons {
             "M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1",
         ))
     }
+
+    // Tabler outline/dots-vertical.svg：NFC 条目右侧「更多」管理按钮图标。
+    val DotsVertical: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("DotsVertical", listOf(
+            "M12 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+            "M12 19m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+            "M12 5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+        ))
+    }
+
+    // Tabler outline/nfc.svg：NFC 扫卡提示与默认图标（路径复用 NfcIconCatalog 单一数据源）。
+    val Nfc: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("Nfc", NfcIconCatalog.pathsFor(com.github.echoping07.kemaolife.data.NfcIconKey.NFC))
+    }
 }

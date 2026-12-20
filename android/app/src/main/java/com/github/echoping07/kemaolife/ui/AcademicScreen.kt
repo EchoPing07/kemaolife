@@ -1,5 +1,7 @@
 package com.github.echoping07.kemaolife.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -23,6 +25,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,7 +41,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.echoping07.kemaolife.R
+import com.github.echoping07.kemaolife.data.NfcTagRecord
 import com.github.echoping07.kemaolife.data.UiStyle
 import com.github.echoping07.kemaolife.ui.kit.LocalTabReselectEvent
 import com.github.echoping07.kemaolife.ui.kit.StyleGroupCard
@@ -64,10 +72,12 @@ private data class ServiceBadgeSpec(
 
 /**
  * Tab 3 · 服务核心门面（双风格独立实现）：
- * - 三分组：教务（课程成绩 / 空教室 / 十项全能）、图书馆（馆藏找书 / 馆藏借阅 / 个人书架）、快递取件（淘宝 / 拼多多）；
+ * - 四分组：教务（课程成绩 / 空教室 / 十项全能）、图书馆（馆藏找书 / 馆藏借阅 / 个人书架）、
+ *   快递取件（淘宝 / 拼多多）、NFC（已保存碰一碰标签平铺 + 底部「添加 NFC 标签」）；
  * - Miuix 侧：`SmallTitle + Card + ArrowPreference` + 40dp 饱和超椭圆图标底托；
- * - MD3E 侧：组外标题 + 2dp 窄缝分组列表 + 按业务域统一异形（教务 `Cookie9Sided` / 图书馆 `Arch` / 快递取件 `Clover4Leaf`）；
- * - 快递取件左右热区物理拆分：左侧主热区走 `PickupCode` 深链回退链，右侧独立 48×48dp「添加到桌面」`IconButton`，互不嵌套；
+ * - MD3E 侧：组外标题 + 2dp 窄缝分组列表 + 按业务域统一异形
+ *   （教务 `Cookie9Sided` / 图书馆 `Arch` / 快递取件 `Clover4Leaf` / NFC `Slanted` + `secondaryContainer`）；
+ * - 快递取件与 NFC 条目左右热区物理拆分：左侧主热区直接触发，右侧独立 48×48dp 操作按钮互不嵌套；
  * - 响应 `LocalTabReselectEvent` 平滑滚回列表顶部。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -82,6 +92,7 @@ internal fun AcademicScreen(
     onOpenLibraryLoans: () -> Unit,
     onOpenLibraryShelves: () -> Unit,
     bottomContentPadding: Dp = PageBottomPadding,
+    onShowMessage: (String) -> Unit = {},
 ) {
     LaunchedEffect(Unit) { viewModel.onEnterAcademic() }
 
@@ -96,6 +107,19 @@ internal fun AcademicScreen(
     val context = LocalContext.current
     val uiStyle = LocalUiStyle.current
     val semantic = LocalAppSemanticColors.current
+    val nfcTags by viewModel.nfcTags.collectAsStateWithLifecycle()
+
+    var showAddNfcSheet by remember { mutableStateOf(false) }
+    var managingNfcTag by remember { mutableStateOf<NfcTagRecord?>(null) }
+
+    val onTriggerNfc: (NfcTagRecord) -> Unit = { record ->
+        if (!triggerNfcTag(context, record)) {
+            onShowMessage(context.getString(R.string.nfc_trigger_failed, record.name))
+        }
+    }
+    val onPinNfc: (NfcTagRecord) -> Unit = { record ->
+        pinNfcShortcut(context, record, onFeedback = onShowMessage)
+    }
 
     val missingEduCreds =
         state.credentials.studentId.isBlank() || state.credentials.eduPassword.isBlank()
@@ -350,6 +374,56 @@ internal fun AcademicScreen(
                         )
                     }
                 }
+
+                // 分组 4：NFC（已保存条目直接平铺 + 组内底部固定「添加 NFC 标签」；应用内严格跟随主题色，不随机取色）
+                item(key = "miuix_nfc_group", contentType = "group") {
+                    val nfcBg = MiuixTheme.colorScheme.primary
+                    val nfcFg = MiuixTheme.colorScheme.onPrimary
+                    val addBg = MiuixTheme.colorScheme.secondaryContainer
+                    val addFg = MiuixTheme.colorScheme.primary
+                    SmallTitle(text = stringResource(R.string.nfc_group_title))
+                    MiuixCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 12.dp),
+                    ) {
+                        nfcTags.forEach { record ->
+                            MiuixNfcSplitRow(
+                                title = record.name,
+                                subtitle = formatNfcSubtitle(record),
+                                icon = NfcIconCatalog.imageVectorFor(record.iconKey),
+                                containerColor = nfcBg,
+                                contentColor = nfcFg,
+                                onTrigger = { onTriggerNfc(record) },
+                                onManage = { managingNfcTag = record },
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .height(0.5.dp)
+                                    .background(MiuixTheme.colorScheme.dividerLine),
+                            )
+                        }
+                        ArrowPreference(
+                            title = stringResource(R.string.nfc_add_tag),
+                            summary = if (nfcTags.isEmpty()) {
+                                stringResource(R.string.nfc_add_tag_empty_subtitle)
+                            } else {
+                                stringResource(R.string.nfc_add_tag_subtitle)
+                            },
+                            startAction = {
+                                MiuixServiceIconBadge(
+                                    icon = TabIcons.Plus,
+                                    containerColor = addBg,
+                                    contentColor = addFg,
+                                )
+                            },
+                            onClick = { showAddNfcSheet = true },
+                        )
+                    }
+                }
             }
 
             UiStyle.M3E -> {
@@ -467,9 +541,85 @@ internal fun AcademicScreen(
                         )
                     }
                 }
+
+                // 分组 4：NFC（统一 MaterialShapes.Slanted + secondaryContainer，与教务/图书馆/快递形成 primary/secondary 同色系交替）
+                item(key = "m3e_nfc_group", contentType = "group") {
+                    val nfcShape = MaterialShapes.Slanted.toShape()
+                    val nfcContainer = MaterialTheme.colorScheme.secondaryContainer
+                    val nfcContent = MaterialTheme.colorScheme.onSecondaryContainer
+                    StyleSectionHeader(title = stringResource(R.string.nfc_group_title))
+                    StyleGroupCard {
+                        nfcTags.forEachIndexed { index, record ->
+                            M3ENfcSplitRow(
+                                title = record.name,
+                                subtitle = formatNfcSubtitle(record),
+                                icon = NfcIconCatalog.imageVectorFor(record.iconKey),
+                                iconShape = nfcShape,
+                                iconContainerColor = nfcContainer,
+                                iconContentColor = nfcContent,
+                                position = if (index == 0) GroupPosition.FIRST else GroupPosition.MIDDLE,
+                                onTrigger = { onTriggerNfc(record) },
+                                onManage = { managingNfcTag = record },
+                            )
+                        }
+                        M3EServiceRow(
+                            title = stringResource(R.string.nfc_add_tag),
+                            summary = if (nfcTags.isEmpty()) {
+                                stringResource(R.string.nfc_add_tag_empty_subtitle)
+                            } else {
+                                stringResource(R.string.nfc_add_tag_subtitle)
+                            },
+                            icon = TabIcons.Plus,
+                            iconShape = nfcShape,
+                            iconContainerColor = nfcContainer,
+                            iconContentColor = nfcContent,
+                            position = if (nfcTags.isEmpty()) GroupPosition.ONLY else GroupPosition.LAST,
+                            onClick = { showAddNfcSheet = true },
+                        )
+                    }
+                }
             }
         }
     }
+
+    NfcAddTagSheet(
+        show = showAddNfcSheet,
+        onDismissRequest = { showAddNfcSheet = false },
+        onSave = { name, parsed, iconKey ->
+            val saved = viewModel.addNfcTag(name = name, parsed = parsed, iconKey = iconKey)
+            onShowMessage(context.getString(R.string.nfc_saved, saved.name))
+        },
+    )
+
+    NfcManageTagSheet(
+        show = managingNfcTag != null,
+        record = managingNfcTag,
+        existingStartColors = nfcTags.map { it.shortcutColorStart },
+        onDismissRequest = { managingNfcTag = null },
+        onSaveEdit = { id, name, iconKey, colorStart, colorEnd ->
+            val updated = viewModel.updateNfcTag(
+                id = id,
+                name = name,
+                iconKey = iconKey,
+                shortcutColorStart = colorStart,
+                shortcutColorEnd = colorEnd,
+            )
+            if (updated != null) {
+                onShowMessage(context.getString(R.string.nfc_updated, updated.name))
+            }
+            updated
+        },
+        onPinShortcut = onPinNfc,
+        onDelete = { record ->
+            viewModel.deleteNfcTag(record.id)
+            onShowMessage(context.getString(R.string.nfc_deleted, record.name))
+        },
+        onCopyContent = { text ->
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            clipboard?.setPrimaryClip(ClipData.newPlainText("nfc_uri", text))
+            onShowMessage(context.getString(R.string.nfc_copied))
+        },
+    )
 }
 
 @Composable
@@ -709,6 +859,156 @@ private fun M3EPickupSplitRow(
                 Icon(
                     imageVector = TabIcons.LayoutGridAdd,
                     contentDescription = stringResource(R.string.pickup_add_to_home),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiuixNfcSplitRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color,
+    onTrigger: () -> Unit,
+    onManage: () -> Unit,
+) {
+    // 物理拆分左右热区：左侧点击直接触发，右侧独立 48×48dp「更多」按钮负责管理与添加桌面快捷方式。
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .clickable(onClick = onTrigger)
+                .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .squircleBackground(color = containerColor, cornerRadius = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                MiuixIcon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                MiuixText(
+                    text = title,
+                    style = MiuixTheme.textStyles.headline2,
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                MiuixText(
+                    text = subtitle,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        MiuixIconButton(
+            onClick = onManage,
+            modifier = Modifier.size(48.dp),
+        ) {
+            MiuixIcon(
+                imageVector = TabIcons.DotsVertical,
+                contentDescription = stringResource(R.string.nfc_manage_tag),
+                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun M3ENfcSplitRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    iconShape: Shape,
+    iconContainerColor: Color,
+    iconContentColor: Color,
+    position: GroupPosition,
+    onTrigger: () -> Unit,
+    onManage: () -> Unit,
+) {
+    StyleGroupItem(
+        position = position,
+        onClick = null,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onTrigger)
+                    .padding(start = 18.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(iconShape)
+                        .background(iconContainerColor),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconContentColor,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = onManage,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = TabIcons.DotsVertical,
+                    contentDescription = stringResource(R.string.nfc_manage_tag),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )

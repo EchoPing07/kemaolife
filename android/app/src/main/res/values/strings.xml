@@ -284,6 +284,7 @@
 
     <!-- 通用。 -->
     <string name="action_ok">知道了</string>
+    <string name="action_cancel">取消</string>
     <string name="action_expand">展开</string>
     <string name="action_collapse">收起</string>
     <string name="loading">加载中…</string>
@@ -535,4 +536,47 @@
 
     <string name="shortcut_pickup_taobao_label">淘宝身份码</string>
     <string name="shortcut_pickup_pinduoduo_label">拼多多身份码</string>
+
+    <!-- 服务页 NFC 分组与桌面快捷方式（api-docs/009、docs/android.md）。 -->
+    <string name="nfc_group_title">NFC</string>
+    <string name="nfc_add_tag">添加 NFC 标签</string>
+    <string name="nfc_add_tag_empty_subtitle">读取碰一碰贴纸并保存，支持一键触发或添加到桌面</string>
+    <string name="nfc_add_tag_subtitle">贴近碰一碰标签以读取并保存</string>
+    <string name="nfc_add_to_home">添加到桌面</string>
+    <string name="nfc_manage_tag">管理标签</string>
+    <string name="nfc_scan_sheet_title">读取 NFC 标签</string>
+    <string name="nfc_save_sheet_title">保存 NFC 标签</string>
+    <string name="nfc_edit_sheet_title">管理 NFC 标签</string>
+    <string name="nfc_scan_prompt_title">请将手机贴近 NFC 标签</string>
+    <string name="nfc_scan_prompt_hint">将手机背面 NFC 感应区贴近洗衣机等碰一碰贴纸，读取后即可离线保存并一键触发。</string>
+    <string name="nfc_scan_dynamic_tip">无源静态贴纸可长期使用；带动态加密芯片的收银台标签可能具时效性。</string>
+    <string name="nfc_unsupported_title">当前设备不支持 NFC</string>
+    <string name="nfc_unsupported_hint">你的设备未配备 NFC 硬件，无法读取 NFC 标签。</string>
+    <string name="nfc_disabled_title">系统 NFC 尚未开启</string>
+    <string name="nfc_disabled_hint">开启系统 NFC 后返回此页面即可自动开始读取。</string>
+    <string name="nfc_open_settings">前往开启 NFC</string>
+    <string name="nfc_scan_unreadable">未读取到可用的碰一碰链接或应用记录，请换一张标签重试</string>
+    <string name="nfc_field_name">标签名称</string>
+    <string name="nfc_field_name_empty">请输入标签名称</string>
+    <string name="nfc_field_icon">场景图标</string>
+    <string name="nfc_detected_target">识别到的目标</string>
+    <string name="nfc_raw_content_label">原始内容</string>
+    <string name="nfc_raw_package_label">目标应用</string>
+    <string name="nfc_raw_mime_label">数据类型</string>
+    <string name="nfc_copy_content">复制</string>
+    <string name="nfc_copied">已复制到剪贴板</string>
+    <string name="nfc_rescan">重新读取</string>
+    <string name="nfc_reroll_color">换个颜色</string>
+    <string name="nfc_shortcut_preview_title">桌面快捷方式预览</string>
+    <string name="nfc_shortcut_preview_hint">应用内图标跟随主题色；桌面图标采用高对比度随机渐变底色</string>
+    <string name="nfc_saved">已保存「%1$s」</string>
+    <string name="nfc_updated">已更新「%1$s」</string>
+    <string name="nfc_deleted">已删除「%1$s」</string>
+    <string name="nfc_delete_action">删除标签</string>
+    <string name="nfc_delete_confirm_title">删除 NFC 标签</string>
+    <string name="nfc_delete_confirm_message">确定删除「%1$s」吗？已添加到桌面的快捷方式也会同步失效。</string>
+    <string name="nfc_trigger_failed">未能打开「%1$s」，请确认已安装对应应用</string>
+    <string name="nfc_pin_unsupported">当前系统或桌面不支持直接添加快捷方式</string>
+    <string name="nfc_pin_failed">无法添加快捷方式到桌面，请检查桌面权限</string>
+    <string name="nfc_shortcut_deleted_hint">该 NFC 标签已被删除</string>
 </resources>

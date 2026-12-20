@@ -12,5 +12,6 @@
 | [006-empty-classroom](006-empty-classroom/README.md) | 教务空教室：查询页元数据、校区/教学楼级联筛选与占用矩阵（`/jsxsd/kbxx/jsjy_*`） | 已实测验证 |
 | [007-ten-skills](007-ten-skills/README.md) | 十项全能：门户 CAS 登录与 `slogin` SSO、五育达标/五级排名/缺分预警/必修明细（`/SXQN1/api/`） | 已实测验证 |
 | [008-library](008-library/README.md) | 图书馆 OPAC：DES-ECB 登录、`getLoading` 判活陷阱、书目检索/热门词/详情/复本/封面网关拦截、在借续借/借阅历史/书架 CRUD | 已实测验证 |
+| [009-nfc-tag-trigger](009-nfc-tag-trigger/README.md) | NFC 碰一碰触发：前台 `enableReaderMode` 读取 NDEF（URI / AAR / MIME）、安全校验、多级回退触发与桌面快捷方式（非查询协议，纯呈现层） | 按规范实现 |
 
 协议与实测不一致时，开 Issue 说明具体条目，不要自行纠偏。对外契约（DTO、错误码、门面 `op`）见 [docs/contract.md](../docs/contract.md)。

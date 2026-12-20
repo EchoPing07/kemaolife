@@ -33,6 +33,9 @@ import com.github.echoping07.kemaolife.data.LibraryShelvesReport
 import com.github.echoping07.kemaolife.data.LogEntry
 import com.github.echoping07.kemaolife.data.LogState
 import com.github.echoping07.kemaolife.data.NetworkState
+import com.github.echoping07.kemaolife.data.NfcIconKey
+import com.github.echoping07.kemaolife.data.NfcTagRecord
+import com.github.echoping07.kemaolife.data.NfcTagStore
 import com.github.echoping07.kemaolife.data.ProbeResult
 import com.github.echoping07.kemaolife.data.Repository
 import com.github.echoping07.kemaolife.data.THEME_COLOR_CUSTOM
@@ -75,6 +78,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import kotlin.reflect.KMutableProperty0
 
 /**
@@ -100,6 +104,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = Repository(bridge)
     private val themePreferences = ThemePreferences(app)
     private val preferences = AppPreferences(app)
+    private val nfcTagStore = NfcTagStore(app)
     private val networkState = NetworkState(app)
 
     // API 24 无 java.time，且未启用 desugaring；用平台格式化取本地日期，不自行算时区（A3）。
@@ -184,6 +189,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val saveMutex = Mutex()
     private val prefsMutex = Mutex()
+    private val nfcMutex = Mutex()
 
     // 节流时间戳与通知权限询问标记在内存中维护最新值，持久化经 prefsMutex 串行落盘到 IO 线程，
     // 既避免主线程被 SharedPreferences.commit() fsync 阻塞，也不让紧随其后的节流判断读到旧值。
@@ -253,6 +259,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _themeSettings: MutableStateFlow<ThemeSettings>
     val themeSettings: StateFlow<ThemeSettings>
 
+    private val _nfcTags: MutableStateFlow<List<NfcTagRecord>>
+    val nfcTags: StateFlow<List<NfcTagRecord>>
+
     private val _state: MutableStateFlow<AppState>
     val state: StateFlow<AppState>
 
@@ -307,6 +316,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         _themeSettings = MutableStateFlow(initialTheme)
         themeSettings = _themeSettings.asStateFlow()
+        _nfcTags = MutableStateFlow(nfcTagStore.loadAll())
+        nfcTags = _nfcTags.asStateFlow()
         _state = MutableStateFlow(
             AppState(
                 todayDate = today,
@@ -2968,6 +2979,78 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 weekLoading = false,
                 timetableError = null,
             )
+        }
+    }
+
+    // --- NFC 碰一碰标签（纯呈现层本机数据，独立于教务/图书馆账号，换号不清空） ---
+
+    internal fun addNfcTag(
+        name: String,
+        parsed: ParsedNfcTag,
+        iconKey: NfcIconKey,
+    ): NfcTagRecord {
+        val trimmedName = name.trim().take(40)
+        val gradient = NfcIconCatalog.generateRandomGradient(
+            existingStartColors = _nfcTags.value.map { it.shortcutColorStart },
+        )
+        val record = NfcTagRecord(
+            id = UUID.randomUUID().toString(),
+            name = trimmedName,
+            uri = parsed.uri,
+            aarPackage = parsed.aarPackage,
+            mimeType = parsed.mimeType,
+            rawNdefBase64 = parsed.rawNdefBase64,
+            iconKey = iconKey,
+            shortcutColorStart = gradient.startColor,
+            shortcutColorEnd = gradient.endColor,
+            createdAtMs = System.currentTimeMillis(),
+        )
+        val updated = _nfcTags.updateAndGet { it + record }
+        persistNfcTags(updated)
+        return record
+    }
+
+    internal fun updateNfcTag(
+        id: String,
+        name: String,
+        iconKey: NfcIconKey,
+        shortcutColorStart: Int,
+        shortcutColorEnd: Int,
+    ): NfcTagRecord? {
+        val trimmedName = name.trim().take(40)
+        if (trimmedName.isEmpty()) return null
+        var updatedRecord: NfcTagRecord? = null
+        val updated = _nfcTags.updateAndGet { list ->
+            list.map { item ->
+                if (item.id == id) {
+                    item.copy(
+                        name = trimmedName,
+                        iconKey = iconKey,
+                        shortcutColorStart = shortcutColorStart,
+                        shortcutColorEnd = shortcutColorEnd,
+                    ).also { updatedRecord = it }
+                } else {
+                    item
+                }
+            }
+        }
+        val target = updatedRecord ?: return null
+        persistNfcTags(updated)
+        updateNfcShortcut(getApplication(), target)
+        return target
+    }
+
+    internal fun deleteNfcTag(id: String) {
+        val updated = _nfcTags.updateAndGet { list -> list.filterNot { it.id == id } }
+        persistNfcTags(updated)
+        disableNfcShortcut(getApplication(), id)
+    }
+
+    private fun persistNfcTags(snapshot: List<NfcTagRecord>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            nfcMutex.withLock {
+                nfcTagStore.saveAll(snapshot)
+            }
         }
     }
 

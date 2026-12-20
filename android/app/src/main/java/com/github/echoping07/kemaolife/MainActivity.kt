@@ -590,6 +590,7 @@ private fun AppHomeShell(
                     onOpenLibraryLoans = onOpenLibraryLoans,
                     onOpenLibraryShelves = onOpenLibraryShelves,
                     bottomContentPadding = pageBottomPadding,
+                    onShowMessage = onShowMessage,
                 )
             }
 
