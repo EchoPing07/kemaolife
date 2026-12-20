@@ -2,6 +2,7 @@ package com.github.echoping07.kemaolife.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -56,6 +57,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val DefaultSegmentHeight = 56.dp
 private const val DefaultSelectedWeight = 1.3f
+private const val RestWeight = 1f
 
 /** 通用连体分段选项：支持可选前缀图标（MD3E 选中时横向展开）。 */
 internal data class SegmentedOption<T>(
@@ -74,10 +76,10 @@ private val themeModeOptions = listOf(
  * 双风格连体分段选择器（保留原有函数名与参数签名供既有页面无缝调用）：
  * - Miuix：原生 `TabRowWithContour(selectedTabIndex, onTabSelected)`；
  * - MD3E：官方 Connected `ButtonGroup`（`FlowRow` + `ToggleButton` + `connected*ButtonShapes()` +
- *   `Role.RadioButton`），颜色过渡严格走 `MaterialTheme.motionScheme.defaultEffectsSpec()` 无过冲。
+ *   `Role.RadioButton`），选中项宽度按 `selectedWeight` 走 `fastSpatialSpec` 弹性变化，颜色过渡严格走
+ *   `MaterialTheme.motionScheme.defaultEffectsSpec()` 无过冲。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
-@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun <T> ConnectedSegmentedGroup(
     options: List<SegmentedOption<T>>,
@@ -117,6 +119,11 @@ internal fun <T> ConnectedSegmentedGroup(
             } else {
                 snap()
             }
+            val spatialFloatSpec = if (motionEnabled) {
+                MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+            } else {
+                snap()
+            }
             val spatialSizeSpec = if (motionEnabled) {
                 MaterialTheme.motionScheme.fastSpatialSpec<IntSize>()
             } else {
@@ -143,6 +150,11 @@ internal fun <T> ConnectedSegmentedGroup(
                         index == options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                         else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                     }
+                    val segmentWeight by animateFloatAsState(
+                        targetValue = if (checked) selectedWeight else RestWeight,
+                        animationSpec = spatialFloatSpec,
+                        label = "connectedSegmentWeight",
+                    )
                     val containerColor by animateColorAsState(
                         targetValue = if (checked) {
                             MaterialTheme.colorScheme.primary
@@ -176,7 +188,7 @@ internal fun <T> ConnectedSegmentedGroup(
                         ),
                         contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 0.dp),
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(segmentWeight.coerceAtLeast(0.1f))
                             .semantics { role = Role.RadioButton },
                     ) {
                         if (option.icon != null) {
