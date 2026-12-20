@@ -65,6 +65,7 @@ import androidx.compose.material3.Scaffold as M3Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.toShape
@@ -2955,11 +2956,10 @@ private fun MiuixMoreCourseDetailSheet(
             }
 
             Spacer(Modifier.height(16.dp))
-            MiuixTextButton(
-                text = stringResource(R.string.action_ok),
-                onClick = onDismiss,
-                colors = MiuixButtonDefaults.textButtonColors(),
-                modifier = Modifier.fillMaxWidth(),
+            CourseDetailFooterActions(
+                entry = entry,
+                dateLabel = dateLabel,
+                onDismiss = onDismiss,
             )
         }
     }
@@ -2980,10 +2980,6 @@ private fun M3EMoreCourseDetailSheet(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
-    val buttonHeight = ButtonDefaults.MediumContainerHeight
-    val buttonShapes = ButtonDefaults.shapesFor(buttonHeight)
-    val buttonPadding = ButtonDefaults.contentPaddingFor(buttonHeight)
-    val buttonTextStyle = ButtonDefaults.textStyleFor(buttonHeight)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -3071,19 +3067,11 @@ private fun M3EMoreCourseDetailSheet(
             }
 
             Spacer(Modifier.height(18.dp))
-            FilledTonalButton(
-                onClick = onDismiss,
-                shapes = buttonShapes,
-                contentPadding = buttonPadding,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = buttonHeight),
-            ) {
-                Text(
-                    text = stringResource(R.string.action_ok),
-                    style = buttonTextStyle,
-                )
-            }
+            CourseDetailFooterActions(
+                entry = entry,
+                dateLabel = dateLabel,
+                onDismiss = onDismiss,
+            )
         }
     }
 }
@@ -3377,7 +3365,7 @@ private fun M3EWidgetPinSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedButton(
+                TextButton(
                     onClick = onDismiss,
                     enabled = !confirming,
                     shapes = buttonShapes,

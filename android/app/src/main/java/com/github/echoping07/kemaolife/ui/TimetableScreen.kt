@@ -1,5 +1,7 @@
 package com.github.echoping07.kemaolife.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
@@ -8,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -48,6 +51,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -56,10 +61,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.SplitButtonDefaults
+import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -75,10 +82,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -114,9 +124,12 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.DropdownImpl as MiuixDropdownImpl
 import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.ListPopupColumn as MiuixListPopupColumn
+import top.yukonga.miuix.kmp.basic.PopupPositionProvider as MiuixPopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
@@ -124,6 +137,7 @@ import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowListPopup
 import java.io.OutputStreamWriter
 
 private val RowHeight = 52.dp
@@ -1111,7 +1125,7 @@ private fun WeekPickerSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        OutlinedButton(
+                        TextButton(
                             onClick = onDismiss,
                             shapes = buttonShapes,
                             contentPadding = buttonPadding,
@@ -1776,11 +1790,10 @@ private fun CourseDetailSheet(
                     }
 
                     Spacer(Modifier.height(16.dp))
-                    MiuixTextButton(
-                        text = stringResource(R.string.action_ok),
-                        onClick = onDismiss,
-                        colors = MiuixButtonDefaults.textButtonColors(),
-                        modifier = Modifier.fillMaxWidth(),
+                    CourseDetailFooterActions(
+                        entry = entry,
+                        dateLabel = dateLabel,
+                        onDismiss = onDismiss,
                     )
                 }
             }
@@ -1796,10 +1809,6 @@ private fun CourseDetailSheet(
                 initialValue = SheetValue.Hidden,
                 enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
             )
-            val buttonHeight = ButtonDefaults.MediumContainerHeight
-            val buttonShapes = ButtonDefaults.shapesFor(buttonHeight)
-            val buttonPadding = ButtonDefaults.contentPaddingFor(buttonHeight)
-            val buttonTextStyle = ButtonDefaults.textStyleFor(buttonHeight)
 
             ModalBottomSheet(
                 onDismissRequest = onDismiss,
@@ -1887,18 +1896,305 @@ private fun CourseDetailSheet(
                     }
 
                     Spacer(Modifier.height(18.dp))
-                    FilledTonalButton(
-                        onClick = onDismiss,
-                        shapes = buttonShapes,
-                        contentPadding = buttonPadding,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = buttonHeight),
+                    CourseDetailFooterActions(
+                        entry = entry,
+                        dateLabel = dateLabel,
+                        onDismiss = onDismiss,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private enum class CourseDetailCopyMode(
+    val labelRes: Int,
+    val copiedRes: Int,
+) {
+    TITLE(R.string.detail_copy_title, R.string.detail_copied_title),
+    FULL(R.string.detail_copy_full, R.string.detail_copied_full),
+}
+
+@Composable
+private fun formatCourseDetailCopyText(
+    entry: Entry,
+    dateLabel: String,
+): String {
+    val timeLabel = stringResource(R.string.detail_time)
+    val locationLabel = stringResource(R.string.detail_location)
+    val teacherLabel = stringResource(R.string.detail_teacher)
+    val weeksLabel = stringResource(R.string.detail_weeks)
+    val periodsText = if (entry.periods.isNotBlank()) {
+        stringResource(R.string.detail_periods, entry.periods)
+    } else {
+        ""
+    }
+    return buildString {
+        append(entry.name)
+        if (dateLabel.isNotBlank()) {
+            append('\n').append(dateLabel)
+        }
+        if (entry.time.isNotBlank()) {
+            append('\n').append(timeLabel).append("：").append(entry.time)
+            if (periodsText.isNotBlank()) {
+                append("（").append(periodsText).append("）")
+            }
+        }
+        if (entry.location.isNotBlank()) {
+            append('\n').append(locationLabel).append("：").append(entry.location)
+        }
+        if (entry.teacher.isNotBlank()) {
+            append('\n').append(teacherLabel).append("：").append(entry.teacher)
+        }
+        if (entry.weeksText.isNotBlank()) {
+            append('\n').append(weeksLabel).append("：").append(entry.weeksText)
+        }
+    }
+}
+
+/**
+ * 课程详情底部操作栏（课表页与速览页复用）：
+ * 左侧「取消」（MD3E 无描边/无药丸背景），右侧拆分按钮默认复制课程标题，可展开下拉切换为复制课程详情。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun CourseDetailFooterActions(
+    entry: Entry,
+    dateLabel: String,
+    onDismiss: () -> Unit,
+) {
+    val uiStyle = LocalUiStyle.current
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    var copyMode by remember { mutableStateOf(CourseDetailCopyMode.TITLE) }
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    val fullDetailText = formatCourseDetailCopyText(entry = entry, dateLabel = dateLabel)
+    val modeLabel = stringResource(copyMode.labelRes)
+    val copiedMessage = stringResource(copyMode.copiedRes)
+    val copyOptionsDesc = stringResource(R.string.detail_copy_options)
+    val modes = CourseDetailCopyMode.entries
+
+    val performCopy: () -> Unit = {
+        val textToCopy = when (copyMode) {
+            CourseDetailCopyMode.TITLE -> entry.name
+            CourseDetailCopyMode.FULL -> fullDetailText
+        }
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard?.setPrimaryClip(ClipData.newPlainText(modeLabel, textToCopy))
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
+    }
+
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (menuExpanded) 180f else 0f,
+        label = "courseDetailCopyChevron",
+    )
+
+    when (uiStyle) {
+        UiStyle.MIUIX -> {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MiuixTextButton(
+                    text = stringResource(android.R.string.cancel),
+                    onClick = onDismiss,
+                    colors = MiuixButtonDefaults.textButtonColors(),
+                    modifier = Modifier.weight(1f),
+                )
+                Box {
+                    val primaryColor = MiuixTheme.colorScheme.primary
+                    val onPrimaryColor = MiuixTheme.colorScheme.onPrimary
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Text(
-                            text = stringResource(R.string.action_ok),
-                            style = buttonTextStyle,
+                        val leadingShape = RoundedCornerShape(
+                            topStart = 16.dp,
+                            bottomStart = 16.dp,
+                            topEnd = 4.dp,
+                            bottomEnd = 4.dp,
                         )
+                        val trailingShape = RoundedCornerShape(
+                            topStart = 4.dp,
+                            bottomStart = 4.dp,
+                            topEnd = 16.dp,
+                            bottomEnd = 16.dp,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(leadingShape)
+                                .background(primaryColor)
+                                .clickable(role = Role.Button, onClick = performCopy)
+                                .padding(start = 16.dp, end = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            MiuixIcon(
+                                imageVector = TabIcons.Copy,
+                                contentDescription = null,
+                                tint = onPrimaryColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            MiuixText(
+                                text = modeLabel,
+                                style = MiuixTheme.textStyles.button,
+                                color = onPrimaryColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(trailingShape)
+                                .background(primaryColor)
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = copyOptionsDesc,
+                                    onClick = { menuExpanded = !menuExpanded },
+                                )
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            MiuixIcon(
+                                imageVector = TabIcons.ChevronDown,
+                                contentDescription = copyOptionsDesc,
+                                tint = onPrimaryColor,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .graphicsLayer { rotationZ = chevronRotation },
+                            )
+                        }
+                    }
+
+                    WindowListPopup(
+                        show = menuExpanded,
+                        alignment = MiuixPopupPositionProvider.Align.TopEnd,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        MiuixListPopupColumn {
+                            modes.forEachIndexed { index, mode ->
+                                MiuixDropdownImpl(
+                                    text = stringResource(mode.labelRes),
+                                    optionSize = modes.size,
+                                    isSelected = copyMode == mode,
+                                    index = index,
+                                    onSelectedIndexChange = {
+                                        copyMode = mode
+                                        menuExpanded = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        UiStyle.M3E -> {
+            val buttonHeight = ButtonDefaults.MediumContainerHeight
+            val buttonShapes = ButtonDefaults.shapesFor(buttonHeight)
+            val buttonPadding = ButtonDefaults.contentPaddingFor(buttonHeight)
+            val buttonTextStyle = ButtonDefaults.textStyleFor(buttonHeight)
+            val leadingShapes = SplitButtonDefaults.leadingButtonShapesFor(buttonHeight)
+            val trailingShapes = SplitButtonDefaults.trailingButtonShapesFor(buttonHeight)
+            val leadingPadding = SplitButtonDefaults.leadingButtonContentPaddingFor(buttonHeight)
+            val trailingPadding = SplitButtonDefaults.trailingButtonContentPaddingFor(buttonHeight)
+            val iconSize = ButtonDefaults.iconSizeFor(buttonHeight)
+            val iconSpacing = ButtonDefaults.iconSpacingFor(buttonHeight)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    onClick = onDismiss,
+                    shapes = buttonShapes,
+                    contentPadding = buttonPadding,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = buttonHeight),
+                ) {
+                    Text(
+                        text = stringResource(android.R.string.cancel),
+                        style = buttonTextStyle,
+                        maxLines = 1,
+                    )
+                }
+
+                Box {
+                    SplitButtonLayout(
+                        leadingButton = {
+                            SplitButtonDefaults.LeadingButton(
+                                onClick = performCopy,
+                                shapes = leadingShapes,
+                                contentPadding = leadingPadding,
+                                modifier = Modifier.heightIn(min = buttonHeight),
+                            ) {
+                                Icon(
+                                    imageVector = TabIcons.Copy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(iconSize),
+                                )
+                                Spacer(Modifier.width(iconSpacing))
+                                Text(
+                                    text = modeLabel,
+                                    style = buttonTextStyle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                        trailingButton = {
+                            SplitButtonDefaults.TrailingButton(
+                                checked = menuExpanded,
+                                onCheckedChange = { menuExpanded = it },
+                                shapes = trailingShapes,
+                                contentPadding = trailingPadding,
+                                modifier = Modifier.heightIn(min = buttonHeight),
+                            ) {
+                                Icon(
+                                    imageVector = TabIcons.ChevronDown,
+                                    contentDescription = copyOptionsDesc,
+                                    modifier = Modifier
+                                        .size(iconSize)
+                                        .graphicsLayer { rotationZ = chevronRotation },
+                                )
+                            }
+                        },
+                    )
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        modes.forEach { mode ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(stringResource(mode.labelRes))
+                                },
+                                trailingIcon = if (mode == copyMode) {
+                                    {
+                                        Icon(
+                                            imageVector = TabIcons.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                onClick = {
+                                    copyMode = mode
+                                    menuExpanded = false
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -2172,7 +2468,7 @@ private fun TimetableExportConfirmSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    OutlinedButton(
+                    TextButton(
                         enabled = !saving,
                         onClick = onDismiss,
                         shapes = buttonShapes,

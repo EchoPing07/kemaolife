@@ -26,6 +26,11 @@
     <string name="detail_teacher">教师</string>
     <string name="detail_weeks">周次</string>
     <string name="detail_periods">第 %1$s 节</string>
+    <string name="detail_copy_title">课程标题</string>
+    <string name="detail_copy_full">课程详情</string>
+    <string name="detail_copied_title">已复制课程标题</string>
+    <string name="detail_copied_full">已复制课程详情</string>
+    <string name="detail_copy_options">切换复制内容</string>
 
     <!-- 导出课表（WakeUp 课程表 CSV）。 -->
     <string name="action_export">导出课表</string>

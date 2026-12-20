@@ -24,11 +24,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -179,36 +181,48 @@ internal fun ProbeSheet(
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 MiuixTextButton(
-                    text = stringResource(R.string.action_test_again),
-                    onClick = { onRetry(current.target) },
-                    enabled = !current.running,
+                    text = stringResource(android.R.string.cancel),
+                    onClick = onClose,
                     colors = MiuixButtonDefaults.textButtonColors(),
                     modifier = Modifier.weight(1f),
                 )
                 MiuixTextButton(
-                    text = stringResource(R.string.action_ok),
-                    onClick = onClose,
+                    text = stringResource(R.string.action_test_again),
+                    onClick = { onRetry(current.target) },
+                    enabled = !current.running,
                     colors = MiuixButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.weight(1f),
                 )
             }
         } else {
+            val buttonHeight = ButtonDefaults.MediumContainerHeight
+            val buttonShapes = ButtonDefaults.shapesFor(buttonHeight)
+            val buttonPadding = ButtonDefaults.contentPaddingFor(buttonHeight)
+            val buttonTextStyle = ButtonDefaults.textStyleFor(buttonHeight)
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                TextButton(
+                    onClick = onClose,
+                    shapes = buttonShapes,
+                    contentPadding = buttonPadding,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = buttonHeight),
+                ) {
+                    Text(
+                        text = stringResource(android.R.string.cancel),
+                        style = buttonTextStyle,
+                        maxLines = 1,
+                    )
+                }
                 StyleButton(
                     text = stringResource(R.string.action_test_again),
                     onClick = { onRetry(current.target) },
-                    variant = StyleButtonVariant.TONAL,
-                    enabled = !current.running,
-                    mediumSize = true,
-                    modifier = Modifier.weight(1f),
-                )
-                StyleButton(
-                    text = stringResource(R.string.action_ok),
-                    onClick = onClose,
                     variant = StyleButtonVariant.PRIMARY,
+                    enabled = !current.running,
                     mediumSize = true,
                     modifier = Modifier.weight(1f),
                 )
