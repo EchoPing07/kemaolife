@@ -31,10 +31,13 @@ func (w *mainWindow) paintElectricity(c *myui.Context) {
 	}
 
 	unit := "度"
-	balance, monthUse, daily, daysLeft := "—", "—", "—", "—"
+	balance, todayUse, monthUse, daily, daysLeft := "—", "—", "—", "—", "—"
 	if w.state.HasReport {
 		unit = mainTextOr(w.state.Report.Status.Unit, "度")
 		balance = mainFormatFloat(w.state.Report.Status.Balance)
+		if w.state.Report.Status.TodayUse != nil {
+			todayUse = mainFormatFloat(*w.state.Report.Status.TodayUse)
+		}
 		monthUse = mainFormatFloat(w.state.Report.Usage.MonthUse)
 		if w.state.Report.Status.DailyAvg != nil {
 			daily = mainFormatFloat(*w.state.Report.Status.DailyAvg)
@@ -60,7 +63,7 @@ func (w *mainWindow) paintElectricity(c *myui.Context) {
 			mainError(c, w.state.ElectricityError)
 		})
 
-		// 2. 统一单卡 4 格摘要条：用极细竖线分格替代 4 个独立盒子的视觉割裂感。
+		// 2. 统一单卡 5 格摘要条：用极细竖线分格展示剩余、今日（未结束）、本月、7 日均量与预计可用。
 		myui.Column(c).Shrink(0).FillWidth().Radius(8).Background(p.card).
 			Border(1, p.cardBorder).Shadow(0, 1, 2, 0, p.cardShadow).Children(func() {
 			myui.Row(c).FillWidth().Padding(10, 18).AlignItems(myui.Center).Gap(10).
@@ -73,6 +76,7 @@ func (w *mainWindow) paintElectricity(c *myui.Context) {
 			})
 			myui.Row(c).FillWidth().AlignItems(myui.Stretch).Children(func() {
 				electricityMetricCell(c, "剩余电费", balance, unit, true, true)
+				electricityMetricCell(c, "今日已用", todayUse, unit, false, true)
 				electricityMetricCell(c, "本月用量", monthUse, unit, false, true)
 				electricityMetricCell(c, "近 7 日均量", daily, unit, false, true)
 				electricityMetricCell(c, "预计可用", daysLeft, "天", false, false)

@@ -192,6 +192,37 @@ func TestElectricityBadMonthExit2(t *testing.T) {
 	}
 }
 
+func TestElectricityTodayExtraArgExit2(t *testing.T) {
+	code, _, _ := runCLI(t, nil, "", "electricity", "today", "extra")
+	if code != 2 {
+		t.Errorf("exit = %d, want 2", code)
+	}
+}
+
+func TestRenderElectricityIncludesTodayUse(t *testing.T) {
+	today := 3.25
+	got := renderElectricity(model.ElectricityReport{
+		Status: model.ElectricityStatus{
+			Balance:     40.5,
+			Unit:        "度",
+			CollectedAt: "2026-12-19T19:45:08+08:00",
+			TodayUse:    &today,
+		},
+		Usage: model.ElectricityUsage{YearMonth: "2026-12", DataUntil: "2026-12-18"},
+	})
+	if !strings.Contains(got, "今日已用") || !strings.Contains(got, "3.25 度（未结束）") {
+		t.Errorf("renderElectricity 应展示今日已用:\n%s", got)
+	}
+	todayOut := renderElectricityToday(model.ElectricityToday{
+		TodayUse:    3.25,
+		Unit:        "度",
+		CollectedAt: "2026-12-19T19:45:08+08:00",
+	})
+	if !strings.Contains(todayOut, "今日已用") || !strings.Contains(todayOut, "3.25 度（未结束）") || !strings.Contains(todayOut, "数据截至") {
+		t.Errorf("renderElectricityToday 应展示今日已用与数据截至:\n%s", todayOut)
+	}
+}
+
 func TestConfigShowMasksSecrets(t *testing.T) {
 	code, out, _ := runCLI(t, nil, "", "--json", "config", "show")
 	if code != 0 {

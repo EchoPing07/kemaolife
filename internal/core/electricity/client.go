@@ -89,30 +89,51 @@ func (c *Client) GetBindRoom(ctx context.Context, account, schoolCode string) (m
 	return status, roomVerify, nil
 }
 
-// GetIndexPage 取首页聚合数据里的**数据采集时刻**（`modlist[0].collecdate`）。
+// IndexPage 是 getstuindexpage 的关键字段：数据采集时刻与当日截至采集时刻的累计用量。
+type IndexPage struct {
+	CollectedAt string
+	TodayUse    *float64
+}
+
+// GetIndexPage 取首页聚合数据里的 `modlist[0].collecdate` 与 `modlist[0].todayuse`。
 //
-// 为什么单独发这一个请求：电费 DTO 的 `collectedAt` 必须是「数据截至」的准确时刻。
-// `getbindroom` 不给时间，`getusedetail` 只给 `opdtdate`（截止日，无时刻）。
-// 实测 `getstuindexpage` 的 `collecdate` 形如 `2026-11-05 22:24:52`，才是真实采集时刻。
+// 为什么单独发这一个请求：
+//  1. 电费 DTO 的 `collectedAt` 必须是「数据截至」的准确时刻（`getbindroom` 不给时间，
+//     `getusedetail` 只给 `opdtdate`）；实测 `modlist[0].collecdate` 形如 `2026-12-19 19:45:08`。
+//  2. `getusedetail.dayuselist` 只到昨日，当日累计用量在 `modlist[0].todayuse`
+//     （api-docs/002-electricity/README.md §6.3）。
 //
-// 注意：`getstuindexpage` 的 `odd` / `todayuse` 实测**缺失**，不得用作余额或用量来源
-// （api-docs/windows.md §6.3）。本方法只读时间字段，读不到就返回空串，由调用方降级。
-func (c *Client) GetIndexPage(ctx context.Context, account, schoolCode string) (string, error) {
+// 顶层 `collecdate` 实测可能为空串，这里以 `modlist` 内首个非空项为准；
+// 余额仍以 `getbindroom` 为准，不使用 `modlist[0].odd`。字段缺失时不报错，由调用方决定降级。
+func (c *Client) GetIndexPage(ctx context.Context, account, schoolCode string) (IndexPage, error) {
 	body, err := c.call(ctx, CmdGetStuIndexPage, account, schoolCode, nil)
 	if err != nil {
-		return "", err
+		return IndexPage{}, err
 	}
+	var out IndexPage
 	list, _ := body[bodyFieldModList].([]any)
 	for _, item := range list {
 		m, ok := item.(map[string]any)
 		if !ok {
 			continue
 		}
-		if ts := asString(m[bodyFieldCollecDate]); ts != "" {
-			return ts, nil
+		if out.CollectedAt == "" {
+			if ts := asString(m[bodyFieldCollecDate]); ts != "" {
+				out.CollectedAt = ts
+			}
+		}
+		if out.TodayUse == nil {
+			if raw := m[bodyFieldTodayUse]; raw != nil {
+				if v, err := parseFloat(raw); err == nil {
+					out.TodayUse = &v
+				}
+			}
+		}
+		if out.CollectedAt != "" && out.TodayUse != nil {
+			break
 		}
 	}
-	return "", nil
+	return out, nil
 }
 
 // GetUseDetail 取某月每日用量，days 按日期升序（接口返回倒序，这里反转）。

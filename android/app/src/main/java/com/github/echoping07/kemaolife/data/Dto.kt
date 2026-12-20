@@ -121,6 +121,7 @@ data class ElectricityStatus(
     val collectedAt: String,
     val dailyAvg: Double?,
     val estimatedDays: Int?,
+    val todayUse: Double? = null,
 ) {
     companion object {
         fun from(obj: JSONObject): ElectricityStatus = ElectricityStatus(
@@ -131,6 +132,7 @@ data class ElectricityStatus(
             // null 有明确语义：「无数据」/「无法估算」（docs/contract.md §7.3），不能用 0 代替。
             dailyAvg = if (obj.isNull("dailyAvg")) null else obj.optDouble("dailyAvg"),
             estimatedDays = if (obj.isNull("estimatedDays")) null else obj.optInt("estimatedDays"),
+            todayUse = if (obj.isNull("todayUse")) null else obj.optDouble("todayUse"),
         )
     }
 }

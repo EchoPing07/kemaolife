@@ -59,7 +59,8 @@ kemaolife tenskills sync                           # 刷新十项全能快照
 kemaolife library search <关键词> [--field <title|any_title|author|subject|isbn|call_no|class_no|barcode>] [--available] [--branch <名称或代码>] [--page <N>] [--size <20|30|50|100|200|500>] # 图书馆公开馆藏检索
 kemaolife library detail <refcode>                 # 图书馆公开书目详情与馆藏复本
 
-kemaolife electricity [--month YYYY-MM]            # 一次返回剩余电费 + 每日用量（2 主请求 + 1 采集时刻请求）
+kemaolife electricity [--month YYYY-MM]            # 一次返回剩余电费 + 每日用量（2 主请求 + 1 采集时刻与今日用量请求）
+kemaolife electricity today                        # 仅查今日截至采集时刻的累计用量（1 请求）
 ```
 
 版本号取自 `internal/version.Version`（仓库唯一来源，三端共用），不由构建参数覆盖；`commit` 由编译期 `-ldflags "-X main.commit=<提交号>"` 注入。`--version` 不联网、不读配置；带 `--json` 时走 §5 信封，`data` 为 `{"version":"<版本号>","commit":"<提交号>"}`，否则输出一行纯文本。`--help` / `help` 输出纯文本帮助，不进信封。
@@ -110,7 +111,7 @@ Windows 配置与 CLI 分域独立，不共享文件：学号、教务密码、�
 - `kemaolife tenskills` 默认使用 `RefreshFirst`：先联网刷新十项全能快照，失败则回落旧快照并标 `stale:true` + `syncedAt`；`--module <德育|智育|体育|美育|劳育>` 按五育筛选，`--kind <all|regular|required>` 按加扣分/必修类别筛选（默认 `all`）；`kemaolife tenskills sync` 只刷新不查询，失败直接报错（不回落）。一期仅做五育达标总览 + 五级排名 + 缺分与未修必修预警 + 五育加扣分/必修项目明细（`getUserMsg` / `GetStuSchoolReportDetail` / `GetStuWarningMsg` / `GetBxDetail`），不做 PNG 成图、活动与 Excel 导出。
 - `kemaolife library search` 与 `kemaolife library detail <refcode>` 均为公开实时查询（无需登录、不读取/写入图书馆凭据或个人借阅/书架信息；CLI 不提供借阅、续借与书架读写功能）。`--field` 取 `title`（正题名，默认）｜`any_title`（题名）｜`author`（责任者）｜`subject`（主题）｜`isbn`（标准号）｜`call_no`（索书号）｜`class_no`（分类号）｜`barcode`（条码号）；`--available` 仅看可借复本；`--branch` 支持传馆藏地名称或代码；`--page` 为正整数页码（默认 `1`）；`--size` 为每页条数，可选 `20`/`30`/`50`/`100`/`200`/`500`（默认 `20`）。
 - 课表、成绩与十项全能查询类子命令每次都会先尝试联网刷新快照，语义见 §4。`sync` 只做刷新、不查询。
-- `kemaolife electricity` 一次调用内部发 2 个主请求（`getbindroom` + `getusedetail`），任一失败整体报错、不返回半份数据；两个主请求成功后还会发 1 个 `getstuindexpage` 取 `collecdate`（真实采集时刻），该请求失败或缺失时静默降级到 `opdtdate`（数据截止日），不影响整体成功。`--month` 省略时取当月。
+- `kemaolife electricity` 一次调用内部发 2 个主请求（`getbindroom` + `getusedetail`），任一失败整体报错、不返回半份数据；两个主请求成功后还会发 1 个 `getstuindexpage` 取 `collecdate`（真实采集时刻）与 `todayuse`（当日截至采集时刻的累计用量），该请求失败或缺失时 `collecdate` 静默降级到 `opdtdate`（数据截止日）、`todayUse` 为 `null`，不影响整体成功。`--month` 省略时取当月。`kemaolife electricity today` 仅发 1 次 `getstuindexpage` 请求，返回 `ElectricityToday`（缺失 `todayuse` 时报 `4002`）。
 - 周次从 `1` 起；`week` 越界时返回 `inSemester:false` 而非报错。CLI 的 `timetable week [N]` 只接受正整数（负数周次是门面能力，见 §6 规则 7）。
 - 查询指向非学期内日期时，一律返回**成功信封**（`ok:true`、退出码 `0`），由 `data.inSemester:false` + `entries:[]` 标记；不产生 `error`、不触发 `1002`。`timetable week` 省略 N 且当前日期不在学期内时同样按成功返回（7 天全部 `inSemester:false`），不猜周次、不报错。
 - 区段查询不作为命令暴露（`QueryRange` 仅供 `core` 内部当周 7 日计算）。
@@ -405,6 +406,7 @@ Windows 端不暴露 CLI / JSON 信封，八页主窗口、托盘菜单、悬浮
     "businessType": 0,
     "meterStatus": "<状态>",
     "collectedAt": "<采集时间>",
+    "todayUse": "<今日截至采集时刻的累计用量或 null>",
     "dailyAvg": "<近七日均量或 null>",
     "estimatedDays": "<估算天数或 null>"
   },
@@ -427,12 +429,23 @@ Windows 端不暴露 CLI / JSON 信封，八页主窗口、托盘菜单、悬浮
 | `unit` | `度` / `吨` |
 | `businessType` | `0` 电，`1` 水 |
 | `collectedAt` | 数据采集时间；电表约 1 天延迟。展示口径见 [privacy.md §5](privacy.md) |
-| `dailyAvg` | 取 `days[]` 最后 7 条的均值；无数据时为 `null`，不足 7 日按实际天数计算；均量 ≤ 0 时为 `0`（`estimatedDays` 为 `null`） |
+| `todayUse` | 可选。当天截至 `collectedAt` 的累计用量（度），来自 `getstuindexpage.modlist[0].todayuse`；未返回或请求失败时为 `null`（不混入 `usage.days[]`） |
+| `dailyAvg` | 取 `days[]` 最后 7 条的均值（不含 `todayUse`）；无数据时为 `null`，不足 7 日按实际天数计算；均量 ≤ 0 时为 `0`（`estimatedDays` 为 `null`） |
 | `estimatedDays` | `floor(balance / dailyAvg)`；`dailyAvg` 为 `null` 或 ≤ 0 时为 `null` |
 
-`usage`（`ElectricityUsage`）：`yearMonth`、`monthUse`、`dataUntil`、`days[]`。`days[]` 按日期**升序**输出（`core` 显式排序，不依赖上游返回顺序）。
+`usage`（`ElectricityUsage`）：`yearMonth`、`monthUse`、`dataUntil`、`days[]`。`days[]` 按日期**升序**输出（`core` 显式排序，不依赖上游返回顺序），仅包含已结束的完整日。
 
-约定：`status` 与 `usage` 分别来自 `getbindroom` / `getusedetail` 两个主请求，**任一失败整体返回错误信封，不返回半份数据**。电费请求使用的学号由 `Config.ElectricityStudent()` 决定：独立学号去空白后非空就用它，否则回落教务学号（对应 Android 设置页「继承教务信息」开关，默认打开）；`collectedAt` 优先取 `getstuindexpage.collecdate`，失败或缺失时降级到 `getusedetail.opdtdate`。`roomName` 是本人宿舍标识，允许在本机 CLI 输出，但不进日志 / 错误信息 / agent 复述；`roomVerify` 恒脱敏。
+`kemaolife electricity today` 单独返回 **`ElectricityToday`**：
+
+```json
+{
+  "todayUse": "<今日截至采集时刻的累计用量>",
+  "unit": "度",
+  "collectedAt": "<采集时间>"
+}
+```
+
+约定：`status` 与 `usage` 分别来自 `getbindroom` / `getusedetail` 两个主请求，**任一失败整体返回错误信封，不返回半份数据**。电费请求使用的学号由 `Config.ElectricityStudent()` 决定：独立学号去空白后非空就用它，否则回落教务学号（对应 Android 设置页「继承教务信息」开关，默认打开）；`collectedAt` 优先取 `getstuindexpage.modlist[0].collecdate`（失败或缺失时降级到 `getusedetail.opdtdate`），`todayUse` 取 `getstuindexpage.modlist[0].todayuse`（失败或缺失时为 `null`）。`roomName` 是本人宿舍标识，允许在本机 CLI 输出，但不进日志 / 错误信息 / agent 复述；`roomVerify` 恒脱敏。
 
 ### 7.4 校园网
 

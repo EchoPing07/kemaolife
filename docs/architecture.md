@@ -136,7 +136,7 @@ kemaolife/                         # GitHub: EchoPing07/kemaolife
 │   │   ├── classroom.go           # GetClassroomMeta / GetClassroomBuildings / QueryEmptyClassrooms / ClearClassroomMeta
 │   │   ├── tenskills.go           # SyncTenSkills / GetTenSkills / ClearTenSkillsData
 │   │   ├── library.go             # 图书馆公开检索/详情、SyncLibrary / GetLibraryLoans / GetLibraryShelves / 续借与书架 CRUD
-│   │   ├── electricity.go         # CheckElectricity（2 主请求 + 采集时刻请求）
+│   │   ├── electricity.go         # CheckElectricity（2 主请求 + 首页采集时刻/今日用量请求）/ CheckElectricityToday（1 请求）
 │   │   ├── export.go              # ExportTimetableCSV（只读快照、0 请求）
 │   │   ├── config.go / timefmt.go # 配置读写与本地时区格式化
 │   │   └── campusnet.go           # 校园网用例（GetCampusNetworkStatus / Login / Logout / Relogin / Ensure）
@@ -312,6 +312,7 @@ func ReloginCampusNetwork(ctx context.Context, d CampusDeps) error
 | `SyncLibrary` / `GetLibraryLoans` / `GetLibraryShelves` / 写操作 | 「服务 → 图书馆」借阅与书架 `CacheOnly` + 节流/手动同步与续借/书架管理 | 「图书馆」借阅与书架 `CacheOnly` + 5 分钟节流/手动同步与续借/书架管理 | 不调（CLI 无图书馆账号与个人借阅/书架） |
 | `ExportTimetableCSV` | 课表页「导出课表」：只读快照，SAF 落盘 | 不调 | 不调 |
 | `CheckElectricity` | 打开 App + 进入速览按间隔 + 手动刷新 | `PollOnce` 启动立即查一次，之后 ticker 默认 4 小时；默认立即刷新保留告警；`QueryElectricity` 支持指定月份手动查询且不告警、不改退避 | 显式 `kemaolife electricity` |
+| `CheckElectricityToday` | 不调 | 不调 | 显式 `kemaolife electricity today`（1 次首页请求） |
 | `alert.Evaluate` | 电费查询成功后经门面 `electricity.alert` 调用（0 请求，无后台定时） | 仅 `PollOnce` 电费成功后由 `desktop.Engine` 调用；月份手动查询不调 | 不调 |
 | `EnsureCampusNetwork` | 不调 | 仅自动模式，每轮电费轮询前置 | 不调 |
 | `GetCampusNetworkStatus` 等 | 「速览」页 / 手动动作前（默认仅 WiFi 下探测） | 启动立即判态一次，之后独立 ticker 默认 120s；主窗口 / 托盘手动按钮用 `CampusNetwork` | 不调 |

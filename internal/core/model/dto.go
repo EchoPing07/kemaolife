@@ -32,8 +32,16 @@ type ElectricityStatus struct {
 	BusinessType  int      `json:"businessType"`
 	MeterStatus   string   `json:"meterStatus"`
 	CollectedAt   string   `json:"collectedAt"`   // RFC3339，数据采集时间
+	TodayUse      *float64 `json:"todayUse"`      // 今日截至 collectedAt 的累计用量，未返回为 null
 	DailyAvg      *float64 `json:"dailyAvg"`      // 近 7 日均量，数据不足为 null
 	EstimatedDays *int     `json:"estimatedDays"` // floor(balance/dailyAvg)，无意义为 null
+}
+
+// ElectricityToday 是今日截至采集时刻的累计用电量，来自 getstuindexpage。
+type ElectricityToday struct {
+	TodayUse    float64 `json:"todayUse"`
+	Unit        string  `json:"unit"`
+	CollectedAt string  `json:"collectedAt"`
 }
 
 // DayUsage 是某一天的用电量。

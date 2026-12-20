@@ -29,19 +29,9 @@ func CheckElectricity(ctx context.Context, d Deps, cfg model.Config, yearMonth s
 		return model.ElectricityReport{}, err
 	}
 
-	// 电费学号可以独立于教务学号（docs/android.md tab3「继承教务信息」开关）。
-	studentID := cfg.ElectricityStudent()
-	if studentID == "" {
-		return model.ElectricityReport{}, model.NewError(model.CodeCredentialMissing,
-			"未配置学号，请先填写学号")
-	}
-	schoolCode := cfg.CustomerCode
-	if schoolCode == "" {
-		schoolCode = d.DefaultCustomerCode
-	}
-	if schoolCode == "" {
-		return model.ElectricityReport{}, model.NewError(model.CodeCredentialMissing,
-			"缺少学校代码，请填写学校代码")
+	studentID, schoolCode, err := electricityCredentials(d, cfg)
+	if err != nil {
+		return model.ElectricityReport{}, err
 	}
 
 	client := electricity.NewClient(d.HTTP, d.ElectricityEndpoint)
@@ -61,13 +51,14 @@ func CheckElectricity(ctx context.Context, d Deps, cfg model.Config, yearMonth s
 
 	// 「数据截至」优先用 getstuindexpage 的 collecdate（真实采集时刻），
 	// 拿不到再退到 getusedetail 的 opdtdate（只有截止日，无时刻）。
-	//
-	// 为什么值得多发这一条请求：`opdtdate` 只到日，补成 00:00:00 会让用户看到
-	// 「数据截至 00:00」这种明显不是采集时刻的值；而 collecdate 是 22:24:52 这类真时刻。
-	if collectedAt, err := client.GetIndexPage(ctx, studentID, schoolCode); err == nil && collectedAt != "" {
-		if normalizedAt, ok := normalizeTimestamp(collectedAt); ok {
-			status.CollectedAt = normalizedAt
+	// 同时取 modlist[0].todayuse 作为独立字段（不混入 usage.Days）。
+	if idx, err := client.GetIndexPage(ctx, studentID, schoolCode); err == nil {
+		if idx.CollectedAt != "" {
+			if normalizedAt, ok := normalizeTimestamp(idx.CollectedAt); ok {
+				status.CollectedAt = normalizedAt
+			}
 		}
+		status.TodayUse = idx.TodayUse
 	}
 	if status.CollectedAt == "" && usage.DataUntil != "" {
 		if normalizedAt, ok := normalizeTimestamp(usage.DataUntil); ok {
@@ -76,6 +67,56 @@ func CheckElectricity(ctx context.Context, d Deps, cfg model.Config, yearMonth s
 	}
 
 	return model.ElectricityReport{Status: status, Usage: usage}, nil
+}
+
+// CheckElectricityToday 仅发 1 次 getstuindexpage 请求，返回今日截至采集时刻的累计用量。
+// 缺失 todayuse 时返回 4002（docs/contract.md §2、§7.3）。
+func CheckElectricityToday(ctx context.Context, d Deps, cfg model.Config) (model.ElectricityToday, error) {
+	if err := ensureDeps(d, true, false); err != nil {
+		return model.ElectricityToday{}, err
+	}
+	studentID, schoolCode, err := electricityCredentials(d, cfg)
+	if err != nil {
+		return model.ElectricityToday{}, err
+	}
+	client := electricity.NewClient(d.HTTP, d.ElectricityEndpoint)
+	idx, err := client.GetIndexPage(ctx, studentID, schoolCode)
+	if err != nil {
+		return model.ElectricityToday{}, err
+	}
+	if idx.TodayUse == nil {
+		return model.ElectricityToday{}, model.NewError(model.CodeMalformedResponse,
+			"电费首页数据未返回今日用量（todayuse）")
+	}
+	collectedAt := ""
+	if idx.CollectedAt != "" {
+		if normalizedAt, ok := normalizeTimestamp(idx.CollectedAt); ok {
+			collectedAt = normalizedAt
+		}
+	}
+	return model.ElectricityToday{
+		TodayUse:    *idx.TodayUse,
+		Unit:        "度",
+		CollectedAt: collectedAt,
+	}, nil
+}
+
+func electricityCredentials(d Deps, cfg model.Config) (studentID, schoolCode string, err error) {
+	// 电费学号可以独立于教务学号（docs/android.md tab3「继承教务信息」开关）。
+	studentID = cfg.ElectricityStudent()
+	if studentID == "" {
+		return "", "", model.NewError(model.CodeCredentialMissing,
+			"未配置学号，请先填写学号")
+	}
+	schoolCode = cfg.CustomerCode
+	if schoolCode == "" {
+		schoolCode = d.DefaultCustomerCode
+	}
+	if schoolCode == "" {
+		return "", "", model.NewError(model.CodeCredentialMissing,
+			"缺少学校代码，请填写学校代码")
+	}
+	return studentID, schoolCode, nil
 }
 
 // normalizeYearMonth 校验并补零 YYYY-MM（api-docs/windows.md §6.2）。

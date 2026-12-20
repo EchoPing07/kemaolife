@@ -1,7 +1,7 @@
 # 电费接口（SWAEServlet）
 
 > **状态**：已验证
-> **更新**：2026-11-05
+> **更新**：2026-12-19
 > **适用**：智能水电 H5 后端（`xqh5.17wanxiao.com`，完美校园 / 新开普体系）
 
 查询学生宿舍的**剩余电量、每日用量、充值记录、订单详情**，以及剩余水量。
@@ -130,7 +130,7 @@ curl -s -X POST 'https://xqh5.17wanxiao.com/smartWaterAndElectricityService/SWAE
 | ----------------- | ----------------------------------------------------- | ---------------------------------------------------------------- |
 | `login`           | 校验身份，返回姓名 / 学校                                        | `account`                                                        |
 | `getbindroom`     | 已绑定房间 + 余额概况                                          | `account`                                                        |
-| `getstuindexpage` | 首页数据：近 7 天、历史月份、供电状态；本项目两个主请求成功后固定发一次，仅取 `collecdate` | `account`（可选 `roomverify`）                                       |
+| `getstuindexpage` | 首页数据：当日用量 `todayuse`、采集时刻 `collecdate`、近 7 天与历史月份；本项目两个主请求成功后固定发一次，取 `collecdate` 与 `todayuse` | `account`（可选 `roomverify`） |
 | `getusedetail`    | 指定月份的每日用量                                             | `account`, `roomverify`, `businesstype`, `yearmonth`             |
 | `getrechargelist` | 充值记录（按月分组）                                            | `account`, `roomnum`, `roomverify`, `businesstype`, `chargetype` |
 | `getorderdetail`  | 单笔订单详情（电价、状态流转）                                       | `account`, `orderid`, `type`, `businesstype`, `chargetype`       |
@@ -141,7 +141,7 @@ curl -s -X POST 'https://xqh5.17wanxiao.com/smartWaterAndElectricityService/SWAE
 | `bindroom`        | 绑定房间                                                  | `zoneid`, `buildid`, `floorid`, `roomnum`                        |
 | `unbindroom`      | 解绑房间                                                  | —                                                                |
 
-> 本工具主路径用 **`getbindroom`**（余额）与 **`getusedetail`**（每日用量），另用 **`getstuindexpage`** 的 `collecdate` 作为「数据截至」的准确采集时刻；该请求失败或缺失时降级到 `getusedetail.opdtdate`（只有截止日）。其余命令记录在此以便排查。
+> 本工具主路径用 **`getbindroom`**（余额）与 **`getusedetail`**（每日用量），另用 **`getstuindexpage`** 的 `collecdate` 作为「数据截至」的准确采集时刻、`todayuse` 作为当日累计用量（输出为独立字段 `status.todayUse`，不混入 `usage.days[]`）；该请求失败或缺失时 `collecdate` 降级到 `getusedetail.opdtdate`（只有截止日），`status.todayUse` 为 `null`。`kemaolife electricity today` 仅发 1 次 `getstuindexpage`（缺失 `todayuse` 时报 `4002`）。其余命令记录在此以便排查。
 
 ---
 
@@ -229,10 +229,11 @@ curl -s -X POST 'https://xqh5.17wanxiao.com/smartWaterAndElectricityService/SWAE
 - `dayuselist` 按日期**倒序**返回，展示前需反转。
 - `monthuse` 为当月累计，`opdtdate` 为数据截止日（有延迟，属正常）。
 - 单条里 `dayuse` 与 `use` 数值相同，取其一。
+- `opdtdate` 只到**昨日**（不含当天）；当天用量在 `getstuindexpage` 的 `modlist[0].todayuse`（见 §6.3）。
 
-### 6.3 `getstuindexpage`（不用于取余额）
+### 6.3 `getstuindexpage`（首页聚合数据：当日用量与采集时刻）
 
-首页聚合数据，含近 7 天逐日用量、历史月份、供电状态。
+首页聚合数据，含当日用量 `todayuse`、采集时刻 `collecdate`、近 7 天逐日用量、历史月份、供电状态。
 
 **请求**
 
@@ -247,12 +248,14 @@ curl -s -X POST 'https://xqh5.17wanxiao.com/smartWaterAndElectricityService/SWAE
 ```json
 {
   "result": "0",
-  "collecdate": "<采集时间>",
-  "status": "<状态>",
+  "collecdate": "",
+  "status": "",
   "modlist": [
     {
-      "collecdate": "<采集时间>",
+      "collecdate": "<YYYY-MM-DD HH:mm:ss>",
       "modstatus": "<供电状态>",
+      "todayuse": "<当日累计用量>",
+      "odd": "<剩余量>",
       "isshowpay": 1,
       "weekuselist": [
         {"date": "<MM-DD>", "weekday": "<星期>", "use": "<当日用量>", "dayuse": "<当日用量>"}
@@ -265,7 +268,17 @@ curl -s -X POST 'https://xqh5.17wanxiao.com/smartWaterAndElectricityService/SWAE
 }
 ```
 
-> ⚠️ 实测 `modlist[0]` **没有** `odd` / `todayuse`，顶层也没有。取余额请用 `getbindroom`，取每日用量请用 `getusedetail`，**不要依赖 `getstuindexpage.odd`**。
+| 字段 | 含义 |
+|---|---|
+| `modlist[0].todayuse` | **当日用量**，截至 `collecdate` 的累计值（当天尚未结束，非全天总量） |
+| `modlist[0].collecdate` | 数据采集时刻，形如 `<YYYY-MM-DD HH:mm:ss>` |
+| `modlist[0].odd` | 剩余量，实测与 `getbindroom.detaillist[businesstype=0].odd` 一致 |
+| `modlist[0].weekuselist` | 近 6~7 天逐日用量，`date` 为 `MM-DD`，不含当天 |
+| `modlist[0].monthuselist` | 历史月份累计，`yearmonth` 为 `YYYY.MM` |
+
+> ⚠️ 顶层 `collecdate` / `status` 实测可能为空串，真实值在 `modlist[0]` 内。
+> ⚠️ `todayuse` 是**当天截至采集时刻的累计**，不能与 `getusedetail.dayuselist` 中已结束的全天用量直接比较；`getusedetail` 的 `opdtdate` 只到昨日。
+> 取余额仍以 `getbindroom` 为准（`modlist[0].odd` 实测一致，但余额语义由 `getbindroom` 定义）；取逐日用量用 `getusedetail` 或 `modlist[0].weekuselist`。
 
 ### 6.4 `getrechargelist` / `getorderdetail`（不实现）
 
@@ -501,7 +514,7 @@ for _, d := range usage {
 }
 ```
 
-> `ctx` 由 CLI 的 `--timeout` 与 `HTTPDoer` 统一控制（默认 30s）；轮询间隔 ≥ 600 秒（默认 4 小时）。`Balance` 与 `DailyUsage` 是 `core` 内部两个主请求；两个主请求成功后还会固定发一次 `getstuindexpage` 取采集时刻，失败静默降级到 `opdtdate`；对外一次 `ElectricityReport` 查询同时取余额与用量，主请求任一失败整体报错（见 `docs/002` §3.2）。
+> `ctx` 由 CLI 的 `--timeout` 与 `HTTPDoer` 统一控制（默认 30s）；轮询间隔 ≥ 600 秒（默认 4 小时）。`Balance` 与 `DailyUsage` 是 `core` 内部两个主请求；两个主请求成功后还会固定发一次 `getstuindexpage` 取采集时刻 `collecdate` 与当日用量 `todayuse`，失败静默降级到 `opdtdate`（`todayuse` 缺省）；对外一次 `ElectricityReport` 查询同时取余额与用量，主请求任一失败整体报错（见 `docs/002` §3.2）。
 
 ---
 
@@ -513,7 +526,7 @@ for _, d := range usage {
 2. **学校代码因校而异**（本项目实测值 `3126`）。作为 `cmd` 层内置默认值下发并支持用户覆盖，不要写成 `internal/core` 通用常量对外发布；获取方式为公众号菜单链接中的 `customerid=`。
 3. **隐私字段**。响应含真实姓名（`login.empname`）、楼栋房间号、用电作息，属个人信息，勿记录、勿分享、勿写日志。
 4. **调用频率**。服务端未见频控，但不代表无日志。轮询 ≥ 600 秒/次；Windows 默认 4 小时一次，设置低于下限钳制到 600 秒并提示。
-5. **数据延迟**。电表约 1 天延迟（`opdtdate` 为截止日，`collecdate` 为采集时刻），不能当实时功率使用；CLI 输出、告警通知与 Android 电费页必须标注「数据截至」（Windows 托盘按 `docs/002 §5.2` 不展示采集时刻）。
+5. **数据延迟**。电表约 1 天延迟（`opdtdate` 为截止日，`collecdate` 为采集时刻），不能当实时功率使用；`getstuindexpage.modlist[0].todayuse` 给出截至 `collecdate` 的当日累计用量；CLI 输出、告警通知与 Android 电费页必须标注「数据截至」（Windows 托盘按 `docs/002 §5.2` 不展示采集时刻）。
 6. **接口稳定性**。学校侧可能升级网关、加签名或鉴权，届时本文档失效。
 7. **`sign` 字段**是响应签名，客户端不校验；请求侧无签名机制。
-8. **字段以实测为准**。`getstuindexpage` 的 `odd` / `todayuse` 实测缺失，查余额用 `getbindroom`；外层 `result_` 的布尔写法、`body` 内联对象、`code_:8099` 与 `exception_` 均为实测形状。
+8. **字段以实测为准**。`getstuindexpage` 的 `todayuse` / `odd` 在 `modlist[0]` 中存在（顶层 `collecdate` / `status` 可能为空串），当日用量取 `modlist[0].todayuse`，余额仍以 `getbindroom` 为准；外层 `result_` 的布尔写法、`body` 内联对象、`code_:8099` 与 `exception_` 均为实测形状。

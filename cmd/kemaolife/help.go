@@ -32,6 +32,7 @@ const rootHelp = `kemaolife —— 课表、成绩、空教室、十项全能、
   library search <关键词> [选项]    图书馆公开馆藏检索（无需登录）
   library detail <refcode>          图书馆公开书目详情与馆藏复本
   electricity [--month YYYY-MM]     一次返回剩余电费与每日用量
+  electricity today                 仅查今日截至采集时刻的累计用量
   help <命令>                       查看子命令帮助
 
 全局参数:
@@ -175,10 +176,13 @@ var commandHelp = map[string]string{
 	"electricity": `electricity —— 电费查询
 
   kemaolife electricity [--month YYYY-MM]
+  kemaolife electricity today
 
-  一次调用返回剩余电费与每日用量（2 个主请求 + 1 个采集时刻请求）。
-  任一主请求失败整体报错，不返回半份数据；采集时刻请求失败静默降级。
+  默认一次调用返回剩余电费、今日已用与每日用量（2 个主请求 + 1 个首页采集时刻/今日用量请求）。
+  任一主请求失败整体报错，不返回半份数据；首页请求失败静默降级。
   --month 省略时取当月。
+
+  electricity today 仅发 1 次首页请求，返回今日截至采集时刻的累计用量（未结束）。
 
   输出中的 collectedAt 是数据采集时间（电表约 1 天延迟），必须标注「数据截至」。
 

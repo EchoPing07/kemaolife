@@ -7,13 +7,14 @@ import com.github.echoping07.kemaolife.data.DayUsage
 /** 速览页电费趋势柱默认展示的最近天数窗口。 */
 internal const val ELECTRICITY_CHART_WINDOW_DAYS = 14
 
-/** 速览页电费趋势柱纯展示视图模型（只消费 Go 已排序的 `usage.days[]`，不做业务统计，AGENTS A3）。 */
+/** 速览页电费趋势柱纯展示视图模型（只消费 Go 已排序的 `usage.days[]` 与可选 `status.todayUse`，不做业务统计，AGENTS A3）。 */
 internal data class ElectricityChartWindow(
     val days: List<DayUsage>,
     val maxUse: Double,
     val peakIndex: Int,
+    val todayIndex: Int = -1,
 ) {
-    /** 默认选中最新一天（`days` 已按日期升序，末项即今天或最新可采集日）。 */
+    /** 默认选中最新一天（有今日数据时即末尾的「今日」柱）。 */
     val defaultSelectedIndex: Int
         get() = days.lastIndex
 
@@ -22,31 +23,62 @@ internal data class ElectricityChartWindow(
 }
 
 /**
- * 截取最近 [maxDays] 天并计算绘图所需的归一化上限与峰值下标。
+ * 在已排序的完整日列表末尾按需追加「今日」条目（供 M3E 与 Miuix 共用）。
  *
- * Go 侧已保证 `days` 按日期升序输出（docs/contract.md §7.3），这里仅做窗口切片与画布比例准备；
+ * 仅当 `todayUse` 有限、`collectedAt` 含合法 `YYYY-MM-DD` 日期且该日期未出现在 [days] 中时追加，
+ * 避免与上游已结算日期重复。
+ */
+internal fun appendTodayUsage(
+    days: List<DayUsage>,
+    todayUse: Double?,
+    collectedAt: String,
+): List<DayUsage> {
+    if (todayUse == null || !todayUse.isFinite()) return days
+    val todayDate = isoDateFromStamp(collectedAt)
+    if (todayDate.isEmpty() || days.any { it.date == todayDate }) return days
+    return days + DayUsage(date = todayDate, use = todayUse)
+}
+
+/**
+ * 截取最近 [maxDays] 个完整日，并在条件满足时于末尾独立追加「今日」柱（合计最多 `maxDays + 1` 根）。
+ *
+ * Go 侧已保证 `days` 按日期升序输出（docs/contract.md §7.3），这里仅做窗口切片、可选追加与画布比例准备；
  * 若所有天数用量均 ≤ 0，[peakIndex] 为 `-1`（仍保留日期与柱体占位）。
  */
 internal fun buildElectricityChartWindow(
     days: List<DayUsage>,
     maxDays: Int = ELECTRICITY_CHART_WINDOW_DAYS,
+    todayUse: Double? = null,
+    collectedAt: String = "",
 ): ElectricityChartWindow {
-    if (days.isEmpty() || maxDays <= 0) {
-        return ElectricityChartWindow(days = emptyList(), maxUse = 0.0, peakIndex = -1)
+    if (maxDays <= 0) {
+        return ElectricityChartWindow(days = emptyList(), maxUse = 0.0, peakIndex = -1, todayIndex = -1)
     }
     val sliced = if (days.size > maxDays) days.takeLast(maxDays) else days
+    val combined = appendTodayUsage(sliced, todayUse, collectedAt)
+    // 若原完整列表已包含同一日期（虽不在最近 14 天内不可能，但仍以全量判重为准）则不误标 todayIndex。
+    val finalDays = if (combined.size > sliced.size && days.none { it.date == combined.last().date }) {
+        combined
+    } else {
+        sliced
+    }
+    if (finalDays.isEmpty()) {
+        return ElectricityChartWindow(days = emptyList(), maxUse = 0.0, peakIndex = -1, todayIndex = -1)
+    }
+    val todayIndex = if (finalDays.size > sliced.size) finalDays.lastIndex else -1
     var maxUse = 0.0
     var peakIndex = -1
-    sliced.forEachIndexed { index, item ->
+    finalDays.forEachIndexed { index, item ->
         if (item.use.isFinite() && item.use > maxUse) {
             maxUse = item.use
             peakIndex = index
         }
     }
     return ElectricityChartWindow(
-        days = sliced,
+        days = finalDays,
         maxUse = maxUse,
         peakIndex = peakIndex,
+        todayIndex = todayIndex,
     )
 }
 
@@ -107,6 +139,16 @@ internal fun hitTestElectricityBarIndex(
     val relativeX = touchX - geometry.startOffset
     val rawIndex = kotlin.math.floor((relativeX + geometry.gap / 2f) / step).toInt()
     return rawIndex.coerceIn(0, count - 1)
+}
+
+/** 从 RFC3339 或 `YYYY-MM-DD HH:mm:ss` 提取 `YYYY-MM-DD`；不合法时返回空串。 */
+internal fun isoDateFromStamp(timestamp: String): String {
+    val trimmed = timestamp.trim()
+    if (trimmed.length < 10) return ""
+    val date = trimmed.substring(0, 10)
+    if (date[4] != '-' || date[7] != '-') return ""
+    val digitsOk = date.indices.all { i -> i == 4 || i == 7 || date[i].isDigit() }
+    return if (digitsOk) date else ""
 }
 
 /** `YYYY-MM-DD` → `MM-DD`；长度不足或非标准格式时原样返回。 */

@@ -372,14 +372,14 @@ func TestCallOuterSchoolNotProvisionedIsNotCredentialError(t *testing.T) {
 	}
 }
 
-// getstuindexpage 的 collecdate 是真实采集时刻；odd/todayuse 实测缺失，不得当数据源。
-func TestGetIndexPageReturnsCollecDate(t *testing.T) {
+// getstuindexpage 返回 modlist[0].collecdate 与 todayuse；顶层可能为空串。
+func TestGetIndexPageReturnsCollecDateAndTodayUse(t *testing.T) {
 	srv := newServer(t, func(cmd string, form map[string]string) string {
 		if cmd != CmdGetStuIndexPage {
 			t.Errorf("cmd = %q", cmd)
 		}
-		return wrap(`{"result":"0","modlist":[
-			{"collecdate":"2026-11-05 22:24:52","modstatus":"1路:一般送电"}
+		return wrap(`{"result":"0","collecdate":"","status":"","modlist":[
+			{"collecdate":"2026-12-19 19:45:08","todayuse":"3.42","odd":"35.99","modstatus":"1路:一般送电"}
 		]}`)
 	})
 	defer srv.Close()
@@ -389,15 +389,18 @@ func TestGetIndexPageReturnsCollecDate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetIndexPage: %v", err)
 	}
-	if got != "2026-11-05 22:24:52" {
-		t.Errorf("collecdate = %q", got)
+	if got.CollectedAt != "2026-12-19 19:45:08" {
+		t.Errorf("collecdate = %q", got.CollectedAt)
+	}
+	if got.TodayUse == nil || *got.TodayUse != 3.42 {
+		t.Errorf("todayUse = %v, want 3.42", got.TodayUse)
 	}
 }
 
-// 没有 collecdate 时返回空串而不是报错，让调用方降级到 opdtdate。
-func TestGetIndexPageWithoutCollecDate(t *testing.T) {
+// 没有 collecdate 或 todayuse 时返回空值而不是报错，让调用方降级。
+func TestGetIndexPageWithoutOptionalFields(t *testing.T) {
 	srv := newServer(t, func(string, map[string]string) string {
-		return wrap(`{"result":"0","modlist":[{"modstatus":"1路:一般送电"}]}`)
+		return wrap(`{"result":"0","modlist":[{"modstatus":"1路:一般送电","todayuse":""}]}`)
 	})
 	defer srv.Close()
 
@@ -406,8 +409,11 @@ func TestGetIndexPageWithoutCollecDate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("不应报错: %v", err)
 	}
-	if got != "" {
-		t.Errorf("collecdate = %q, want 空", got)
+	if got.CollectedAt != "" {
+		t.Errorf("collecdate = %q, want 空", got.CollectedAt)
+	}
+	if got.TodayUse != nil {
+		t.Errorf("todayUse = %v, want nil", *got.TodayUse)
 	}
 }
 

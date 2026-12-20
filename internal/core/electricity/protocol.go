@@ -14,7 +14,7 @@ const (
 	// CmdGetUseDetail 取指定月份每日用量（api-docs/contract.md §5、§6.2）。
 	CmdGetUseDetail = "getusedetail"
 
-	// CmdGetStuIndexPage 取首页聚合数据；本项目只从中读数据采集时刻。
+	// CmdGetStuIndexPage 取首页聚合数据；本项目从中读数据采集时刻与今日累计用量。
 	CmdGetStuIndexPage = "getstuindexpage"
 
 	// BusinessTypeElectric 是电；水为 1（api-docs/cli.md §7）。
@@ -33,6 +33,7 @@ const (
 	bodyFieldDayUses    = "dayuselist"
 	bodyFieldModList    = "modlist"    // getstuindexpage 的数据块数组
 	bodyFieldCollecDate = "collecdate" // 数据采集时刻，如 "2026-11-05 22:24:52"
+	bodyFieldTodayUse   = "todayuse"   // 今日截至 collecdate 的累计用量
 
 	detailFieldBusinessType = "businesstype"
 	detailFieldOdd          = "odd" // 剩余量

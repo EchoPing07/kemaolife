@@ -334,7 +334,7 @@ func TestCheckElectricityFailsWholeReport(t *testing.T) {
 			}
 			writeOuter(w, `{"result":"0","yearmonth":"2026-11","monthuse":"63.13","opdtdate":"2026-11-04","dayuselist":[{"date":"2026-11-04","dayuse":11.75}]}`)
 		case "getstuindexpage":
-			writeOuter(w, `{"result":"0","modlist":[{"collecdate":"2026-11-04 22:41:37"}]}`)
+			writeOuter(w, `{"result":"0","modlist":[{"collecdate":"2026-11-04 22:41:37","todayuse":"2.85"}]}`)
 		}
 	}))
 	defer srv.Close()
@@ -349,6 +349,13 @@ func TestCheckElectricityFailsWholeReport(t *testing.T) {
 	}
 	if report.Status.Balance != 35.99 || report.Usage.MonthUse != 63.13 {
 		t.Errorf("report = %+v", report)
+	}
+	if report.Status.TodayUse == nil || *report.Status.TodayUse != 2.85 {
+		t.Errorf("todayUse = %v, want 2.85", report.Status.TodayUse)
+	}
+	// dailyAvg 只由 usage.days[] 完整日计算，不被 todayUse 污染。
+	if report.Status.DailyAvg == nil || *report.Status.DailyAvg != 11.75 {
+		t.Errorf("dailyAvg = %v, want 11.75", report.Status.DailyAvg)
 	}
 	// collectedAt 应取 collecdate 的真实采集时刻，而不是 opdtdate 补的 00:00:00。
 	// 期望值按 time.Local 生成：CI runner 是 UTC，写死 +08:00 会让断言依赖运行机器时区。
@@ -395,6 +402,57 @@ func TestCheckElectricityFallsBackToOpdtdate(t *testing.T) {
 	want := time.Date(2026, 11, 4, 0, 0, 0, 0, time.Local).Format(time.RFC3339)
 	if report.Status.CollectedAt != want {
 		t.Errorf("collectedAt = %q, want 降级到 opdtdate %q", report.Status.CollectedAt, want)
+	}
+	if report.Status.TodayUse != nil {
+		t.Errorf("todayUse = %v, want nil", *report.Status.TodayUse)
+	}
+}
+
+func TestCheckElectricityToday(t *testing.T) {
+	clock := testClock()
+	var calls int
+	hasTodayUse := true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		_ = r.ParseForm()
+		var param struct {
+			Cmd string `json:"cmd"`
+		}
+		_ = json.Unmarshal([]byte(r.Form.Get("param")), &param)
+		if param.Cmd != "getstuindexpage" {
+			t.Errorf("cmd = %q, want getstuindexpage", param.Cmd)
+		}
+		if !hasTodayUse {
+			writeOuter(w, `{"result":"0","modlist":[{"collecdate":"2026-11-04 22:41:37"}]}`)
+			return
+		}
+		writeOuter(w, `{"result":"0","modlist":[{"collecdate":"2026-11-04 22:41:37","todayuse":"3.14"}]}`)
+	}))
+	defer srv.Close()
+
+	deps, _, _ := testDeps(clock)
+	deps.HTTP = srv.Client()
+	deps.ElectricityEndpoint = srv.URL
+
+	got, err := app.CheckElectricityToday(context.Background(), deps, testConfig())
+	if err != nil {
+		t.Fatalf("CheckElectricityToday: %v", err)
+	}
+	if calls != 1 {
+		t.Errorf("calls = %d, want 1", calls)
+	}
+	if got.TodayUse != 3.14 || got.Unit != "度" {
+		t.Errorf("got = %+v", got)
+	}
+	want := time.Date(2026, 11, 4, 22, 41, 37, 0, time.Local).Format(time.RFC3339)
+	if got.CollectedAt != want {
+		t.Errorf("collectedAt = %q, want %q", got.CollectedAt, want)
+	}
+
+	hasTodayUse = false
+	_, err = app.CheckElectricityToday(context.Background(), deps, testConfig())
+	if model.CodeOf(err) != model.CodeMalformedResponse {
+		t.Errorf("缺失 todayuse 应报 4002，实得 %v", err)
 	}
 }
 

@@ -32,6 +32,48 @@ class MoreLayoutTest {
         assertEquals(5, window.peakIndex)
         assertEquals("2026-12-12", window.peakDay?.date)
         assertEquals(9.6, window.maxUse, 1e-9)
+        assertEquals(-1, window.todayIndex)
+    }
+
+    @Test
+    fun `electricity chart window appends today as 15th bar and selects it`() {
+        val days = (1..18).map { day ->
+            val dd = day.toString().padStart(2, '0')
+            DayUsage(date = "2026-12-$dd", use = day * 0.2)
+        }
+
+        val window = buildElectricityChartWindow(
+            days = days,
+            todayUse = 4.5,
+            collectedAt = "2026-12-19T19:45:08+08:00",
+        )
+
+        assertEquals(15, window.days.size)
+        assertEquals("2026-12-05", window.days.first().date)
+        assertEquals("2026-12-19", window.days.last().date)
+        assertEquals(4.5, window.days.last().use, 1e-9)
+        assertEquals(14, window.todayIndex)
+        assertEquals(14, window.defaultSelectedIndex)
+        assertEquals(14, window.peakIndex)
+    }
+
+    @Test
+    fun `electricity chart window skips duplicate or invalid today entry`() {
+        val days = listOf(DayUsage("2026-12-18", 2.0), DayUsage("2026-12-19", 3.0))
+
+        // 日期已在 usage.days 中，不重复追加。
+        val dup = buildElectricityChartWindow(days, todayUse = 3.5, collectedAt = "2026-12-19T10:00:00+08:00")
+        assertEquals(2, dup.days.size)
+        assertEquals(-1, dup.todayIndex)
+
+        // collectedAt 无合法日期，不追加。
+        val badDate = buildElectricityChartWindow(days, todayUse = 3.5, collectedAt = "not-a-date")
+        assertEquals(2, badDate.days.size)
+        assertEquals(-1, badDate.todayIndex)
+
+        // todayUse 为 null 或非有限值，不追加。
+        assertEquals(days, appendTodayUsage(days, null, "2026-12-20T10:00:00+08:00"))
+        assertEquals(days, appendTodayUsage(days, Double.NaN, "2026-12-20T10:00:00+08:00"))
     }
 
     @Test

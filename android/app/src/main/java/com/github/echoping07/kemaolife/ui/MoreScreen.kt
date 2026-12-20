@@ -795,8 +795,22 @@ private fun MiuixElectricitySection(
                         )
                     }
 
-                    if (status.dailyAvg != null) {
+                    if (status.todayUse != null) {
                         Spacer(Modifier.height(10.dp))
+                        MiuixText(
+                            text = stringResource(
+                                R.string.electricity_today_value,
+                                formatNumber(status.todayUse),
+                                unit,
+                            ),
+                            style = MiuixTheme.textStyles.footnote1,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onBackground,
+                        )
+                    }
+
+                    if (status.dailyAvg != null) {
+                        Spacer(Modifier.height(if (status.todayUse != null) 2.dp else 10.dp))
                         MiuixText(
                             text = stringResource(R.string.daily_avg, formatNumber(status.dailyAvg), unit),
                             style = MiuixTheme.textStyles.footnote1,
@@ -813,11 +827,17 @@ private fun MiuixElectricitySection(
                         )
                     }
 
-                    if (report.usage.days.isNotEmpty()) {
+                    val sparkDays = remember(report.usage.days, status.todayUse, status.collectedAt) {
+                        appendTodayUsage(report.usage.days, status.todayUse, status.collectedAt)
+                    }
+                    val sparkTodayIndex = if (sparkDays.size > report.usage.days.size) sparkDays.lastIndex else -1
+                    if (sparkDays.isNotEmpty()) {
                         Spacer(Modifier.height(14.dp))
                         UsageSparkline(
-                            days = report.usage.days,
+                            days = sparkDays,
                             barColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.42f),
+                            todayIndex = sparkTodayIndex,
+                            todayDotColor = MiuixTheme.colorScheme.primary,
                         )
                     }
                 }
@@ -1543,8 +1563,13 @@ private fun M3EElectricitySection(
 
                 else -> {
                     val status = report.status
-                    val chartWindow = remember(report.usage.days) {
-                        buildElectricityChartWindow(report.usage.days, ELECTRICITY_CHART_WINDOW_DAYS)
+                    val chartWindow = remember(report.usage.days, status.todayUse, status.collectedAt) {
+                        buildElectricityChartWindow(
+                            days = report.usage.days,
+                            maxDays = ELECTRICITY_CHART_WINDOW_DAYS,
+                            todayUse = status.todayUse,
+                            collectedAt = status.collectedAt,
+                        )
                     }
                     val hasBars = chartWindow.days.isNotEmpty()
                     val outerCorner = KitM3EGroupMetrics.OuterCorner
@@ -1945,7 +1970,11 @@ private fun M3EElectricityTrendTile(
                                 Text(
                                     text = stringResource(
                                         R.string.electricity_chart_selected,
-                                        shortMonthDay(current.date),
+                                        if (chartWindow.todayIndex == safeIndex) {
+                                            stringResource(R.string.electricity_today_label)
+                                        } else {
+                                            shortMonthDay(current.date)
+                                        },
                                         formatNumber(current.use),
                                         unit,
                                     ),
@@ -1998,6 +2027,7 @@ private fun M3EElectricityBarChart(
 
     val primaryColor = MaterialTheme.colorScheme.primary
     val inactiveColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val todayDotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
     val chartDescription = stringResource(R.string.electricity_chart_a11y, days.size)
 
     var target by remember(days) { mutableStateOf(if (animated) 0f else 1f) }
@@ -2075,11 +2105,12 @@ private fun M3EElectricityBarChart(
                 cornerRadius = radius,
             )
 
-            // 选中柱顶部绘制指示圆点，不单靠颜色区分选中态（M3E 无障碍规则）。
-            if (isSelected) {
+            // 选中柱顶部绘制指示圆点；今日柱未选中时也保留圆点标记，柱体样式与历史保持一致。
+            val isToday = index == chartWindow.todayIndex
+            if (isSelected || isToday) {
                 val dotCenterY = (top - dotRadiusPx * 2.2f).coerceAtLeast(dotRadiusPx)
                 drawCircle(
-                    color = primaryColor,
+                    color = if (isSelected) primaryColor else todayDotColor,
                     radius = dotRadiusPx,
                     center = Offset(left + geometry.barWidth / 2f, dotCenterY),
                 )
@@ -2714,6 +2745,8 @@ private fun MoreRefreshIconButton(
 private fun UsageSparkline(
     days: List<DayUsage>,
     barColor: Color,
+    todayIndex: Int = -1,
+    todayDotColor: Color = barColor,
 ) {
     val ratios = remember(days) {
         val max = days.maxOfOrNull { it.use }?.takeIf { it > 0.0 } ?: return@remember null
@@ -2729,10 +2762,11 @@ private fun UsageSparkline(
         label = "usageBars",
     )
 
+    val dotSlot = if (todayIndex in ratios.indices) 7.dp else 0.dp
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp),
+            .height(48.dp + dotSlot),
     ) {
         val count = ratios.size
         if (count == 0) return@Canvas
@@ -2740,17 +2774,30 @@ private fun UsageSparkline(
         val totalGap = gap * (count - 1)
         val barWidth = ((size.width - totalGap) / count).coerceAtLeast(1f)
         val radius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+        val dotSlotPx = dotSlot.toPx()
+        val dotRadiusPx = 2.dp.toPx()
+        val barAreaHeight = (size.height - dotSlotPx).coerceAtLeast(1f)
         val p = progress.value
         for (i in 0 until count) {
-            val barHeight = size.height * ratios[i] * p
+            val barHeight = barAreaHeight * ratios[i] * p
             if (barHeight <= 0f) continue
             val left = i * (barWidth + gap)
+            val top = size.height - barHeight
             drawRoundRect(
                 color = barColor,
-                topLeft = Offset(left, size.height - barHeight),
+                topLeft = Offset(left, top),
                 size = Size(barWidth, barHeight),
                 cornerRadius = radius,
             )
+            // 仅在「今日」柱顶部加圆点标记，柱体与历史一致。
+            if (i == todayIndex) {
+                val dotCenterY = (top - dotRadiusPx * 2.2f).coerceAtLeast(dotRadiusPx)
+                drawCircle(
+                    color = todayDotColor,
+                    radius = dotRadiusPx,
+                    center = Offset(left + barWidth / 2f, dotCenterY),
+                )
+            }
         }
     }
 }

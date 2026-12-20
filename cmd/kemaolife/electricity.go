@@ -9,12 +9,17 @@ import (
 	"github.com/EchoPing07/kemaolife/internal/core/model"
 )
 
-// cmdElectricity 实现 `electricity [--month YYYY-MM]`（docs/contract.md §2）。
+// cmdElectricity 实现 `electricity [--month YYYY-MM]` 与 `electricity today`（docs/contract.md §2）。
 //
-// 一次调用内部 2 个主请求 + 1 个采集时刻请求；主请求任一失败整体报错（R2）。
+// 默认完整查询发 2 个主请求 + 1 个首页采集时刻/今日用量请求；主请求任一失败整体报错。
+// `today` 子命令仅发 1 个 getstuindexpage 请求，返回今日截至采集时刻的累计用量。
 // CLI 人类可读输出必须标注「数据截至」：电表约 1 天延迟，不能当实时值；
 // Windows 托盘两处 UI 按 docs/windows.md 不展示采集时刻。
 func cmdElectricity(ctx context.Context, opts options, rt *session, args []string) error {
+	if len(args) > 0 && args[0] == "today" {
+		return cmdElectricityToday(ctx, opts, rt, args[1:])
+	}
+
 	yearMonth := ""
 	for i := 0; i < len(args); i++ {
 		name, value, hasValue := splitFlag(args[i])
@@ -31,7 +36,7 @@ func cmdElectricity(ctx context.Context, opts options, rt *session, args []strin
 			yearMonth = args[i]
 		default:
 			return model.NewError(model.CodeInvalidArgument,
-				"未知参数 "+quote(name)+"，electricity 只接受 --month")
+				"未知参数 "+quote(name)+"，electricity 只接受 today 或 --month")
 		}
 	}
 
@@ -53,18 +58,54 @@ func cmdElectricity(ctx context.Context, opts options, rt *session, args []strin
 	})
 }
 
+func cmdElectricityToday(ctx context.Context, opts options, rt *session, args []string) error {
+	if len(args) > 0 {
+		return model.NewError(model.CodeInvalidArgument,
+			"electricity today 不接受额外参数："+quote(args[0]))
+	}
+	cfg, err := app.LoadConfig(rt.deps)
+	if err != nil {
+		return err
+	}
+	today, err := app.CheckElectricityToday(ctx, rt.deps, cfg)
+	if err != nil {
+		return err
+	}
+	return envelope(opts, model.Envelope{
+		OK:   true,
+		Data: today,
+		TS:   formatNow(rt),
+	}, func() {
+		writeStdout(renderElectricityToday(today))
+	})
+}
+
+func renderElectricityToday(t model.ElectricityToday) string {
+	return renderTable([]string{"项", "值"}, [][]string{
+		{"今日已用", fmt.Sprintf("%.2f %s（未结束）", t.TodayUse, orDefault(t.Unit, "度"))},
+		{"数据截至", orDefault(t.CollectedAt, "（未返回）")},
+	})
+}
+
 func renderElectricity(r model.ElectricityReport) string {
 	var b strings.Builder
 	s := r.Status
+	unit := orDefault(s.Unit, "度")
 
-	b.WriteString(renderTable([]string{"项", "值"}, [][]string{
-		{"剩余电量", fmt.Sprintf("%.2f %s", s.Balance, orDefault(s.Unit, "度"))},
+	summary := [][]string{
+		{"剩余电量", fmt.Sprintf("%.2f %s", s.Balance, unit)},
 		{"宿舍", orDefault(s.RoomName, "（未返回）")},
 		{"电表状态", orDefault(s.MeterStatus, "（未返回）")},
 		{"数据截至", orDefault(s.CollectedAt, "（未返回）")},
-		{"近 7 日均量", formatFloatPtr(s.DailyAvg, "度/天")},
-		{"预计可用", formatIntPtr(s.EstimatedDays, "天")},
-	}))
+	}
+	if s.TodayUse != nil {
+		summary = append(summary, []string{"今日已用", fmt.Sprintf("%.2f %s（未结束）", *s.TodayUse, unit)})
+	}
+	summary = append(summary,
+		[]string{"近 7 日均量", formatFloatPtr(s.DailyAvg, "度/天")},
+		[]string{"预计可用", formatIntPtr(s.EstimatedDays, "天")},
+	)
+	b.WriteString(renderTable([]string{"项", "值"}, summary))
 
 	u := r.Usage
 	b.WriteString(fmt.Sprintf("\n%s 每日用量（数据截至 %s，当月累计 %.2f 度）\n",

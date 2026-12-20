@@ -100,8 +100,9 @@ kemaolife --json tenskills --module <德育|智育|体育|美育|劳育> --kind 
 kemaolife --json tenskills sync                # 只刷新十项全能快照，不查询
 kemaolife --json library search <关键词> [--field <title|any_title|author|subject|isbn|call_no|class_no|barcode>] [--available] [--branch <名称或代码>] [--page <N>] [--size <20|30|50|100|200|500>]
 kemaolife --json library detail <refcode>      # 公开查询书目详情与全部分馆复本
-kemaolife --json electricity                   # 余额 + 每日用量
+kemaolife --json electricity                   # 余额 + 今日已用 + 每日用量
 kemaolife --json electricity --month <YYYY-MM> # 指定月份用量
+kemaolife --json electricity today             # 仅查今日截至采集时刻的累计用量
 ```
 
 **每次课表、成绩与十项全能查询都会先联网刷新一次**（课表与成绩共享教务会话 `jw/session`，十项全能使用 `sxqn/session`，有效时省掉登录），成功直接给最新数据；断网或会话失效时自动回落旧快照并标 `stale:true` + `syncedAt`，查询照常成功（退出码 `0`）。飞行模式下也能查已缓存的整学期课表、成绩与十项全能。`sync` 只在首次使用或快照被清时需要。**空教室查询（`classroom`）与图书馆公开检索（`library search` / `detail`）每次实时按需请求，不回落离线占座/检索缓存**（`classroom meta` 可复用/刷新 `classroom/meta` 字典）。
@@ -152,7 +153,8 @@ agent 固定带 `--json`、只解析 `stdout`；`stderr` 只有诊断与交互�
 
 - 一次调用同时返回余额（`status`）与每日用量（`usage`），任一主请求失败整体报错，此时不要用上一次的数字冒充本次结果。
 - **`collectedAt` 是数据采集时刻，`dataUntil` 是数据截止日**，都不是实时值：电表约有 1 天延迟，回答时必须写明「数据截至」。
-- `days[]` 按日期升序；`dailyAvg` / `estimatedDays` 为 `null` 表示数据不足，不要编造可用天数。
+- `status.todayUse`（及 `kemaolife electricity today`）是**当天截至 `collectedAt` 的累计用量**（未结束，不混入 `usage.days[]`，也不参与 `dailyAvg` / `estimatedDays` 估算）；`days[]` 仅包含已结束完整日并按日期升序。
+- `dailyAvg` / `estimatedDays` 为 `null` 表示数据不足，不要编造可用天数。
 
 ## 5. 失败怎么办
 

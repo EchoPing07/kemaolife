@@ -64,6 +64,9 @@
     <string name="metric_remaining_electricity">剩余电量</string>
     <string name="metric_estimated_days">可用天数</string>
     <string name="metric_month_usage">本月已用</string>
+    <string name="metric_today_usage">今日已用</string>
+    <string name="electricity_today_label">今日</string>
+    <string name="electricity_today_value">今日已用 %1$s %2$s</string>
     <string name="days_value">%1$d 天</string>
     <string name="unit_day">天</string>
     <string name="usage_value">%1$s %2$s</string>
