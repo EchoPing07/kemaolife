@@ -276,7 +276,10 @@ func (c *Client) DoFollowStatus(ctx context.Context, req *http.Request) (int, st
 
 func (c *Client) logoutCAS(ctx context.Context) {
 	_, _ = c.GetAllowError(ctx, c.casBase, CASLogoutPath)
-	delete(c.cookies, CASSessionCookie)
+	// 重登必须从空白会话开始：不能只删 CAS_SessionId，否则残留的失效
+	// bzb_jsxsd / SERVERID_jsxsd 会被带到 /jsxsd/?ticket=... 导致教务拒发新会话，
+	// 且 HasSession() 会被旧 Cookie 误判为登录成功，最终卡死在 3002。
+	c.cookies = map[string]string{}
 }
 
 func (c *Client) do(req *http.Request) (*http.Response, error) {
@@ -335,6 +338,10 @@ func (c *Client) absorbCookies(resp *http.Response) {
 		value := ck.Value
 		if idx := strings.IndexByte(value, ';'); idx >= 0 {
 			value = value[:idx]
+		}
+		if ck.MaxAge < 0 || value == "" {
+			delete(c.cookies, ck.Name)
+			continue
 		}
 		c.cookies[ck.Name] = value
 	}

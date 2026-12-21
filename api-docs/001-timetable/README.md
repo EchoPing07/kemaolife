@@ -13,7 +13,7 @@
 
 | 步骤 | 动作 | 产出 |
 |---|---|---|
-| ⓪ | `GET https://aic.gdkm.edu.cn/cas_server/logout`（不带凭据） | 销毁 CAS SSO 会话；失败忽略 |
+| ⓪ | `GET https://aic.gdkm.edu.cn/cas_server/logout`（不带凭据） | 销毁 CAS SSO 会话，并清空本地全部 Cookie；失败忽略 |
 | ① | `GET https://aic.gdkm.edu.cn/cas_server/login?service=<见下>` | 登录页 HTML（ASP.NET WebForms 隐藏域） |
 | ② | `POST` 同一 URL（带隐藏域 + 账号密码） | 302 → `http://jw.gdkm.edu.cn/jsxsd/?ticket=...` |
 | ③ | 跟随 302 → `/jsxsd/` | 302 → `/jsxsd/;bzb_jsxsd=...` 再 302 → 主页 |
@@ -40,7 +40,8 @@
 > 1. 严格校验「必须拿到登录表单」的实现会误报 `4002`，把 CAS 的正常行为当成上游改版；
 > 2. 更危险：换账号时拿**旧账号的 SSO 会话**换票，写出别人的课表。
 >
-> 因此 `Login` 的第一步是 `GET /cas_server/logout`（不需要凭据）把 SSO 会话销毁，再取登录页。
+> 因此 `Login` 的第一步是 `GET /cas_server/logout`（不需要凭据）把 SSO 会话销毁，随后**清空本地全部会话 Cookie**（包括旧 `CAS_SessionId` 与失效的 `bzb_jsxsd` / `SERVERID_jsxsd`），再取登录页。
+> 若只删 `CAS_SessionId` 而保留旧的 `bzb_jsxsd` / `SERVERID_jsxsd`，换票请求 `/jsxsd/?ticket=...` 会携带旧 Cookie 导致教务拒发新会话，且本地存在旧 Cookie 会误判为登录成功，最终卡死在 `3002`。
 > 登出失败（404 / 网络错）**不阻断**登录，由后续「是否拿到登录表单」给出结论。
 > 登出后同一请求即可拿到 14 KB 量级的登录表单（含三组隐藏域）。
 
@@ -84,7 +85,7 @@
 | `SERVERID_jsxsd` | jsxsd | 后端粘性 | 同上（缺一个就失配） |
 | `CAS_SessionId` | CAS | SSO 会话 | `aic` 的 `login` 给登录表单；**有效时反而直接发 ticket** |
 
-三者都会进快照。**CAS 会话可能比 jsxsd 活得久**（反之亦然），所以「重新登录」必须先把 CAS 侧登出，不能只看 jsxsd 是否失效。
+三者都会进快照。**CAS 会话可能比 jsxsd 活得久**（反之亦然），所以「重新登录」必须先登出 CAS 再清空本地全部三类 Cookie，避免旧 `CAS_SessionId` 跳过表单或旧 `bzb_jsxsd` / `SERVERID_jsxsd` 干扰换票。
 
 ---
 
@@ -351,7 +352,7 @@ if !alive {
 
 ## 7. 必须记住的七条
 
-1. **两个主机 + 先登出** —— CAS 在 `aic`，教务在 `jw`；`service` 必须是 `http://jw.gdkm.edu.cn/jsxsd/`（http，不是 https）；**登录前先 `GET /cas_server/logout`**，否则旧 `CAS_SessionId` 会让 CAS 直接发 ticket 而不给登录表单。
+1. **两个主机 + 先登出并清本地 Cookie** —— CAS 在 `aic`，教务在 `jw`；`service` 必须是 `http://jw.gdkm.edu.cn/jsxsd/`（http，不是 https）；**登录前先 `GET /cas_server/logout` 再清空本地全部 Cookie**，否则旧 `CAS_SessionId` 会跳过登录表单、旧 `bzb_jsxsd` / `SERVERID_jsxsd` 会导致换票失败卡死 `3002`。
 2. **两个 Cookie** —— `bzb_jsxsd` + `SERVERID_jsxsd`，缺一不可。
 3. **手动跟随重定向** —— 中间跳把 Cookie 塞在 `Location` 的路径参数里（`/jsxsd/;bzb_jsxsd=...`）；自动跟随会丢掉它。
 4. **小节 ≠ 大节** —— `sktime` 用 1..12 小节号，教务只有 6 个大节，要 `ceil(n/2)` 换算。

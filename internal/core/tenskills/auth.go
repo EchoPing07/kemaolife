@@ -239,9 +239,8 @@ func (c *Client) logoutCAS(ctx context.Context) {
 		req.Header.Set("User-Agent", defaultUserAgent)
 		_, _, _, _ = c.doFollow(ctx, req)
 	}
-	delete(c.cookies, CASSessionCookie)
-	delete(c.cookies, PortalSessionCookie)
-	delete(c.cookies, SessionCookie)
+	// 重登必须从空白会话开始，连同未知粘性 Cookie 一并清空。
+	c.cookies = map[string]string{}
 }
 
 func (c *Client) do(req *http.Request) (*http.Response, error) {

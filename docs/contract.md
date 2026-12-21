@@ -154,7 +154,7 @@ Windows 配置与 CLI 分域独立，不共享文件：学号、教务密码、�
 5. **会话失效的判定靠响应内容，且失效形状有两种**：① CAS 登录页 HTML；② `jw` 在会话过期后返回 HTTP `200` + 168~188 字节的 JS 跳转桩页（跳回 `aic` 的 `cas_server`），里面不含 `signupInputUserName` / 「统一身份认证」/ `__VIEWSTATE`。判据必须是「是否拿到真实教务内容」，不能只看状态码或登录页标记。
    - 漏判的后果：探活一直返回「有效」，刷新跳过重登，随后以 `4002`（锚点页解析失败）失败；而重登只在 `3002` 时触发，于是会话过期后**永久无法自愈**。
    - 因此「会话失效」必须统一报 `3002`，不得降级成 `4002`；`4002` 留给真正的结构变更（上游改版）。协议事实见 `api-docs/001-timetable` §1。
-6. **登录前必须先登出 CAS SSO 会话**：快照里的 `CAS_SessionId` 仍有效时，`GET /cas_server/login` 不给登录表单而是直接 `302` 发 ticket（不校验账号密码）。必须先 `GET /cas_server/logout`（不需凭据，失败不阻断），否则既误报 `4002`，又会在换账号时用旧账号的 SSO 会话换票。协议事实见 `api-docs/001-timetable` §1 / §2.1。
+6. **登录前必须先登出 CAS SSO 会话并清空本地旧 Cookie**：快照里的 `CAS_SessionId` 仍有效时，`GET /cas_server/login` 不给登录表单而是直接 `302` 发 ticket（不校验账号密码）；残留的旧 `bzb_jsxsd` / `SERVERID_jsxsd` 也会干扰 `/jsxsd/?ticket=...` 换票并导致 `3002` 死循环。必须先 `GET /cas_server/logout`（不需凭据，失败不阻断）并清空本地会话 Cookie，否则既可能误报 `4002` 或卡死 `3002`，又会在换账号时用旧账号的 SSO 会话换票。协议事实见 `api-docs/001-timetable` §1 / §2.1。
 
 Android 的动作划分与 CLI 不同，Windows 桌面也采用缓存与刷新分离：**查询只读缓存**（`CacheOnly`，0 请求，`stale` 恒 `false`），**联网刷新是独立动作**（Android 经 `timetable.sync` / `grades.sync` / `tenskills.sync` / `library.sync`，Windows 直接调用 `SyncTimetable` / `SyncGrades` / `SyncTenSkills` / `SyncLibrary`）。Android 的离线标记是 UI 本地状态，只由 `*.sync` 的成败维护，不是信封 `stale` 字段；Windows 启动先读快照再后台同步，切周与本地筛选不联网，同步错误在页面单独显示。本节 `stale:true` 语义专指 CLI 的 `RefreshFirst` 链路。Android 触发策略见 [android.md](android.md)，Windows 触发策略见 [windows.md](windows.md)。
 

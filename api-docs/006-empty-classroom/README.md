@@ -319,7 +319,7 @@ func (c *jwClient) login(ctx context.Context, user, pass string) error {
 	reqOut, _ := http.NewRequestWithContext(ctx, http.MethodGet, casBase+"/cas_server/logout", nil)
 	reqOut.Header.Set("User-Agent", userAgent)
 	_, _ = c.doFollow(reqOut)
-	delete(c.cookies, "CAS_SessionId")
+	c.cookies = map[string]string{} // 清空旧 CAS / jsxsd Cookie，避免残留 Cookie 干扰换票
 
 	loginURL := casBase + "/cas_server/login?service=" + url.QueryEscape(jwService)
 	reqGet, _ := http.NewRequestWithContext(ctx, http.MethodGet, loginURL, nil)

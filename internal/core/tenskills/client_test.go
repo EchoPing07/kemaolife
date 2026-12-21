@@ -128,7 +128,10 @@ func TestLoginSSOFullFlowAndLogout404DoesNotBlock(t *testing.T) {
 	defer srv.Close()
 
 	c := NewClient(noRedirDoer{Client: &http.Client{}}, fixedClock(), srv.URL)
-	c.SetCookies(map[string]string{CASSessionCookie: "cas-stale-old"})
+	c.SetCookies(map[string]string{
+		CASSessionCookie: "cas-stale-old",
+		"SERVERID":       "sticky-stale",
+	})
 
 	if err := c.Login(context.Background(), testStuID, testPass); err != nil {
 		t.Fatalf("Login failed: %v", err)
@@ -136,8 +139,10 @@ func TestLoginSSOFullFlowAndLogout404DoesNotBlock(t *testing.T) {
 	if !sawLogout || !sawAicLogin || !sawSlogin || !sawPageLoad {
 		t.Fatalf("SSO steps missing: logout=%v aic=%v slogin=%v pageload=%v", sawLogout, sawAicLogin, sawSlogin, sawPageLoad)
 	}
-	if !c.HasSession() || c.Cookies()[SessionCookie] != testSessionVal {
+	if got := c.Cookies(); !c.HasSession() || got[SessionCookie] != testSessionVal {
 		t.Fatalf("未正确吸收 .AspNetCore.Session: cookies=%v", c.SessionCookieNames())
+	} else if _, leaked := got["SERVERID"]; leaked {
+		t.Fatalf("重登前应清空全部旧本地 Cookie，但仍残留 SERVERID: %v", c.SessionCookieNames())
 	}
 }
 
