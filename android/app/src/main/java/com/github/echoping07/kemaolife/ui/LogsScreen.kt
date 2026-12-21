@@ -1,5 +1,10 @@
 package com.github.echoping07.kemaolife.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +39,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -67,7 +75,11 @@ import com.github.echoping07.kemaolife.ui.kit.StyleSwitchRow
 import com.github.echoping07.kemaolife.ui.kit.styleVerticalScrollBar
 import com.github.echoping07.kemaolife.ui.theme.LocalAppSemanticColors
 import com.github.echoping07.kemaolife.ui.theme.LocalUiStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
@@ -153,19 +165,60 @@ internal fun LogsScreen(
     state: AppState,
     viewModel: AppViewModel,
     onBack: () -> Unit,
+    onShowMessage: (String) -> Unit = {},
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val scope = rememberCoroutineScope()
+    val latestOnShowMessage by rememberUpdatedState(onShowMessage)
     val detailOpen = state.logDetail != null
+    var saving by remember { mutableStateOf(false) }
+    var pendingSnapshot by remember { mutableStateOf<RequestLogSnapshot?>(null) }
+    var pendingExportedAt by remember { mutableStateOf("") }
+
+    val saveLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(REQUEST_LOG_ZIP_MIME_TYPE),
+    ) { uri ->
+        val snapshot = pendingSnapshot
+        val exportedAt = pendingExportedAt
+        pendingSnapshot = null
+        pendingExportedAt = ""
+        if (uri == null || snapshot == null) {
+            saving = false
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            val ok = withContext(NonCancellable + Dispatchers.IO) {
+                writeRequestLogZipToUri(appContext, uri, snapshot, exportedAt)
+            }
+            saving = false
+            val message = when {
+                !ok -> appContext.getString(R.string.logs_save_failed)
+                snapshot.skippedCount > 0 -> appContext.getString(
+                    R.string.logs_save_success_skipped,
+                    snapshot.entries.size,
+                    snapshot.skippedCount,
+                )
+                else -> appContext.getString(R.string.logs_save_success, snapshot.entries.size)
+            }
+            latestOnShowMessage(message)
+        }
+    }
 
     // 进入本页读一次（0 请求，只读 Go 进程内存）。
     LaunchedEffect(Unit) { viewModel.loadRequestLog() }
-    // 离页时释放日志视图快照，避免后台常驻大块列表状态。
+    // 离页时释放日志视图快照与暂存导出数据，避免后台常驻大块原始报文。
     DisposableEffect(Unit) {
-        onDispose { viewModel.clearRequestLogView() }
+        onDispose {
+            pendingSnapshot = null
+            pendingExportedAt = ""
+            viewModel.clearRequestLogView()
+        }
     }
-    // 记录开着且未展开详情弹层时轻量轮询，并在退到后台时随生命周期挂起。
-    LaunchedEffect(lifecycleOwner, state.requestLogEnabled, detailOpen) {
-        if (!state.requestLogEnabled || detailOpen) return@LaunchedEffect
+    // 记录开着且未展开详情弹层 / 未处于保存中时轻量轮询，并在退到后台时随生命周期挂起。
+    LaunchedEffect(lifecycleOwner, state.requestLogEnabled, detailOpen, saving) {
+        if (!state.requestLogEnabled || detailOpen || saving) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 delay(2_000)
@@ -183,13 +236,49 @@ internal fun LogsScreen(
         MaterialTheme.typography.bodyMedium
     }
     val urlStyle = remember(baseBody) { baseBody.copy(fontFamily = FontFamily.Monospace) }
+    val hasLogs = state.log?.count?.let { it > 0 } == true
 
     StyleLazyScaffold(
         title = stringResource(R.string.settings_logs),
         onBack = onBack,
         actions = {
+            LogSaveAction(
+                enabled = hasLogs && !saving,
+                saving = saving,
+                onClick = {
+                    if (saving) return@LogSaveAction
+                    saving = true
+                    val now = System.currentTimeMillis()
+                    scope.launch {
+                        val result = viewModel.exportRequestLogs()
+                        result.fold(
+                            onSuccess = { snapshot ->
+                                if (snapshot.entries.isEmpty()) {
+                                    saving = false
+                                    latestOnShowMessage(appContext.getString(R.string.logs_save_empty))
+                                    return@fold
+                                }
+                                pendingSnapshot = snapshot
+                                pendingExportedAt = formatRequestLogExportTime(now)
+                                try {
+                                    saveLauncher.launch(buildRequestLogArchiveFilename(now))
+                                } catch (_: ActivityNotFoundException) {
+                                    pendingSnapshot = null
+                                    pendingExportedAt = ""
+                                    saving = false
+                                    latestOnShowMessage(appContext.getString(R.string.logs_save_failed))
+                                }
+                            },
+                            onFailure = {
+                                saving = false
+                                latestOnShowMessage(appContext.getString(R.string.logs_save_failed))
+                            },
+                        )
+                    }
+                },
+            )
             LogClearAction(
-                enabled = state.log?.count?.let { it > 0 } == true,
+                enabled = hasLogs && !saving,
                 onClick = viewModel::clearRequestLog,
             )
         },
@@ -764,6 +853,83 @@ private fun DetailField(label: String, value: String, monospace: Boolean = false
                     },
                     modifier = Modifier.padding(top = 2.dp),
                 )
+            }
+        }
+    }
+}
+
+private fun writeRequestLogZipToUri(
+    context: Context,
+    uri: Uri,
+    snapshot: RequestLogSnapshot,
+    exportedAt: String,
+): Boolean {
+    for (mode in listOf("wt", "w")) {
+        try {
+            val out = context.contentResolver.openOutputStream(uri, mode) ?: continue
+            out.use { stream ->
+                writeRequestLogZip(
+                    out = stream,
+                    snapshot = snapshot,
+                    exportedAt = exportedAt,
+                )
+            }
+            return true
+        } catch (_: IllegalArgumentException) {
+            continue
+        } catch (_: Exception) {
+            return false
+        }
+    }
+    return false
+}
+
+/** 日志页右上角的「保存」按钮：打包导出当前全部请求记录为 zip。 */
+@Composable
+internal fun LogSaveAction(
+    enabled: Boolean,
+    saving: Boolean,
+    onClick: () -> Unit,
+) {
+    val label = stringResource(R.string.logs_save)
+    when (LocalUiStyle.current) {
+        UiStyle.MIUIX -> {
+            MiuixIconButton(
+                onClick = onClick,
+                enabled = enabled,
+            ) {
+                if (saving) {
+                    StyleLoadingIndicator(inlineButton = false, size = 20.dp)
+                } else {
+                    MiuixIcon(
+                        imageVector = TabIcons.Save,
+                        contentDescription = label,
+                        tint = if (enabled) {
+                            MiuixTheme.colorScheme.onBackground
+                        } else {
+                            MiuixTheme.colorScheme.disabledOnSurface
+                        },
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+        UiStyle.M3E -> {
+            IconButton(onClick = onClick, enabled = enabled) {
+                if (saving) {
+                    StyleLoadingIndicator(inlineButton = false, size = 20.dp)
+                } else {
+                    Icon(
+                        imageVector = TabIcons.Save,
+                        contentDescription = label,
+                        tint = if (enabled) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                        },
+                        modifier = Modifier.size(23.dp),
+                    )
+                }
             }
         }
     }

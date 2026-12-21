@@ -156,7 +156,12 @@ internal fun SettingsChildScreen(
 ) {
     // 日志页自带 StyleLazyScaffold 与 LazyColumn 虚拟化列表，不可再外包 StyleCollapsingScaffold。
     if (page == SettingsPage.LOGS) {
-        LogsScreen(state = state, viewModel = viewModel, onBack = onBack)
+        LogsScreen(
+            state = state,
+            viewModel = viewModel,
+            onBack = onBack,
+            onShowMessage = onShowMessage,
+        )
         return
     }
 

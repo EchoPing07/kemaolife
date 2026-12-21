@@ -2038,6 +2038,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 拉取进程内存中的全部请求详情（按 seq 升序），供日志页打包保存；不干扰列表轮询任务。 */
+    internal suspend fun exportRequestLogs(): Result<RequestLogSnapshot> = withContext(Dispatchers.IO) {
+        collectRequestLogSnapshot(
+            listResult = repo.requestLog(),
+            fetchDetail = repo::requestLogDetail,
+        )
+    }
+
     // ---- 测试（弹窗） -----------------------------------------------------
 
     private fun probeActive(id: Long, target: ProbeTarget, s: AppState): Boolean {

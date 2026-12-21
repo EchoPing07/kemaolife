@@ -148,6 +148,11 @@
     <string name="logs_status_failed">失败</string>
     <string name="logs_duration">%1$dms</string>
     <string name="logs_clear">清空日志</string>
+    <string name="logs_save">保存日志</string>
+    <string name="logs_save_empty">暂无可保存的请求记录</string>
+    <string name="logs_save_success">已保存 %1$d 条请求</string>
+    <string name="logs_save_success_skipped">已保存 %1$d 条请求（%2$d 条已过期跳过）</string>
+    <string name="logs_save_failed">保存失败，请换一个位置再试</string>
     <string name="logs_detail_title">请求详情</string>
     <string name="logs_field_time">时间</string>
     <string name="logs_field_url">URL</string>
