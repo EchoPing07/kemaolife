@@ -2,7 +2,10 @@ package electricity
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -27,6 +30,7 @@ const (
 	qydkczMaxRedirects  = 8
 
 	qydkczNetworkErrMsg = "7–10 栋电费接口连接失败，校园网纯 IPv4 环境可能不可达，可开启 IPv6 或切换移动网络重试"
+	qydkczTLSErrMsg     = "7–10 栋电费统一认证安全连接校验失败，请检查设备时间或稍后重试"
 )
 
 var (
@@ -199,7 +203,7 @@ func (c *QydkczClient) Query(ctx context.Context, ticket, meterUID string) (mode
 
 	resp, err := c.doNoRedirect(req)
 	if err != nil {
-		return model.ElectricityStatus{}, model.WrapError(model.CodeNetworkDown, qydkczNetworkErrMsg, err)
+		return model.ElectricityStatus{}, wrapQydkczTransportError(err)
 	}
 	defer resp.Body.Close()
 
@@ -272,7 +276,7 @@ func (c *QydkczClient) doSingle(req *http.Request, jar *qydkczCookiePool) (*http
 
 	resp, err := c.doNoRedirect(req)
 	if err != nil {
-		return nil, "", model.WrapError(model.CodeNetworkDown, qydkczNetworkErrMsg, err)
+		return nil, "", wrapQydkczTransportError(err)
 	}
 	defer resp.Body.Close()
 
@@ -318,6 +322,31 @@ func isQydkczRedirect(status int) bool {
 		return true
 	}
 	return false
+}
+
+func wrapQydkczTransportError(err error) error {
+	if isQydkczTLSError(err) {
+		return model.WrapError(model.CodeNetworkDown, qydkczTLSErrMsg, err)
+	}
+	return model.WrapError(model.CodeNetworkDown, qydkczNetworkErrMsg, err)
+}
+
+func isQydkczTLSError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var (
+		unknownAuth x509.UnknownAuthorityError
+		certInvalid x509.CertificateInvalidError
+		hostErr     x509.HostnameError
+		sysRootsErr x509.SystemRootsError
+		recHdrErr   tls.RecordHeaderError
+	)
+	return errors.As(err, &unknownAuth) ||
+		errors.As(err, &certInvalid) ||
+		errors.As(err, &hostErr) ||
+		errors.As(err, &sysRootsErr) ||
+		errors.As(err, &recHdrErr)
 }
 
 func firstNonEmptyGroup(m []string) string {

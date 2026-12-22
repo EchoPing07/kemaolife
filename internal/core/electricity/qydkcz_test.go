@@ -2,6 +2,7 @@ package electricity
 
 import (
 	"context"
+	"crypto/x509"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -301,6 +302,29 @@ func TestQydkczNetworkErrorIncludesHint(t *testing.T) {
 	}
 	if !strings.Contains(model.MessageOf(err), "IPv6") {
 		t.Errorf("网络错误应含 IPv6 提示: %q", model.MessageOf(err))
+	}
+}
+
+type failingDoer struct{ err error }
+
+func (f failingDoer) Do(*http.Request) (*http.Response, error)           { return nil, f.err }
+func (f failingDoer) DoNoRedirect(*http.Request) (*http.Response, error) { return nil, f.err }
+
+func TestQydkczTLSErrorUsesDedicatedHint(t *testing.T) {
+	c := NewQydkczClient(failingDoer{
+		err: &url.Error{Op: "Get", URL: "https://webvpn.gdkm.edu.cn/cas", Err: x509.UnknownAuthorityError{}},
+	}, "http://qydkcz.gdkm.edu.cn")
+
+	_, err := c.Login(context.Background(), "<学号>", "<密码>")
+	if model.CodeOf(err) != model.CodeNetworkDown {
+		t.Fatalf("code = %d, want %d", model.CodeOf(err), model.CodeNetworkDown)
+	}
+	msg := model.MessageOf(err)
+	if !strings.Contains(msg, "安全连接校验失败") {
+		t.Errorf("TLS 校验失败应提示安全连接校验失败: %q", msg)
+	}
+	if strings.Contains(msg, "IPv6") || strings.Contains(msg, "x509") {
+		t.Errorf("TLS 校验失败不应混用 IPv6 文案或透出底层原文: %q", msg)
 	}
 }
 

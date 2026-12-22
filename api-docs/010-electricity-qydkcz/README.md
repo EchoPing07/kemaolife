@@ -191,6 +191,8 @@ Location: /rump_frontend/login/?next=http%3A%2F%2Fqydkcz.gdkm.edu.cn%2Fkddz%2Fel
    `http.Transport` 建议关闭 HTTP/2（`ForceAttemptHTTP2: false`、`TLSNextProto` 置空）。校园网 IPv4 对 `183.63.189.238` 出口回环不通，若存在可用 IPv6，`AAAA`（`240e:6b0:700::30`）可绕开故障，因此**不要像教务 `aic`/`jw` 那样一刀切强制 `tcp4`**。
 8. **双斜杠路径兼容**：
    抓包中前端发起的是 `POST //kddz/electricmeterpost/electricMeterQuery`，后端同时接受单斜杠 `/kddz/electricmeterpost/electricMeterQuery`，代码应使用标准单斜杠。
+9. **`webvpn.gdkm.edu.cn:443` 漏发中间证书**：
+   实测 `webvpn.gdkm.edu.cn:443` TLS 握手仅返回叶子证书 `*.gdkm.edu.cn`，未附带中间证书（如 `GeoTrust G2 TLS CN RSA4096 SHA256 2022 CA1`）。Windows 平台会按 AIA 自动补链，但 Go `crypto/x509`（Android / Linux）不做 AIA 补链，直接报 `x509: certificate signed by unknown authority`。客户端应通过 `VerifyConnection` 接管校验，在仍锚定系统根证书池的前提下补充中间证书（内置已知中间证书 + 仅限白名单域名的在线 AIA 补链兜底），绝不可跳过证书校验。
 
 ---
 

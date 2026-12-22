@@ -78,21 +78,36 @@ func NewHTTPDoer(timeout time.Duration) *HTTPDoer {
 	return &HTTPDoer{client: &http.Client{Timeout: timeout, Transport: transport}, base: transport}
 }
 
-// NewDualStackHTTPDoer 构造允许 IPv6 双栈且禁用自动解压的 HTTP 客户端
-// （api-docs/010-electricity-qydkcz §6）。
+// NewDualStackHTTPDoer 构造允许 IPv6 双栈、禁用自动解压且具备两级中间证书补链的
+// HTTP 客户端（api-docs/010-electricity-qydkcz §6）。
 //
 // 7–10 栋电费前置网关 rump 在校园网 IPv4 回环不通时可经 IPv6 正常访问，
-// 且其返回的 CAS 登录页携带空 Content-Encoding 头会导致 Go 默认解压报 unexpected EOF，
-// 因此采用双栈拨号（tcp）、关闭 HTTP/2 并设置 DisableCompression: true。
+// 其返回的 CAS 登录页携带空 Content-Encoding 头会导致 Go 默认解压报 unexpected EOF，
+// 且 webvpn.gdkm.edu.cn:443 服务端漏发中间证书会导致 Android / Linux 的 Go x509
+// 校验失败；因此采用双栈拨号（tcp）、关闭 HTTP/2、设置 DisableCompression: true，
+// 并挂载严格锚定系统根证书池的 VerifyConnection 两级补链校验器。
 func NewDualStackHTTPDoer(timeout time.Duration) *HTTPDoer {
+	return newDualStackHTTPDoerWithVerifier(timeout, newDefaultAIACertVerifier())
+}
+
+func newDualStackHTTPDoerWithVerifier(timeout time.Duration, verifier *aiaCertVerifier) *HTTPDoer {
 	if timeout <= 0 {
 		timeout = 30 * time.Second
+	}
+	if verifier == nil {
+		verifier = newDefaultAIACertVerifier()
 	}
 	dialer := &net.Dialer{Timeout: 8 * time.Second, KeepAlive: 30 * time.Second}
 	transport := &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
 		DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
 			return dialer.DialContext(ctx, "tcp", addr)
+		},
+		TLSClientConfig: &tls.Config{
+			// 并非跳过证书校验：Go 标准库自定义中间证书补链须由 VerifyConnection 接管，
+			// 回调内仍完整调用 leaf.Verify 锚定系统根证书池，严格校验域名、有效期与签名链。
+			InsecureSkipVerify: true,
+			VerifyConnection:   verifier.VerifyConnection,
 		},
 		TLSHandshakeTimeout:   10 * time.Second,
 		ResponseHeaderTimeout: timeout,
