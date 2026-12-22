@@ -62,10 +62,16 @@ type initConfig struct {
 	StudentID   string `json:"studentId"`
 	EduPassword string `json:"eduPassword"`
 
-	// 电费：学校代码 + 可选独立学号，无密码（api-docs/contract.md §1）。
-	CustomerCode string `json:"customerCode"`
-	// ElectricityStudentID 为空表示继承教务学号（设置页默认打开该开关）。
+	// 电费：楼栋体系（wanxiao / qydkcz）、独立认证开关、学校代码（仅 wanxiao）、独立学号 / 密码、房间号（仅 qydkcz）。
+	ElectricityProvider     string `json:"electricityProvider"`
+	ElectricitySeparateAuth bool   `json:"electricitySeparateAuth"`
+	CustomerCode            string `json:"customerCode"`
+	// ElectricityStudentID 仅在 ElectricitySeparateAuth=true 时生效；缺省继承教务学号与密码。
 	ElectricityStudentID string `json:"electricityStudentId"`
+	// ElectricityPassword 仅在 qydkcz 且 ElectricitySeparateAuth=true 时生效，绝不混用教务密码。
+	ElectricityPassword string `json:"electricityPassword"`
+	// ElectricityRoom 为 7–10 栋宿舍房间号（格式 <楼栋>-<房间>），只存在于内存、不落盘不进日志。
+	ElectricityRoom string `json:"electricityRoom"`
 
 	// 图书馆：独立凭据，不复用教务密码（docs/contract.md §6.2）。
 	LibraryUser     string `json:"libraryUser"`
@@ -84,9 +90,13 @@ type initConfig struct {
 	TimeZone              string `json:"timeZone"`
 	TimeZoneOffsetSeconds int    `json:"timeZoneOffsetSeconds"`
 
-	// ResetSnapshot 为 true 时先删除本地教务与十项全能快照/会话再替换会话，不动图书馆数据：
+	// ResetSnapshot 为 true 时先删除本地教务与十项全能快照/会话及 qydkcz 电费会话再替换会话，不动图书馆数据：
 	// 教务凭据身份变更时必须防止旧账号课表在 CacheOnly 路径先显示出来（docs/contract.md §6 规则 2）。
 	ResetSnapshot bool `json:"resetSnapshot"`
+
+	// ResetElectricitySession 为 true 时独立删除 7–10 栋电费网关会话（electricity/qydkcz_session）：
+	// 变更电费账号 / 密码 / 楼栋时避免继续复用旧会话（docs/contract.md §6.2）。
+	ResetElectricitySession bool `json:"resetElectricitySession"`
 
 	// ResetLibrarySnapshot 为 true 时独立删除本地图书馆快照与会话（library/snapshot 与 library/session），
 	// 不动教务与十项全能数据（docs/contract.md §6.2）。
@@ -113,12 +123,13 @@ type session struct {
 	cfg    model.Config
 	clock  platform.RealClock
 
-	// doer / portal 保留具体适配器类型：
+	// doer / dualStackDoer / portal 保留具体适配器类型：
 	// - Init 里安装请求记录器；
 	// - 重 Init 时释放旧会话的空闲连接，避免连接池滞留内存；
-	// - 测试也用 doer 验证「经真实适配器发出的请求确实被记录下来」。
-	doer   *platform.HTTPDoer
-	portal *platform.PortalNetwork
+	// - 测试也用 doer / dualStackDoer 验证「经真实适配器发出的请求确实被记录下来」。
+	doer          *platform.HTTPDoer
+	dualStackDoer *platform.HTTPDoer
+	portal        *platform.PortalNetwork
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -195,6 +206,7 @@ func Init(configJSON string) string {
 
 	clock := platform.RealClock{}
 	doer := platform.NewHTTPDoer(defaultTimeout)
+	dualStackDoer := platform.NewDualStackHTTPDoer(defaultTimeout)
 	reqLog := currentRequestLog()
 	// `requestLog` 只用于「打开」：关闭由 `log.enable` 承担。
 	// 否则改一次凭据（重新 Init）就会把用户刚打开的日志悄悄关掉。
@@ -217,33 +229,41 @@ func Init(configJSON string) string {
 		}
 	}, "")
 	doer.SetRequestLog(reqLog)
+	dualStackDoer.SetRequestLog(reqLog)
 	portal.SetRequestLog(reqLog)
 
 	s := &session{
 		deps: app.Deps{
 			Clock:               clock,
 			HTTP:                doer,
+			DualStackHTTP:       dualStackDoer,
 			DefaultCustomerCode: customerCode,
 		},
 		campus: app.CampusDeps{Clock: clock, Net: portal, Ready: portal},
 		cfg: model.Config{
-			StudentID:            strings.TrimSpace(cfg.StudentID),
-			EduPassword:          cfg.EduPassword,
-			CustomerCode:         customerCode,
-			ElectricityStudentID: strings.TrimSpace(cfg.ElectricityStudentID),
-			LibraryUser:          strings.TrimSpace(cfg.LibraryUser),
-			LibraryPassword:      cfg.LibraryPassword,
+			StudentID:               strings.TrimSpace(cfg.StudentID),
+			EduPassword:             cfg.EduPassword,
+			CustomerCode:            customerCode,
+			ElectricityProvider:     strings.TrimSpace(cfg.ElectricityProvider),
+			ElectricitySeparateAuth: cfg.ElectricitySeparateAuth,
+			ElectricityStudentID:    strings.TrimSpace(cfg.ElectricityStudentID),
+			ElectricityPassword:     cfg.ElectricityPassword,
+			ElectricityRoom:         strings.TrimSpace(cfg.ElectricityRoom),
+			LibraryUser:             strings.TrimSpace(cfg.LibraryUser),
+			LibraryPassword:         cfg.LibraryPassword,
 		},
-		clock:  clock,
-		doer:   doer,
-		portal: portal,
+		clock:         clock,
+		doer:          doer,
+		dualStackDoer: dualStackDoer,
+		portal:        portal,
 	}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 
 	var (
-		prevCancel context.CancelFunc
-		prevDoer   *platform.HTTPDoer
-		prevPortal *platform.PortalNetwork
+		prevCancel        context.CancelFunc
+		prevDoer          *platform.HTTPDoer
+		prevDualStackDoer *platform.HTTPDoer
+		prevPortal        *platform.PortalNetwork
 	)
 	mu.Lock()
 	generation++
@@ -254,6 +274,7 @@ func Init(configJSON string) string {
 	if cur != nil {
 		prevCancel = cur.cancel
 		prevDoer = cur.doer
+		prevDualStackDoer = cur.dualStackDoer
 		prevPortal = cur.portal
 	}
 	cur = s
@@ -265,6 +286,9 @@ func Init(configJSON string) string {
 	}
 	if prevDoer != nil {
 		prevDoer.CloseIdleConnections()
+	}
+	if prevDualStackDoer != nil {
+		prevDualStackDoer.CloseIdleConnections()
 	}
 	if prevPortal != nil {
 		prevPortal.CloseIdleConnections()
@@ -283,6 +307,11 @@ func Init(configJSON string) string {
 		}
 		if err := app.ClearTenSkillsData(s.deps.Store); err != nil {
 			return failure(model.WrapError(model.CodeNetworkDown, "清理旧十项全能数据失败", err))
+		}
+	}
+	if cfg.ResetSnapshot || cfg.ResetElectricitySession {
+		if err := app.ClearElectricitySession(s.deps); err != nil {
+			return failure(model.WrapError(model.CodeNetworkDown, "清理旧电费会话失败", err))
 		}
 	}
 	if cfg.ResetLibrarySnapshot {
@@ -901,6 +930,12 @@ func (s *session) electricityAlert(req callRequest) string {
 		return failure(model.NewError(model.CodeInvalidArgument, "不支持的通知方式"))
 	}
 	status := *req.AlertStatus
+	// 归一化 provider 透传给 core/alert.Evaluate（7–10 栋文案结尾为「查询于 <时间>」，无 1 天延迟）。
+	if strings.EqualFold(strings.TrimSpace(status.Provider), model.ElectricityProviderQydkcz) {
+		status.Provider = model.ElectricityProviderQydkcz
+	} else if strings.TrimSpace(status.Provider) != "" {
+		status.Provider = model.ElectricityProviderWanxiao
+	}
 	// 防御性清空个人宿舍标识：通知正文不该依赖它（P2）。
 	status.RoomName = ""
 	status.RoomVerify = ""
@@ -1001,7 +1036,7 @@ func (s *session) timetableProbe() string {
 	})
 }
 
-// electricityProbe 查询一次电费并回报耗时与摘要（不含 roomName / roomVerify，P2）。
+// electricityProbe 查询一次电费并回报耗时与摘要（不含 roomName / roomVerify / 房间号，P2）。
 func (s *session) electricityProbe(month string) string {
 	return s.timed(func() (probeOutcome, error) {
 		report, err := app.CheckElectricity(s.ctx, s.deps, s.cfg, month)
@@ -1011,20 +1046,30 @@ func (s *session) electricityProbe(month string) string {
 		// 缓存用的副本不带宿舍标识：roomName 是个人隐私，UI 也不需要它。
 		report.Status.RoomName = ""
 		report.Status.RoomVerify = "已脱敏"
+		provider := report.Status.Provider
+		if provider == "" {
+			provider = s.cfg.NormalizedElectricityProvider()
+		}
 		detail := map[string]any{
+			"provider":    provider,
 			"balance":     report.Status.Balance,
 			"unit":        report.Status.Unit,
 			"collectedAt": report.Status.CollectedAt,
+		}
+		if strings.TrimSpace(report.Status.MeterStatus) != "" {
+			detail["meterStatus"] = report.Status.MeterStatus
 		}
 		if report.Usage != nil {
 			detail["monthUse"] = report.Usage.MonthUse
 			detail["dataUntil"] = report.Usage.DataUntil
 			detail["dayCount"] = len(report.Usage.Days)
 		}
-		if report.Status.EstimatedDays != nil {
-			detail["estimatedDays"] = *report.Status.EstimatedDays
-		} else {
-			detail["estimatedDays"] = "" // 让 UI 显示「—」，不要序列化成字面量 null
+		if provider != model.ElectricityProviderQydkcz {
+			if report.Status.EstimatedDays != nil {
+				detail["estimatedDays"] = *report.Status.EstimatedDays
+			} else {
+				detail["estimatedDays"] = "" // 让 UI 显示「—」，不要序列化成字面量 null
+			}
 		}
 		return probeOutcome{Detail: detail, Report: &report}, nil
 	})

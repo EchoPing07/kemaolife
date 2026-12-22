@@ -3,6 +3,11 @@ package com.github.echoping07.kemaolife.ui
 import com.github.echoping07.kemaolife.data.CampusState
 import com.github.echoping07.kemaolife.data.CampusStatus
 import com.github.echoping07.kemaolife.data.DayUsage
+import com.github.echoping07.kemaolife.data.ElectricityReport
+
+/** 是否为仅余额展示模式（7–10 栋 `qydkcz` 或 `usage == null` 时自动降级，隐藏用量与趋势图）。 */
+internal fun isElectricityBalanceOnly(report: ElectricityReport): Boolean =
+    report.status.isQydkcz || report.usage == null
 
 /** 速览页电费趋势柱默认展示的最近天数窗口。 */
 internal const val ELECTRICITY_CHART_WINDOW_DAYS = 14

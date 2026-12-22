@@ -289,14 +289,18 @@ private fun SettingsOverview(
             )
             StyleListRow(
                 title = stringResource(R.string.section_power),
-                summary =
-                    if (state.credentials.electricityAccount.isBlank()) {
+                summary = when {
+                    !state.credentials.hasCompleteElectricityConfig ->
                         stringResource(R.string.settings_not_configured)
-                    } else if (state.credentials.electricityInheritEducation) {
+                    state.credentials.isQydkcz && state.credentials.electricityInheritEducation ->
+                        stringResource(R.string.settings_electricity_qydkcz_inherited)
+                    state.credentials.isQydkcz ->
+                        stringResource(R.string.settings_electricity_qydkcz_own_account)
+                    state.credentials.electricityInheritEducation ->
                         stringResource(R.string.settings_electricity_inherited)
-                    } else {
+                    else ->
                         stringResource(R.string.settings_electricity_own_account)
-                    },
+                },
                 startAction = { OverviewRowIcon(TabIcons.Bolt) },
                 position = GroupPosition.MIDDLE,
                 onClick = { onOpen(SettingsPage.ELECTRICITY) },
@@ -583,10 +587,11 @@ private fun EducationSettings(
 }
 
 /**
- * 电费设置：与教务拆开（docs/android.md tab3）。
+ * 电费设置：支持 1–6 栋 / 11 栋（`wanxiao`，完美校园）与 7–10 栋（`qydkcz`，清远电控）（docs/android.md tab4）。
  *
  * 依赖型子设置项遵循「父关则子保持可见但 enabled = false」：
- * - 「继承教务信息」打开时，电费学号框保持可见置灰并展示当前教务学号；
+ * - 「继承教务账号与密码」打开时，电费学号框保持可见置灰并展示当前教务学号；
+ * - 7–10 栋关闭继承时同时输入独立电费学号与独立电费密码，并始终显示宿舍房间号输入框，隐藏学校代码与「按预计天数」提醒；
  * - 「低电费通知」关闭时，权限提示、通知方式与阈值输入框保持可见置灰。
  */
 @Composable
@@ -598,11 +603,17 @@ private fun ElectricitySettings(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    var provider by remember(state.credentials.normalizedElectricityProvider) {
+        mutableStateOf(state.credentials.normalizedElectricityProvider)
+    }
+    val isQydkcz = provider == Credentials.ELECTRICITY_PROVIDER_QYDKCZ
     var inherit by remember(state.credentials.electricityInheritEducation) {
         mutableStateOf(state.credentials.electricityInheritEducation)
     }
     val inheritedAccountState = rememberTextFieldState(state.credentials.studentId)
     val ownAccountState = rememberTextFieldState(state.credentials.electricityStudentId)
+    val ownPasswordState = rememberTextFieldState()
+    val roomState = rememberTextFieldState(state.credentials.electricityRoom)
     val customerCodeState = rememberTextFieldState(state.credentials.customerCode)
     val intervalState = rememberTextFieldState(state.electricityInterval.toString())
     val balanceThresholdState = rememberTextFieldState(
@@ -618,6 +629,11 @@ private fun ElectricitySettings(
     LaunchedEffect(state.credentials.electricityStudentId) {
         if (ownAccountState.text.toString() != state.credentials.electricityStudentId) {
             ownAccountState.setTextAndPlaceCursorAtEnd(state.credentials.electricityStudentId)
+        }
+    }
+    LaunchedEffect(state.credentials.electricityRoom) {
+        if (roomState.text.toString() != state.credentials.electricityRoom) {
+            roomState.setTextAndPlaceCursorAtEnd(state.credentials.electricityRoom)
         }
     }
     LaunchedEffect(state.credentials.customerCode) {
@@ -711,14 +727,25 @@ private fun ElectricitySettings(
         viewModel = viewModel,
         onBack = onBack,
         bottomContentPadding = bottomContentPadding,
+        onSaved = { ownPasswordState.clearText() },
         onSave = {
+            val selectedProvider = provider
+            val selectedIsQydkcz = selectedProvider == Credentials.ELECTRICITY_PROVIDER_QYDKCZ
             val useInherit = inherit
             val own = if (useInherit) "" else ownAccountState.text.toString().trim()
+            val ownPwd = if (useInherit || !selectedIsQydkcz) "" else ownPasswordState.text.toString()
+            val room = roomState.text.toString().trim()
             val code = customerCodeState.text.toString().trim().ifBlank { Credentials.DEFAULT_CUSTOMER_CODE }
+            if (selectedIsQydkcz && state.electricityAlertMode == AppPreferences.ALERT_MODE_DAYS) {
+                viewModel.setElectricityAlertMode(AppPreferences.ALERT_MODE_BALANCE)
+            }
             viewModel.updateCredentials {
                 it.copy(
+                    electricityProvider = selectedProvider,
                     electricityInheritEducation = useInherit,
                     electricityStudentId = own,
+                    electricityPassword = if (selectedIsQydkcz) ownPwd else it.electricityPassword,
+                    electricityRoom = room,
                     customerCode = code,
                 )
             }
@@ -744,33 +771,90 @@ private fun ElectricitySettings(
     ) {
         StyleSectionHeader(stringResource(R.string.settings_group_configuration))
         StyleGroupCard {
+            ElectricityProviderSelector(
+                provider = provider,
+                onSelect = { nextProvider ->
+                    provider = nextProvider
+                    if (nextProvider == Credentials.ELECTRICITY_PROVIDER_QYDKCZ &&
+                        state.electricityAlertMode == AppPreferences.ALERT_MODE_DAYS
+                    ) {
+                        viewModel.setElectricityAlertMode(AppPreferences.ALERT_MODE_BALANCE)
+                    }
+                },
+                position = GroupPosition.FIRST,
+            )
             StyleSwitchRow(
                 title = stringResource(R.string.field_inherit_edu),
-                summary = stringResource(R.string.field_inherit_edu_hint),
+                summary = stringResource(
+                    if (isQydkcz) R.string.field_inherit_edu_hint_qydkcz else R.string.field_inherit_edu_hint,
+                ),
                 checked = inherit,
                 onCheckedChange = { checked ->
-                    // 关闭继承时把教务学号带过来当起点：大多数人只是「电费想用同一个号」。
+                    // 关闭继承时把教务学号带过来当起点：大多数人只是「电费想用同一个号」（绝不预填教务密码）。
                     if (!checked && ownAccountState.text.isBlank()) {
                         ownAccountState.setTextAndPlaceCursorAtEnd(state.credentials.studentId)
                     }
                     inherit = checked
                 },
-                position = GroupPosition.FIRST,
+                position = GroupPosition.MIDDLE,
             )
             StyleFormItem(position = GroupPosition.LAST) {
                 val shownAccountState = if (inherit) inheritedAccountState else ownAccountState
+                val missingInheritedEduForQydkcz =
+                    isQydkcz && inherit && (state.credentials.studentId.isBlank() || state.credentials.eduPassword.isBlank())
                 StyleTextField(
                     state = shownAccountState,
                     label = stringResource(R.string.field_electricity_student_id),
                     enabled = !inherit,
-                    supportingText = if (inherit) stringResource(R.string.field_inherit_edu_value) else null,
+                    errorText = if (missingInheritedEduForQydkcz) {
+                        stringResource(R.string.field_inherit_edu_missing_qydkcz)
+                    } else {
+                        null
+                    },
+                    supportingText = when {
+                        !inherit -> null
+                        isQydkcz -> stringResource(R.string.field_inherit_edu_qydkcz_ready)
+                        else -> stringResource(R.string.field_inherit_edu_value)
+                    },
                     leadingIcon = { FieldLeadingIcon(TabIcons.User, enabled = !inherit) },
                     trailingIcon = { FieldClearIcon(shownAccountState, enabled = !inherit) },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Done,
+                        imeAction = if (isQydkcz) ImeAction.Next else ImeAction.Done,
                     ),
                 )
+                if (isQydkcz && !inherit) {
+                    Spacer(Modifier.height(14.dp))
+                    val hasSavedOwnPassword =
+                        !state.credentials.electricityInheritEducation && state.credentials.electricityPassword.isNotBlank()
+                    StylePasswordField(
+                        state = ownPasswordState,
+                        label = stringResource(R.string.field_electricity_password),
+                        leadingIcon = { FieldLeadingIcon(TabIcons.Lock) },
+                        supportingText = stringResource(
+                            if (hasSavedOwnPassword) R.string.password_kept_hint else R.string.field_electricity_password_hint,
+                        ),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Next,
+                        ),
+                    )
+                }
+                if (isQydkcz) {
+                    Spacer(Modifier.height(14.dp))
+                    StyleTextField(
+                        state = roomState,
+                        label = stringResource(R.string.field_electricity_room),
+                        placeholder = stringResource(R.string.field_electricity_room_placeholder),
+                        supportingText = stringResource(R.string.field_electricity_room_hint),
+                        leadingIcon = { FieldLeadingIcon(TabIcons.Building) },
+                        trailingIcon = { FieldClearIcon(roomState) },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Ascii,
+                            imeAction = ImeAction.Done,
+                        ),
+                    )
+                }
             }
         }
 
@@ -801,14 +885,16 @@ private fun ElectricitySettings(
                     onClick = ::requestOrOpenNotificationSettings,
                 )
             }
-            ElectricityAlertModeSelector(
-                mode = state.electricityAlertMode,
-                onSelect = viewModel::setElectricityAlertMode,
-                enabled = alertChildEnabled,
-                position = GroupPosition.MIDDLE,
-            )
+            if (!isQydkcz) {
+                ElectricityAlertModeSelector(
+                    mode = state.electricityAlertMode,
+                    onSelect = viewModel::setElectricityAlertMode,
+                    enabled = alertChildEnabled,
+                    position = GroupPosition.MIDDLE,
+                )
+            }
             StyleFormItem(position = GroupPosition.LAST) {
-                if (state.electricityAlertMode == AppPreferences.ALERT_MODE_DAYS) {
+                if (!isQydkcz && state.electricityAlertMode == AppPreferences.ALERT_MODE_DAYS) {
                     val parsedDays = daysThresholdState.text.toString().toIntOrNull()
                     val daysOutOfRange =
                         parsedDays != null &&
@@ -862,7 +948,7 @@ private fun ElectricitySettings(
                             null
                         },
                         supportingText = stringResource(
-                            R.string.alert_balance_threshold_hint,
+                            if (isQydkcz) R.string.alert_balance_threshold_hint_qydkcz else R.string.alert_balance_threshold_hint,
                             AppPreferences.formatBalanceThreshold(AppPreferences.DEFAULT_BALANCE_THRESHOLD),
                         ),
                         leadingIcon = { FieldLeadingIcon(TabIcons.Bolt, enabled = alertChildEnabled) },
@@ -878,19 +964,21 @@ private fun ElectricitySettings(
 
         StyleSectionHeader(stringResource(R.string.settings_group_advanced))
         StyleGroupCard {
-            StyleFormItem(position = GroupPosition.FIRST) {
-                StyleTextField(
-                    state = customerCodeState,
-                    label = stringResource(R.string.field_customer_code),
-                    leadingIcon = { FieldLeadingIcon(TabIcons.School) },
-                    trailingIcon = { FieldClearIcon(customerCodeState) },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Next,
-                    ),
-                )
+            if (!isQydkcz) {
+                StyleFormItem(position = GroupPosition.FIRST) {
+                    StyleTextField(
+                        state = customerCodeState,
+                        label = stringResource(R.string.field_customer_code),
+                        leadingIcon = { FieldLeadingIcon(TabIcons.School) },
+                        trailingIcon = { FieldClearIcon(customerCodeState) },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next,
+                        ),
+                    )
+                }
             }
-            StyleFormItem(position = GroupPosition.LAST) {
+            StyleFormItem(position = if (isQydkcz) GroupPosition.ONLY else GroupPosition.LAST) {
                 IntervalField(
                     state = intervalState,
                     label = stringResource(R.string.field_min_interval),
@@ -900,6 +988,122 @@ private fun ElectricitySettings(
                     ),
                     minimum = AppPreferences.MIN_ELECTRICITY_INTERVAL,
                 )
+            }
+        }
+    }
+}
+
+/** 宿舍楼栋选择（1–6 栋 / 11 栋 vs 7–10 栋）双风格二选一。 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@Composable
+private fun ElectricityProviderSelector(
+    provider: String,
+    onSelect: (String) -> Unit,
+    position: GroupPosition,
+) {
+    val wanxiaoLabel = stringResource(R.string.electricity_provider_wanxiao)
+    val qydkczLabel = stringResource(R.string.electricity_provider_qydkcz)
+    val options = remember(wanxiaoLabel, qydkczLabel) {
+        listOf(
+            Credentials.ELECTRICITY_PROVIDER_WANXIAO to wanxiaoLabel,
+            Credentials.ELECTRICITY_PROVIDER_QYDKCZ to qydkczLabel,
+        )
+    }
+    val normalized = Credentials.normalizeElectricityProvider(provider)
+    val selectedIndex = if (normalized == Credentials.ELECTRICITY_PROVIDER_QYDKCZ) 1 else 0
+    val labels = remember(wanxiaoLabel, qydkczLabel) { listOf(wanxiaoLabel, qydkczLabel) }
+
+    when (LocalUiStyle.current) {
+        UiStyle.MIUIX -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                MiuixText(
+                    text = stringResource(R.string.field_electricity_provider),
+                    style = MiuixTheme.textStyles.headline1,
+                    color = MiuixTheme.colorScheme.onBackground,
+                )
+                MiuixText(
+                    text = stringResource(R.string.field_electricity_provider_hint),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
+                )
+                TabRowWithContour(
+                    tabs = labels,
+                    selectedTabIndex = selectedIndex,
+                    onTabSelected = { index ->
+                        options.getOrNull(index)?.first?.let(onSelect)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        UiStyle.M3E -> {
+            StyleGroupItem(position = position) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 16.dp)) {
+                        Text(
+                            text = stringResource(R.string.field_electricity_provider),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.field_electricity_provider_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    }
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        options.forEachIndexed { index, (value, label) ->
+                            val checked = index == selectedIndex
+                            val shapes = if (index == 0) {
+                                ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            } else {
+                                ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            }
+                            ToggleButton(
+                                checked = checked,
+                                onCheckedChange = { isChecked ->
+                                    if (isChecked) onSelect(value)
+                                },
+                                shapes = shapes,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .semantics { role = Role.RadioButton },
+                            ) {
+                                if (checked) {
+                                    Icon(
+                                        imageVector = TabIcons.Building,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
+                                }
+                                Text(
+                                    text = label,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = if (checked) {
+                                        MaterialTheme.typography.labelLargeEmphasized
+                                    } else {
+                                        MaterialTheme.typography.labelLarge
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

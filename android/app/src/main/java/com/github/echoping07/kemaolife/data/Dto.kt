@@ -105,12 +105,18 @@ data class SyncResult(
     }
 }
 
-data class ElectricityReport(val status: ElectricityStatus, val usage: ElectricityUsage) {
+data class ElectricityReport(
+    val status: ElectricityStatus,
+    val usage: ElectricityUsage? = null,
+) {
     companion object {
-        fun from(obj: JSONObject): ElectricityReport = ElectricityReport(
-            status = ElectricityStatus.from(obj.optJSONObject("status") ?: JSONObject()),
-            usage = ElectricityUsage.from(obj.optJSONObject("usage") ?: JSONObject()),
-        )
+        fun from(obj: JSONObject): ElectricityReport {
+            val usageObj = if (obj.isNull("usage")) null else obj.optJSONObject("usage")
+            return ElectricityReport(
+                status = ElectricityStatus.from(obj.optJSONObject("status") ?: JSONObject()),
+                usage = usageObj?.let { ElectricityUsage.from(it) },
+            )
+        }
     }
 }
 
@@ -122,7 +128,15 @@ data class ElectricityStatus(
     val dailyAvg: Double?,
     val estimatedDays: Int?,
     val todayUse: Double? = null,
+    val provider: String = Credentials.ELECTRICITY_PROVIDER_WANXIAO,
+    val meterStatus: String = "",
 ) {
+    val normalizedProvider: String
+        get() = Credentials.normalizeElectricityProvider(provider)
+
+    val isQydkcz: Boolean
+        get() = normalizedProvider == Credentials.ELECTRICITY_PROVIDER_QYDKCZ
+
     companion object {
         fun from(obj: JSONObject): ElectricityStatus = ElectricityStatus(
             roomName = obj.optString("roomName"),
@@ -133,6 +147,8 @@ data class ElectricityStatus(
             dailyAvg = if (obj.isNull("dailyAvg")) null else obj.optDouble("dailyAvg"),
             estimatedDays = if (obj.isNull("estimatedDays")) null else obj.optInt("estimatedDays"),
             todayUse = if (obj.isNull("todayUse")) null else obj.optDouble("todayUse"),
+            provider = Credentials.normalizeElectricityProvider(obj.optString("provider")),
+            meterStatus = obj.optString("meterStatus"),
         )
     }
 }
@@ -271,7 +287,7 @@ data class ProbeResult(
         /** 可展示字段白名单：上游新增字段一律丢弃，不把未知内容原样摊给用户（P2）。 */
         private val DETAIL_KEYS = listOf(
             "state", "checkedAt",
-            "balance", "unit", "collectedAt", "estimatedDays", "monthUse", "dataUntil", "dayCount",
+            "provider", "balance", "unit", "meterStatus", "collectedAt", "estimatedDays", "monthUse", "dataUntil", "dayCount",
             "syncedAt", "week1Monday", "lastWeek", "lessonCount",
         )
 

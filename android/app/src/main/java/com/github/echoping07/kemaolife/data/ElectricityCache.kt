@@ -16,38 +16,48 @@ object ElectricityCache {
 
     fun encode(report: ElectricityReport): String {
         val status = JSONObject()
+            .put("provider", report.status.normalizedProvider)
             .put("balance", report.status.balance)
             .put("unit", report.status.unit)
+            .put("meterStatus", report.status.meterStatus)
             .put("collectedAt", report.status.collectedAt)
+            .put("todayUse", report.status.todayUse ?: JSONObject.NULL)
             .put("dailyAvg", report.status.dailyAvg ?: JSONObject.NULL)
             .put("estimatedDays", report.status.estimatedDays ?: JSONObject.NULL)
-        val days = JSONArray().also { arr ->
-            report.usage.days.forEach { day ->
-                arr.put(JSONObject().put("date", day.date).put("use", day.use))
+        val usageValue: Any = report.usage?.let { usage ->
+            val days = JSONArray().also { arr ->
+                usage.days.forEach { day ->
+                    arr.put(JSONObject().put("date", day.date).put("use", day.use))
+                }
             }
-        }
-        val usage = JSONObject()
-            .put("yearMonth", report.usage.yearMonth)
-            .put("monthUse", report.usage.monthUse)
-            .put("dataUntil", report.usage.dataUntil)
-            .put("days", days)
+            JSONObject()
+                .put("yearMonth", usage.yearMonth)
+                .put("monthUse", usage.monthUse)
+                .put("dataUntil", usage.dataUntil)
+                .put("days", days)
+        } ?: JSONObject.NULL
         return JSONObject()
             .put("status", status)
-            .put("usage", usage)
+            .put("usage", usageValue)
             .toString()
     }
 
-    /** 空串、损坏内容或缺 `status`/`usage` 一律视为「没有缓存」，不阻断启动。 */
+    /**
+     * 空串、损坏内容或缺 `status` 一律视为「没有缓存」，不阻断启动；
+     * `wanxiao` 必须含 `usage`，`qydkcz` 允许 `usage` 为 `null`（docs/contract.md §7.3）。
+     */
     fun decode(raw: String): ElectricityReport? {
         if (raw.isBlank()) return null
         return try {
             val obj = JSONObject(raw)
             val statusObj = obj.optJSONObject("status") ?: return null
-            val usageObj = obj.optJSONObject("usage") ?: return null
+            // 强制剥离 roomName，避免外部/历史脏数据把宿舍标识带入 UI（P2）。
+            val status = ElectricityStatus.from(statusObj).copy(roomName = "")
+            val usageObj = if (obj.isNull("usage")) null else obj.optJSONObject("usage")
+            if (usageObj == null && !status.isQydkcz) return null
             ElectricityReport(
-                // 强制剥离 roomName，避免外部/历史脏数据把宿舍标识带入 UI（P2）。
-                status = ElectricityStatus.from(statusObj).copy(roomName = ""),
-                usage = ElectricityUsage.from(usageObj),
+                status = status,
+                usage = usageObj?.let { ElectricityUsage.from(it) },
             )
         } catch (e: Exception) {
             null

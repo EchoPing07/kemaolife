@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.CampusState
+import com.github.echoping07.kemaolife.data.Credentials
 import com.github.echoping07.kemaolife.data.UiStyle
 import com.github.echoping07.kemaolife.ui.kit.OverlayScope
 import com.github.echoping07.kemaolife.ui.kit.StyleBottomSheet
@@ -157,6 +158,8 @@ internal fun ProbeSheet(
             } else {
                 emptyList()
             }
+            val isQydkczDetail = result?.report?.status?.isQydkcz == true ||
+                result?.detail?.get("provider") == Credentials.ELECTRICITY_PROVIDER_QYDKCZ
             AnimatedVisibility(
                 visible = detailEntries.isNotEmpty(),
                 enter = if (motionEnabled) {
@@ -170,7 +173,7 @@ internal fun ProbeSheet(
                     ExitTransition.None
                 },
             ) {
-                ProbeDetailList(entries = detailEntries)
+                ProbeDetailList(entries = detailEntries, isQydkcz = isQydkczDetail)
             }
         }
 
@@ -232,7 +235,10 @@ internal fun ProbeSheet(
 }
 
 @Composable
-private fun ProbeDetailList(entries: List<Map.Entry<String, String>>) {
+private fun ProbeDetailList(
+    entries: List<Map.Entry<String, String>>,
+    isQydkcz: Boolean,
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -257,7 +263,7 @@ private fun ProbeDetailList(entries: List<Map.Entry<String, String>>) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         MiuixText(
-                            text = probeFieldLabel(key),
+                            text = probeFieldLabel(key, isQydkcz),
                             style = MiuixTheme.textStyles.body2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -297,7 +303,7 @@ private fun ProbeDetailList(entries: List<Map.Entry<String, String>>) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = probeFieldLabel(key),
+                                text = probeFieldLabel(key, isQydkcz),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -514,6 +520,11 @@ private fun ProbeStatusBanner(
 private fun probeFieldValue(key: String, value: String): String {
     if (value.isBlank()) return "—"
     return when (key) {
+        "provider" -> if (value.equals(Credentials.ELECTRICITY_PROVIDER_QYDKCZ, ignoreCase = true)) {
+            stringResource(R.string.electricity_provider_qydkcz_full)
+        } else {
+            stringResource(R.string.electricity_provider_wanxiao_full)
+        }
         "state" -> campusStateLabel(CampusState.from(value))
         "syncedAt", "collectedAt", "checkedAt" -> shortStamp(value)
         "week1Monday", "dataUntil" -> if (value.length == 10) prettyDate(value) else value
@@ -523,14 +534,18 @@ private fun probeFieldValue(key: String, value: String): String {
 
 /** probe 回报字段 → 中文标签；未知字段原样显示，方便上游加字段时不用改客户端。 */
 @Composable
-private fun probeFieldLabel(key: String): String = when (key) {
+private fun probeFieldLabel(key: String, isQydkcz: Boolean = false): String = when (key) {
     "syncedAt" -> stringResource(R.string.probe_field_synced_at)
     "week1Monday" -> stringResource(R.string.probe_field_week1)
     "lastWeek" -> stringResource(R.string.probe_field_last_week)
     "lessonCount" -> stringResource(R.string.probe_field_lesson_count)
+    "provider" -> stringResource(R.string.probe_field_provider)
     "balance" -> stringResource(R.string.probe_field_balance)
     "unit" -> stringResource(R.string.probe_field_unit)
-    "collectedAt" -> stringResource(R.string.data_collected_at_plain)
+    "meterStatus" -> stringResource(R.string.probe_field_meter_status)
+    "collectedAt" -> stringResource(
+        if (isQydkcz) R.string.data_queried_at_plain else R.string.data_collected_at_plain,
+    )
     "estimatedDays" -> stringResource(R.string.metric_estimated_days)
     "monthUse" -> stringResource(R.string.metric_month_usage)
     "dataUntil" -> stringResource(R.string.probe_field_data_until)

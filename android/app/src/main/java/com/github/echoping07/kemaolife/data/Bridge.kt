@@ -38,6 +38,7 @@ class Bridge(private val context: Context) {
         credentials: Credentials,
         resetSnapshot: Boolean = false,
         requestLog: Boolean = false,
+        resetElectricitySession: Boolean = false,
         resetLibrarySnapshot: Boolean = false,
         resetLibrarySession: Boolean = false,
     ): Envelope =
@@ -45,16 +46,24 @@ class Bridge(private val context: Context) {
             // 时区必须由 Kotlin 传入：Go 在 Android 上找不到系统的 zoneinfo 目录，
             // time.Local 会退化成 UTC，导致所有时间戳差 8 小时（见 android/README.md）。
             val zone = java.util.TimeZone.getDefault()
+            val separateElectricityAuth = !credentials.electricityInheritEducation
             val config = JSONObject()
                 .put("cacheDir", cacheDir().absolutePath)
                 .put("studentId", credentials.studentId)
                 .put("eduPassword", credentials.eduPassword)
                 .put("customerCode", credentials.customerCode)
-                // 空串 = 继承教务学号（Go 侧 Config.ElectricityStudent() 回落 StudentID）。
+                .put("electricityProvider", credentials.normalizedElectricityProvider)
+                .put("electricitySeparateAuth", separateElectricityAuth)
+                // 开启继承时传空串 + electricitySeparateAuth=false；关闭继承绝不回落教务密码（docs/contract.md §6.2）。
                 .put(
                     "electricityStudentId",
-                    if (credentials.electricityInheritEducation) "" else credentials.electricityStudentId,
+                    if (separateElectricityAuth) credentials.electricityStudentId else "",
                 )
+                .put(
+                    "electricityPassword",
+                    if (separateElectricityAuth) credentials.electricityPassword else "",
+                )
+                .put("electricityRoom", credentials.electricityRoom)
                 .put("libraryUser", credentials.libraryUser)
                 .put("libraryPassword", credentials.libraryPassword)
                 .put("campusUser", credentials.campusUser)
@@ -63,6 +72,7 @@ class Bridge(private val context: Context) {
                 .put("timeZone", zone.id)
                 .put("timeZoneOffsetSeconds", zone.getOffset(System.currentTimeMillis()) / 1000)
                 .put("resetSnapshot", resetSnapshot)
+                .put("resetElectricitySession", resetElectricitySession)
                 .put("resetLibrarySnapshot", resetLibrarySnapshot)
                 .put("resetLibrarySession", resetLibrarySession)
                 // 请求记录开关：只用于「恢复上次打开的状态」，关闭一律走 log.enable。

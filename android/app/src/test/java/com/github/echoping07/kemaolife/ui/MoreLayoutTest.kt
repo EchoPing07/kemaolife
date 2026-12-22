@@ -2,7 +2,11 @@ package com.github.echoping07.kemaolife.ui
 
 import com.github.echoping07.kemaolife.data.CampusState
 import com.github.echoping07.kemaolife.data.CampusStatus
+import com.github.echoping07.kemaolife.data.Credentials
 import com.github.echoping07.kemaolife.data.DayUsage
+import com.github.echoping07.kemaolife.data.ElectricityReport
+import com.github.echoping07.kemaolife.data.ElectricityStatus
+import com.github.echoping07.kemaolife.data.ElectricityUsage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -158,6 +162,30 @@ class MoreLayoutTest {
         assertFalse(shouldShowCampusActionRow(CampusState.ONLINE, skipped = true))
         assertFalse(shouldShowCampusActionRow(CampusState.OFFLINE, skipped = false))
         assertFalse(shouldShowCampusActionRow(null, skipped = false))
+    }
+
+    @Test
+    fun `electricity balance only mode triggers for qydkcz or null usage`() {
+        val wanxiao = ElectricityReport(
+            status = ElectricityStatus(
+                roomName = "",
+                balance = 30.0,
+                unit = "度",
+                collectedAt = "2026-12-22T12:00:00+08:00",
+                dailyAvg = 3.0,
+                estimatedDays = 10,
+                provider = Credentials.ELECTRICITY_PROVIDER_WANXIAO,
+            ),
+            usage = ElectricityUsage("2026-12", 20.0, "2026-12-21", emptyList()),
+        )
+        assertFalse(isElectricityBalanceOnly(wanxiao))
+        assertTrue(isElectricityBalanceOnly(wanxiao.copy(usage = null)))
+
+        val qydkcz = wanxiao.copy(
+            status = wanxiao.status.copy(provider = Credentials.ELECTRICITY_PROVIDER_QYDKCZ),
+            usage = null,
+        )
+        assertTrue(isElectricityBalanceOnly(qydkcz))
     }
 
     @Test

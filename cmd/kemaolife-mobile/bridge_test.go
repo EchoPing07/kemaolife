@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EchoPing07/kemaolife/internal/app"
 	"github.com/EchoPing07/kemaolife/internal/core"
 	"github.com/EchoPing07/kemaolife/internal/core/classroom"
 	"github.com/EchoPing07/kemaolife/internal/core/grades"
@@ -1530,5 +1531,227 @@ func TestInitResetSnapshotClearsClassroomAndTenSkills(t *testing.T) {
 	}
 	if _, err := tenskills.LoadSession(s2.deps.Store); !errors.Is(err, core.ErrKeyNotFound) {
 		t.Errorf("sxqn/session 应已清除, got err=%v", err)
+	}
+}
+
+// 7–10 栋电费（qydkcz）：DualStackHTTP 注入 + 日志联动 + electricity.report / probe（usage=null、脱敏）+ 独立认证不混用教务密码。
+func TestQydkczElectricityReportProbeAndDualStackLog(t *testing.T) {
+	resetRequestLog(t)
+	var srv *httptest.Server
+	var loginHits, queryHits atomic.Int32
+	var gotUser, gotPass, gotRoom string
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/rump_frontend/login/", func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "my_client_ticket", Value: "init-ticket", Path: "/"})
+		fmt.Fprintf(w, `<html><body><a id="url" href="%s/cas/login">jump</a></body></html>`, srv.URL)
+	})
+	mux.HandleFunc("/cas/login", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Encoding", "")
+			fmt.Fprintf(w, `<form action="%s/cas/login"><input name="signupInputUserName"/><input name="signupInputPassword"/><input type="hidden" name="lt" value="LT-1"/></form>`, srv.URL)
+			return
+		}
+		loginHits.Add(1)
+		_ = r.ParseForm()
+		gotUser = r.Form.Get("signupInputUserName")
+		gotPass = r.Form.Get("signupInputPassword")
+		http.Redirect(w, r, srv.URL+"/rump_frontend/loginFromCas/?ticket=ST-QY1", http.StatusFound)
+	})
+	mux.HandleFunc("/rump_frontend/loginFromCas/", func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "my_client_ticket", Value: "authed-ticket", Path: "/"})
+		http.Redirect(w, r, "https://open.weixin.qq.com/connect/oauth2/authorize", http.StatusFound)
+	})
+	mux.HandleFunc("/kddz/electricmeterpost/electricMeterQuery", func(w http.ResponseWriter, r *http.Request) {
+		queryHits.Add(1)
+		c, err := r.Cookie("my_client_ticket")
+		if err != nil || c.Value != "authed-ticket" {
+			http.Redirect(w, r, "/rump_frontend/login/", http.StatusFound)
+			return
+		}
+		_ = r.ParseForm()
+		gotRoom = r.Form.Get("electricUserUid")
+		fmt.Fprint(w, `{"code":0,"msg":"ok","data":{"querycode":"1","querymsg":"ok","shengyu":"42.50","zhuangtai":"正常"}}`)
+	})
+	srv = httptest.NewServer(mux)
+	defer srv.Close()
+
+	// 关闭继承但独立密码为空：绝不能回落教务密码（docs/contract.md §6.2 / §7.3）。
+	sMissingPass := testSession(t, initConfig{
+		StudentID:               "<教务学号>",
+		EduPassword:             "<教务密码>",
+		ElectricityProvider:     model.ElectricityProviderQydkcz,
+		ElectricitySeparateAuth: true,
+		ElectricityStudentID:    "<电费学号>",
+		ElectricityPassword:     "",
+		ElectricityRoom:         "<楼栋>-<房间>",
+	})
+	sMissingPass.deps.QydkczBaseURL = srv.URL
+	missingEnv := decode(t, Call(`{"op":"electricity.report"}`))
+	if missingEnv["ok"] != false || int(missingEnv["error"].(map[string]any)["code"].(float64)) != 3001 {
+		t.Fatalf("独立认证缺密码绝不能混用教务密码，应回 3001: %v", missingEnv)
+	}
+	if loginHits.Load() != 0 {
+		t.Fatalf("缺独立密码不应发起任何登录请求: hits=%d", loginHits.Load())
+	}
+
+	// 完整独立认证 + 开启日志：经真实 DualStackHTTP 发出请求，验证 log.enable 作用于 DualStackHTTP。
+	s := testSession(t, initConfig{
+		StudentID:               "<教务学号>",
+		EduPassword:             "<教务密码>",
+		ElectricityProvider:     model.ElectricityProviderQydkcz,
+		ElectricitySeparateAuth: true,
+		ElectricityStudentID:    "<电费学号>",
+		ElectricityPassword:     "<电费密码>",
+		ElectricityRoom:         "<楼栋>-<房间>",
+	})
+	if s.dualStackDoer == nil || s.deps.DualStackHTTP != s.dualStackDoer {
+		t.Fatalf("Init 必须注入 DualStackHTTP")
+	}
+	s.deps.QydkczBaseURL = srv.URL
+	decode(t, Call(`{"op":"log.enable","enabled":true}`))
+
+	// 传 month 在 qydkcz 下报 1001。
+	monthEnv := decode(t, Call(`{"op":"electricity.report","month":"2026-11"}`))
+	if monthEnv["ok"] != false || int(monthEnv["error"].(map[string]any)["code"].(float64)) != 1001 {
+		t.Fatalf("qydkcz 传 month 应回 1001: %v", monthEnv)
+	}
+
+	// electricity.report 成功，usage 为 null，使用独立凭据。
+	repEnv := decode(t, Call(`{"op":"electricity.report"}`))
+	if repEnv["ok"] != true {
+		t.Fatalf("qydkcz electricity.report 失败: %v", repEnv)
+	}
+	if gotUser != "<电费学号>" || gotPass != "<电费密码>" || gotRoom != "<楼栋>-<房间>" {
+		t.Errorf("凭据/房间号不对: user=%q pass=%q room=%q", gotUser, gotPass, gotRoom)
+	}
+	repData := repEnv["data"].(map[string]any)
+	if repData["usage"] != nil {
+		t.Errorf("qydkcz usage 必须为 null, got %v", repData["usage"])
+	}
+	st := repData["status"].(map[string]any)
+	if st["provider"] != "qydkcz" || st["balance"] != 42.5 || st["meterStatus"] != "正常" {
+		t.Errorf("qydkcz status = %v", st)
+	}
+
+	// 验证 DualStackHTTP 请求已被 log.list 捕获。
+	logList := decode(t, Call(`{"op":"log.list"}`))
+	if count := int(logList["data"].(map[string]any)["count"].(float64)); count == 0 {
+		t.Errorf("DualStackHTTP 请求未被 log.enable 记录: %v", logList)
+	}
+
+	// electricity.probe 复用已有会话（不再登录），detail 白名单不含房间号且不输出 estimatedDays，report.usage 为 null。
+	probeEnv := decode(t, Call(`{"op":"electricity.probe"}`))
+	if probeEnv["ok"] != true {
+		t.Fatalf("qydkcz electricity.probe 外层应 ok:true: %v", probeEnv)
+	}
+	probeData := probeEnv["data"].(map[string]any)
+	if probeData["ok"] != true {
+		t.Fatalf("qydkcz electricity.probe 应成功: %v", probeData)
+	}
+	if loginHits.Load() != 1 || queryHits.Load() != 2 {
+		t.Errorf("应复用 qydkcz 会话: loginHits=%d queryHits=%d", loginHits.Load(), queryHits.Load())
+	}
+	detail := probeData["detail"].(map[string]any)
+	if detail["provider"] != "qydkcz" || detail["balance"] != 42.5 || detail["meterStatus"] != "正常" {
+		t.Errorf("probe detail = %v", detail)
+	}
+	if _, hasDays := detail["estimatedDays"]; hasDays {
+		t.Errorf("qydkcz probe detail 不应包含 estimatedDays: %v", detail)
+	}
+	detailJSON, _ := json.Marshal(detail)
+	if strings.Contains(string(detailJSON), "<楼栋>") || strings.Contains(string(detailJSON), "roomName") || strings.Contains(string(detailJSON), "roomVerify") {
+		t.Errorf("probe detail 泄露宿舍隐私: %s", detailJSON)
+	}
+	probeReport := probeData["report"].(map[string]any)
+	if probeReport["usage"] != nil {
+		t.Errorf("probe report.usage 应为 null: %v", probeReport)
+	}
+	probeStatus := probeReport["status"].(map[string]any)
+	if probeStatus["roomName"] != "" || probeStatus["roomVerify"] != "已脱敏" {
+		t.Errorf("probe report.status 未脱敏: %v", probeStatus)
+	}
+}
+
+// resetSnapshot=true 与 resetElectricitySession=true 清理 electricity/qydkcz_session 语义校验。
+func TestInitResetElectricitySession(t *testing.T) {
+	dir := filepath.ToSlash(t.TempDir())
+	resetTimeZoneForTest()
+	t.Cleanup(func() { resetTimeZoneForTest() })
+
+	first, _ := json.Marshal(initConfig{CacheDir: dir})
+	if env := decode(t, Init(string(first))); env["ok"] != true {
+		t.Fatalf("Init 失败: %v", env)
+	}
+	s := currentSession()
+	if err := timetable.SaveSnapshot(s.deps.Store, &timetable.Snapshot{
+		Version:     timetable.SnapshotVersion,
+		SyncedAt:    time.Date(2026, 12, 10, 12, 0, 0, 0, time.Local),
+		Week1Monday: model.Date{Year: 2026, Month: 8, Day: 31},
+		SlotTimes:   []string{"08:30~10:00"},
+		LastWeek:    16,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.deps.Store.Put(app.QydkczSessionKey, []byte(`{"version":1,"ticket":"t1"}`)); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. 仅 resetElectricitySession=true：清电费会话，保留课表快照。
+	onlyElec, _ := json.Marshal(initConfig{CacheDir: dir, ResetElectricitySession: true})
+	if env := decode(t, Init(string(onlyElec))); env["ok"] != true {
+		t.Fatalf("resetElectricitySession Init 失败: %v", env)
+	}
+	s2 := currentSession()
+	if _, err := s2.deps.Store.Get(app.QydkczSessionKey); !errors.Is(err, core.ErrKeyNotFound) {
+		t.Errorf("resetElectricitySession 应删除 qydkcz_session, got err=%v", err)
+	}
+	if weekEnv := decode(t, Call(`{"op":"timetable.week","week":1}`)); weekEnv["ok"] != true {
+		t.Errorf("resetElectricitySession 不应删除课表快照: %v", weekEnv)
+	}
+
+	// 2. resetSnapshot=true：同时删除 qydkcz_session。
+	if err := s2.deps.Store.Put(app.QydkczSessionKey, []byte(`{"version":1,"ticket":"t2"}`)); err != nil {
+		t.Fatal(err)
+	}
+	allReset, _ := json.Marshal(initConfig{CacheDir: dir, ResetSnapshot: true})
+	if env := decode(t, Init(string(allReset))); env["ok"] != true {
+		t.Fatalf("resetSnapshot Init 失败: %v", env)
+	}
+	s3 := currentSession()
+	if _, err := s3.deps.Store.Get(app.QydkczSessionKey); !errors.Is(err, core.ErrKeyNotFound) {
+		t.Errorf("resetSnapshot 应同步删除 qydkcz_session, got err=%v", err)
+	}
+}
+
+// electricity.alert 透传 status.provider="qydkcz"：正文为「查询于 <时间>」，不含「电表约 1 天延迟」且不泄露 roomName。
+func TestElectricityAlertOpQydkczProviderCopy(t *testing.T) {
+	saved := time.Local
+	resetTimeZoneForTest()
+	t.Cleanup(func() {
+		time.Local = saved
+		resetTimeZoneForTest()
+	})
+	testSession(t, initConfig{TimeZone: "Asia/Shanghai", TimeZoneOffsetSeconds: 8 * 3600})
+
+	env := decode(t, Call(`{
+		"op":"electricity.alert",
+		"mode":"balance",
+		"balanceThreshold":10,
+		"status":{"provider":"qydkcz","roomName":"<楼栋>-<房间>","balance":6.5,"unit":"度","collectedAt":"2026-11-06T22:48:42+08:00"}
+	}`))
+	if env["ok"] != true {
+		t.Fatalf("qydkcz electricity.alert 失败: %v", env)
+	}
+	data := env["data"].(map[string]any)
+	if data["notify"] != true || data["reason"] != "balance" {
+		t.Fatalf("低于阈值应触发余额提醒: %v", data)
+	}
+	body, _ := data["body"].(string)
+	if !strings.Contains(body, "查询于 2026-11-06 22:48") {
+		t.Errorf("qydkcz 通知正文应写「查询于」: %q", body)
+	}
+	if strings.Contains(body, "1 天延迟") || strings.Contains(body, "数据截至") || strings.Contains(body, "<楼栋>") {
+		t.Errorf("qydkcz 通知正文不得含延迟提示或房间号: %q", body)
 	}
 }

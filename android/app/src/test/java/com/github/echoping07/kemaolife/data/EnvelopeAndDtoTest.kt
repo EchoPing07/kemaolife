@@ -68,10 +68,93 @@ class EnvelopeAndDtoTest {
         )
         assertNull(report.status.dailyAvg)
         assertNull(report.status.estimatedDays)
+        assertEquals(Credentials.ELECTRICITY_PROVIDER_WANXIAO, report.status.normalizedProvider)
+        assertFalse(report.status.isQydkcz)
         assertEquals(35.99, report.status.balance, 1e-9)
         assertEquals("2026-11-04T22:41:37+08:00", report.status.collectedAt)
-        assertEquals(2, report.usage.days.size)
-        assertEquals("2026-11-03", report.usage.days[0].date)
+        val usage = requireNotNull(report.usage)
+        assertEquals(2, usage.days.size)
+        assertEquals("2026-11-03", usage.days[0].date)
+    }
+
+    @Test
+    fun `7-10 栋 qydkcz 电费报告投影兼容 usage 为 null 与 provider`() {
+        val report = ElectricityReport.from(
+            JSONObject(
+                """{"status":{"provider":"qydkcz","roomName":"","roomVerify":"已脱敏",
+                   "balance":18.75,"unit":"度","businessType":0,"meterStatus":"正常",
+                   "collectedAt":"2026-12-22T20:00:00+08:00","todayUse":null,"dailyAvg":null,"estimatedDays":null},
+                   "usage":null}""",
+            ),
+        )
+        assertTrue(report.status.isQydkcz)
+        assertEquals(Credentials.ELECTRICITY_PROVIDER_QYDKCZ, report.status.normalizedProvider)
+        assertEquals(18.75, report.status.balance, 1e-9)
+        assertEquals("正常", report.status.meterStatus)
+        assertNull(report.usage)
+        assertNull(report.status.todayUse)
+        assertNull(report.status.dailyAvg)
+        assertNull(report.status.estimatedDays)
+    }
+
+    @Test
+    fun `凭据分域与 7-10 栋配置完整性及零迁移兼容`() {
+        // 老存档缺 provider / password / room：零迁移归为 wanxiao + 继承。
+        val legacy = CredentialStore.parseFromJson(
+            JSONObject("""{"studentId":"<学号>","eduPassword":"<密码>"}"""),
+        )
+        assertEquals(Credentials.ELECTRICITY_PROVIDER_WANXIAO, legacy.normalizedElectricityProvider)
+        assertFalse(legacy.isQydkcz)
+        assertTrue(legacy.electricityInheritEducation)
+        assertTrue(legacy.hasCompleteElectricityConfig)
+
+        // 7–10 栋继承教务：需学号 + 教务密码 + 房间号。
+        val qyInheritIncomplete = Credentials(
+            studentId = "<学号>",
+            eduPassword = "<密码>",
+            electricityProvider = Credentials.ELECTRICITY_PROVIDER_QYDKCZ,
+            electricityInheritEducation = true,
+            electricityRoom = "",
+        )
+        assertFalse(qyInheritIncomplete.hasCompleteElectricityConfig)
+        val qyInheritComplete = qyInheritIncomplete.copy(electricityRoom = "<楼栋>-<房间>")
+        assertTrue(qyInheritComplete.hasCompleteElectricityConfig)
+        assertEquals("<学号>", qyInheritComplete.electricityAccount)
+        assertEquals("<密码>", qyInheritComplete.electricityEffectivePassword)
+
+        // 7–10 栋关闭继承：绝不回落教务密码。
+        val qyOwnNoPass = Credentials(
+            studentId = "<教务学号>",
+            eduPassword = "<教务密码>",
+            electricityProvider = Credentials.ELECTRICITY_PROVIDER_QYDKCZ,
+            electricityInheritEducation = false,
+            electricityStudentId = "<电费学号>",
+            electricityPassword = "",
+            electricityRoom = "<楼栋>-<房间>",
+        )
+        assertEquals("<电费学号>", qyOwnNoPass.electricityAccount)
+        assertEquals("", qyOwnNoPass.electricityEffectivePassword)
+        assertFalse(qyOwnNoPass.hasCompleteElectricityConfig)
+
+        // mergeForSave：独立模式下密码留空保留旧独立密码；切回继承时清空独立学号与独立密码。
+        val prevOwn = qyOwnNoPass.copy(electricityPassword = "<电费密码>")
+        val keptOwn = CredentialStore.mergeForSave(
+            next = prevOwn.copy(electricityPassword = "", electricityRoom = " <楼栋>-<新房间> "),
+            previous = prevOwn,
+        )
+        assertEquals("<电费密码>", keptOwn.electricityPassword)
+        assertEquals("<楼栋>-<新房间>", keptOwn.electricityRoom)
+
+        val backToInherit = CredentialStore.mergeForSave(
+            next = prevOwn.copy(electricityInheritEducation = true),
+            previous = prevOwn,
+        )
+        assertEquals("", backToInherit.electricityStudentId)
+        assertEquals("", backToInherit.electricityPassword)
+
+        // JSON 往返保留全部新字段。
+        val roundTrip = CredentialStore.parseFromJson(CredentialStore.serializeToJson(prevOwn))
+        assertEquals(prevOwn, roundTrip)
     }
 
     @Test

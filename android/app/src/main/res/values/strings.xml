@@ -49,6 +49,8 @@
     <string name="data_stale_short">离线 · %1$s</string>
     <string name="data_collected_at">数据截至 %1$s</string>
     <string name="data_collected_at_plain">数据截至</string>
+    <string name="data_queried_at">查询于 %1$s</string>
+    <string name="data_queried_at_plain">查询时间</string>
 
     <!-- 速览页与服务页身份码卡片。 -->
     <string name="section_today">今日课表</string>
@@ -87,7 +89,8 @@
     <string name="setup_missing_title">还没有配置账号</string>
     <string name="setup_missing_body">填写学号与密码后才能查询课表与电费。</string>
     <string name="setup_missing_education">课表需要教务学号与密码，电费可在设置里单独配置。</string>
-    <string name="setup_missing_electricity">电费需要学号，可在设置 → 电费里填写或打开「继承教务信息」。</string>
+    <string name="setup_missing_electricity">电费需要学号，可在设置 → 电费里填写或打开「继承教务账号与密码」。</string>
+    <string name="setup_missing_electricity_qydkcz">7–10 栋电费需要学号、密码与房间号，请在设置 → 电费里完成配置。</string>
     <string name="setup_missing_action">去填写</string>
 
     <string name="campusnet_online">已在线</string>
@@ -112,8 +115,10 @@
     <string name="settings_group_advanced">高级</string>
     <string name="settings_not_configured">尚未配置</string>
     <string name="settings_edu_configured">教务账号已配置</string>
-    <string name="settings_electricity_inherited">继承教务学号</string>
-    <string name="settings_electricity_own_account">使用独立学号</string>
+    <string name="settings_electricity_inherited">1–6 / 11 栋 · 继承教务</string>
+    <string name="settings_electricity_own_account">1–6 / 11 栋 · 独立学号</string>
+    <string name="settings_electricity_qydkcz_inherited">7–10 栋 · 继承教务</string>
+    <string name="settings_electricity_qydkcz_own_account">7–10 栋 · 独立账号</string>
     <string name="settings_library_configured">图书馆账号已配置</string>
     <string name="settings_campus_configured">校园网账号已配置</string>
     <string name="action_back">返回</string>
@@ -228,10 +233,25 @@
     <string name="field_campus_password">校园网密码</string>
     <string name="field_campus_fingerprint">浏览器指纹</string>
     <string name="field_optional">选填</string>
-    <string name="field_inherit_edu">继承教务信息</string>
+    <string name="field_electricity_provider">宿舍楼栋</string>
+    <string name="field_electricity_provider_hint">1–6 栋 / 11 栋走完美校园，7–10 栋走清远电控</string>
+    <string name="electricity_provider_wanxiao">1–6 栋 / 11 栋</string>
+    <string name="electricity_provider_qydkcz">7–10 栋</string>
+    <string name="electricity_provider_wanxiao_full">1–6 栋 / 11 栋（完美校园）</string>
+    <string name="electricity_provider_qydkcz_full">7–10 栋（清远电控）</string>
+    <string name="field_inherit_edu">继承教务账号与密码</string>
     <string name="field_inherit_edu_hint">打开时电费直接使用教务学号，关闭后可单独填写。</string>
+    <string name="field_inherit_edu_hint_qydkcz">打开时复用教务学号与密码；关闭后需填写独立的电费学号与密码，不会混用教务密码。</string>
     <string name="field_inherit_edu_value">当前使用教务学号</string>
+    <string name="field_inherit_edu_qydkcz_ready">当前复用教务学号与密码</string>
+    <string name="field_inherit_edu_missing_qydkcz">尚未在「设置 → 教务」填齐学号与密码，请先前往配置或关闭上方继承开关单独填写。</string>
     <string name="field_electricity_student_id">电费学号</string>
+    <string name="field_electricity_password">电费密码</string>
+    <string name="field_electricity_password_hint">填写 7–10 栋统一认证密码</string>
+    <string name="field_electricity_room">宿舍房间号</string>
+    <string name="field_electricity_room_placeholder">例如 7-1001</string>
+    <string name="field_electricity_room_hint">例如 7-1001（格式为楼栋-房间号）</string>
+    <string name="alert_balance_threshold_hint_qydkcz">7–10 栋仅支持按剩余电量阈值提醒，低于或等于该值时通知（默认 %1$s 度）</string>
     <string name="notification_channel_electricity_name">电费提醒</string>
     <string name="notification_channel_electricity_desc">宿舍电费低于设定阈值时发送通知</string>
     <string name="field_electricity_alert">低电费通知</string>
@@ -279,8 +299,10 @@
     <string name="probe_field_week1">第 1 周周一</string>
     <string name="probe_field_last_week">最后一周</string>
     <string name="probe_field_lesson_count">课程条目</string>
+    <string name="probe_field_provider">电费体系</string>
     <string name="probe_field_balance">余额</string>
     <string name="probe_field_unit">单位</string>
+    <string name="probe_field_meter_status">电表状态</string>
     <string name="probe_field_data_until">用量截至</string>
     <string name="probe_field_day_count">用量天数</string>
     <string name="probe_field_state">探测状态</string>

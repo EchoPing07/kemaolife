@@ -347,7 +347,9 @@ private fun MoreScreenMiuix(
     val pageBackdrop = rememberKitBackdrop(enabled = blurActive, backgroundColor = surfaceColor)
     val useBlur = blurActive && pageBackdrop != null
     val scrollBehavior = MiuixScrollBehavior()
-    val missingCredentials = state.credentials.studentId.isBlank() || state.credentials.electricityAccount.isBlank()
+    val missingEducation = state.credentials.studentId.isBlank()
+    val missingElectricity = !state.credentials.hasCompleteElectricityConfig
+    val missingCredentials = missingEducation || missingElectricity
 
     MiuixScaffold(
         modifier = Modifier.fillMaxSize(),
@@ -397,8 +399,9 @@ private fun MoreScreenMiuix(
                 if (missingCredentials) {
                     item(key = "miuix_setup_missing", contentType = "setup") {
                         MiuixSetupSection(
-                            missingEducation = state.credentials.studentId.isBlank(),
-                            missingElectricity = state.credentials.electricityAccount.isBlank(),
+                            missingEducation = missingEducation,
+                            missingElectricity = missingElectricity,
+                            isQydkcz = state.credentials.isQydkcz,
                             onGoSettings = onGoSettings,
                         )
                     }
@@ -458,6 +461,7 @@ private fun MoreScreenMiuix(
 private fun MiuixSetupSection(
     missingEducation: Boolean,
     missingElectricity: Boolean,
+    isQydkcz: Boolean,
     onGoSettings: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -473,6 +477,7 @@ private fun MiuixSetupSection(
                 text = when {
                     missingEducation && missingElectricity -> stringResource(R.string.setup_missing_body)
                     missingEducation -> stringResource(R.string.setup_missing_education)
+                    isQydkcz -> stringResource(R.string.setup_missing_electricity_qydkcz)
                     else -> stringResource(R.string.setup_missing_electricity)
                 },
                 style = MiuixTheme.textStyles.body2,
@@ -731,7 +736,12 @@ private fun MiuixElectricitySection(
 
                 else -> {
                     val status = report.status
-                    Row(verticalAlignment = Alignment.Bottom) {
+                    val usage = report.usage
+                    val balanceOnly = isElectricityBalanceOnly(report)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
                         AnimatedContent(
                             targetState = formatNumber(status.balance),
                             transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
@@ -751,95 +761,129 @@ private fun MiuixElectricitySection(
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(bottom = 5.dp),
                         )
+                        if (balanceOnly && status.meterStatus.isNotBlank()) {
+                            Spacer(Modifier.weight(1f))
+                            Box(
+                                modifier = Modifier
+                                    .padding(bottom = 4.dp)
+                                    .squircleBackground(
+                                        color = MiuixTheme.colorScheme.secondaryContainer,
+                                        cornerRadius = 8.dp,
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            ) {
+                                MiuixText(
+                                    text = status.meterStatus,
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
+                        }
                     }
 
-                    // 「数据截至」必须出现：电表约有 1 天延迟，不能当实时值（docs/privacy.md §5）。
+                    // 1–6 / 11 栋写「数据截至」（电表约 1 天延迟）；7–10 栋写「查询于」（实时查询，无延迟）。
                     if (status.collectedAt.isNotBlank()) {
                         Spacer(Modifier.height(6.dp))
+                        val pillBg = if (balanceOnly) {
+                            MiuixTheme.colorScheme.secondaryContainer
+                        } else {
+                            semantic.warningContainer
+                        }
+                        val pillFg = if (balanceOnly) {
+                            MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        } else {
+                            semantic.onWarningContainer
+                        }
                         Row(
                             modifier = Modifier
-                                .squircleBackground(color = semantic.warningContainer, cornerRadius = 8.dp)
+                                .squircleBackground(color = pillBg, cornerRadius = 8.dp)
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             MiuixIcon(
                                 imageVector = TabIcons.Clock,
                                 contentDescription = null,
-                                tint = semantic.onWarningContainer,
+                                tint = pillFg,
                                 modifier = Modifier.size(13.dp),
                             )
                             Spacer(Modifier.width(4.dp))
                             MiuixText(
-                                text = stringResource(R.string.data_collected_at, shortStamp(status.collectedAt)),
+                                text = stringResource(
+                                    if (balanceOnly) R.string.data_queried_at else R.string.data_collected_at,
+                                    shortStamp(status.collectedAt),
+                                ),
                                 style = MiuixTheme.textStyles.footnote2,
                                 fontWeight = FontWeight.SemiBold,
-                                color = semantic.onWarningContainer,
+                                color = pillFg,
                             )
                         }
                     }
 
-                    Spacer(Modifier.height(14.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        MiuixMetricTile(
-                            label = stringResource(R.string.metric_estimated_days),
-                            value = status.estimatedDays?.let { stringResource(R.string.days_value, it) }
-                                ?: stringResource(R.string.value_unknown),
-                            modifier = Modifier.weight(1f),
-                        )
-                        MiuixMetricTile(
-                            label = stringResource(R.string.metric_month_usage),
-                            value = stringResource(R.string.usage_value, formatNumber(report.usage.monthUse), unit),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-
-                    if (status.todayUse != null) {
-                        Spacer(Modifier.height(10.dp))
-                        MiuixText(
-                            text = stringResource(
-                                R.string.electricity_today_value,
-                                formatNumber(status.todayUse),
-                                unit,
-                            ),
-                            style = MiuixTheme.textStyles.footnote1,
-                            fontWeight = FontWeight.Medium,
-                            color = MiuixTheme.colorScheme.onBackground,
-                        )
-                    }
-
-                    if (status.dailyAvg != null) {
-                        Spacer(Modifier.height(if (status.todayUse != null) 2.dp else 10.dp))
-                        MiuixText(
-                            text = stringResource(R.string.daily_avg, formatNumber(status.dailyAvg), unit),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-
-                    if (report.usage.dataUntil.isNotBlank()) {
-                        Spacer(Modifier.height(2.dp))
-                        MiuixText(
-                            text = stringResource(R.string.usage_until, report.usage.dataUntil),
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-
-                    val sparkDays = remember(report.usage.days, status.todayUse, status.collectedAt) {
-                        appendTodayUsage(report.usage.days, status.todayUse, status.collectedAt)
-                    }
-                    val sparkTodayIndex = if (sparkDays.size > report.usage.days.size) sparkDays.lastIndex else -1
-                    if (sparkDays.isNotEmpty()) {
+                    if (!balanceOnly && usage != null) {
                         Spacer(Modifier.height(14.dp))
-                        UsageSparkline(
-                            days = sparkDays,
-                            barColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.42f),
-                            todayIndex = sparkTodayIndex,
-                            todayDotColor = MiuixTheme.colorScheme.primary,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            MiuixMetricTile(
+                                label = stringResource(R.string.metric_estimated_days),
+                                value = status.estimatedDays?.let { stringResource(R.string.days_value, it) }
+                                    ?: stringResource(R.string.value_unknown),
+                                modifier = Modifier.weight(1f),
+                            )
+                            MiuixMetricTile(
+                                label = stringResource(R.string.metric_month_usage),
+                                value = stringResource(R.string.usage_value, formatNumber(usage.monthUse), unit),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+
+                        if (status.todayUse != null) {
+                            Spacer(Modifier.height(10.dp))
+                            MiuixText(
+                                text = stringResource(
+                                    R.string.electricity_today_value,
+                                    formatNumber(status.todayUse),
+                                    unit,
+                                ),
+                                style = MiuixTheme.textStyles.footnote1,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onBackground,
+                            )
+                        }
+
+                        if (status.dailyAvg != null) {
+                            Spacer(Modifier.height(if (status.todayUse != null) 2.dp else 10.dp))
+                            MiuixText(
+                                text = stringResource(R.string.daily_avg, formatNumber(status.dailyAvg), unit),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+
+                        if (usage.dataUntil.isNotBlank()) {
+                            Spacer(Modifier.height(2.dp))
+                            MiuixText(
+                                text = stringResource(R.string.usage_until, usage.dataUntil),
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+
+                        val sparkDays = remember(usage.days, status.todayUse, status.collectedAt) {
+                            appendTodayUsage(usage.days, status.todayUse, status.collectedAt)
+                        }
+                        val sparkTodayIndex = if (sparkDays.size > usage.days.size) sparkDays.lastIndex else -1
+                        if (sparkDays.isNotEmpty()) {
+                            Spacer(Modifier.height(14.dp))
+                            UsageSparkline(
+                                days = sparkDays,
+                                barColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.42f),
+                                todayIndex = sparkTodayIndex,
+                                todayDotColor = MiuixTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
             }
@@ -1135,7 +1179,9 @@ private fun MoreScreenM3E(
     onShowMessage: (String) -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val missingCredentials = state.credentials.studentId.isBlank() || state.credentials.electricityAccount.isBlank()
+    val missingEducation = state.credentials.studentId.isBlank()
+    val missingElectricity = !state.credentials.hasCompleteElectricityConfig
+    val missingCredentials = missingEducation || missingElectricity
 
     // 若接入详情弹层打开期间校园网切回离线或详情变空，主动收起弹层避免空壳残留。
     LaunchedEffect(activeOverlay, state.campus) {
@@ -1189,8 +1235,9 @@ private fun MoreScreenM3E(
                 if (missingCredentials) {
                     item(key = "m3e_setup_missing", contentType = "setup") {
                         M3ESetupSection(
-                            missingEducation = state.credentials.studentId.isBlank(),
-                            missingElectricity = state.credentials.electricityAccount.isBlank(),
+                            missingEducation = missingEducation,
+                            missingElectricity = missingElectricity,
+                            isQydkcz = state.credentials.isQydkcz,
                             onGoSettings = onGoSettings,
                         )
                     }
@@ -1266,6 +1313,7 @@ private fun MoreScreenM3E(
 private fun M3ESetupSection(
     missingEducation: Boolean,
     missingElectricity: Boolean,
+    isQydkcz: Boolean,
     onGoSettings: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1283,6 +1331,7 @@ private fun M3ESetupSection(
                     text = when {
                         missingEducation && missingElectricity -> stringResource(R.string.setup_missing_body)
                         missingEducation -> stringResource(R.string.setup_missing_education)
+                        isQydkcz -> stringResource(R.string.setup_missing_electricity_qydkcz)
                         else -> stringResource(R.string.setup_missing_electricity)
                     },
                     style = MaterialTheme.typography.bodyMedium,
@@ -1564,15 +1613,8 @@ private fun M3EElectricitySection(
 
                 else -> {
                     val status = report.status
-                    val chartWindow = remember(report.usage.days, status.todayUse, status.collectedAt) {
-                        buildElectricityChartWindow(
-                            days = report.usage.days,
-                            maxDays = ELECTRICITY_CHART_WINDOW_DAYS,
-                            todayUse = status.todayUse,
-                            collectedAt = status.collectedAt,
-                        )
-                    }
-                    val hasBars = chartWindow.days.isNotEmpty()
+                    val usage = report.usage
+                    val balanceOnly = isElectricityBalanceOnly(report)
                     val outerCorner = KitM3EGroupMetrics.OuterCorner
                     val innerCorner = KitM3EGroupMetrics.InnerCorner
                     val boltShape = MaterialShapes.Cookie9Sided.toShape()
@@ -1592,201 +1634,350 @@ private fun M3EElectricitySection(
                         label = "m3eBoltBadgeScale",
                     )
 
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(MoreM3EBentoGap),
-                    ) {
-                        // 上半区：紧凑非对称 1 + 2 Bento 拼块（左主角剩余电量，右叠放可用天数与本月已用）。
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(IntrinsicSize.Min),
-                            horizontalArrangement = Arrangement.spacedBy(MoreM3EBentoGap),
+                    if (balanceOnly || usage == null) {
+                        // 7–10 栋（qydkcz）降级单卡：仅展示剩余电量、可选电表状态与「查询于 <时间>」，隐藏用量与趋势图。
+                        Surface(
+                            shape = RoundedCornerShape(outerCorner),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(
-                                    topStart = outerCorner,
-                                    topEnd = innerCorner,
-                                    bottomEnd = innerCorner,
-                                    bottomStart = if (hasBars) innerCorner else outerCorner,
-                                ),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            Column(
                                 modifier = Modifier
-                                    .weight(1.5f)
-                                    .fillMaxHeight(),
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp, vertical = 16.dp),
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalArrangement = Arrangement.SpaceBetween,
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.metric_remaining_electricity),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .size(42.dp)
-                                                .graphicsLayer {
-                                                    scaleX = badgeScale
-                                                    scaleY = badgeScale
-                                                }
-                                                .clip(boltShape)
-                                                .background(MaterialTheme.colorScheme.primaryContainer),
-                                            contentAlignment = Alignment.Center,
+                                    Text(
+                                        text = stringResource(R.string.metric_remaining_electricity),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (status.meterStatus.isNotBlank()) {
+                                        Spacer(Modifier.width(8.dp))
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         ) {
-                                            Icon(
-                                                imageVector = TabIcons.Bolt,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.size(22.dp),
+                                            Text(
+                                                text = status.meterStatus,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                             )
                                         }
                                     }
-
-                                    Spacer(Modifier.height(2.dp))
-
-                                    Row(
-                                        verticalAlignment = Alignment.Bottom,
-                                        modifier = Modifier.fillMaxWidth(),
+                                    Spacer(Modifier.width(8.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .graphicsLayer {
+                                                scaleX = badgeScale
+                                                scaleY = badgeScale
+                                            }
+                                            .clip(boltShape)
+                                            .background(MaterialTheme.colorScheme.primaryContainer),
+                                        contentAlignment = Alignment.Center,
                                     ) {
-                                        AnimatedContent(
-                                            targetState = formatNumber(status.balance),
-                                            transitionSpec = {
-                                                if (animated) {
-                                                    fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec)
-                                                } else {
-                                                    EnterTransition.None togetherWith ExitTransition.None
-                                                }
-                                            },
-                                            label = "m3eBalanceChange",
-                                        ) { balance ->
+                                        Icon(
+                                            imageVector = TabIcons.Bolt,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                }
+
+                                Spacer(Modifier.height(4.dp))
+
+                                Row(
+                                    verticalAlignment = Alignment.Bottom,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    AnimatedContent(
+                                        targetState = formatNumber(status.balance),
+                                        transitionSpec = {
+                                            if (animated) {
+                                                fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec)
+                                            } else {
+                                                EnterTransition.None togetherWith ExitTransition.None
+                                            }
+                                        },
+                                        label = "m3eQydkczBalanceChange",
+                                    ) { balance ->
+                                        Text(
+                                            text = balance,
+                                            style = MaterialTheme.typography.headlineLargeEmphasized.copy(
+                                                fontSize = 32.sp,
+                                                lineHeight = 38.sp,
+                                                fontFeatureSettings = "tnum",
+                                            ),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = unit,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(bottom = 4.dp),
+                                    )
+                                }
+
+                                if (status.collectedAt.isNotBlank()) {
+                                    Spacer(Modifier.height(10.dp))
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                imageVector = TabIcons.Clock,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(11.dp),
+                                            )
+                                            Spacer(Modifier.width(4.dp))
                                             Text(
-                                                text = balance,
-                                                style = MaterialTheme.typography.headlineLargeEmphasized.copy(
-                                                    fontSize = 30.sp,
-                                                    lineHeight = 35.sp,
+                                                text = stringResource(
+                                                    R.string.data_queried_at,
+                                                    shortStamp(status.collectedAt),
+                                                ),
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 11.sp,
+                                                    lineHeight = 14.sp,
                                                     fontFeatureSettings = "tnum",
                                                 ),
-                                                color = MaterialTheme.colorScheme.primary,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
                                                 softWrap = false,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(
-                                            text = unit,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            modifier = Modifier.padding(bottom = 4.dp),
-                                        )
                                     }
+                                }
+                            }
+                        }
+                    } else {
+                        val chartWindow = remember(usage.days, status.todayUse, status.collectedAt) {
+                            buildElectricityChartWindow(
+                                days = usage.days,
+                                maxDays = ELECTRICITY_CHART_WINDOW_DAYS,
+                                todayUse = status.todayUse,
+                                collectedAt = status.collectedAt,
+                            )
+                        }
+                        val hasBars = chartWindow.days.isNotEmpty()
 
-                                    // 「数据截至」必须保留：电表约有 1 天延迟，不能当实时值（docs/privacy.md §5）。
-                                    if (status.collectedAt.isNotBlank()) {
-                                        Spacer(Modifier.height(8.dp))
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(MoreM3EBentoGap),
+                        ) {
+                            // 上半区：紧凑非对称 1 + 2 Bento 拼块（左主角剩余电量，右叠放可用天数与本月已用）。
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Min),
+                                horizontalArrangement = Arrangement.spacedBy(MoreM3EBentoGap),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(
+                                        topStart = outerCorner,
+                                        topEnd = innerCorner,
+                                        bottomEnd = innerCorner,
+                                        bottomStart = if (hasBars) innerCorner else outerCorner,
+                                    ),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier
+                                        .weight(1.5f)
+                                        .fillMaxHeight(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
+                                            Text(
+                                                text = stringResource(R.string.metric_remaining_electricity),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(42.dp)
+                                                    .graphicsLayer {
+                                                        scaleX = badgeScale
+                                                        scaleY = badgeScale
+                                                    }
+                                                    .clip(boltShape)
+                                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                                contentAlignment = Alignment.Center,
                                             ) {
                                                 Icon(
-                                                    imageVector = TabIcons.Clock,
+                                                    imageVector = TabIcons.Bolt,
                                                     contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(11.dp),
+                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.size(22.dp),
                                                 )
-                                                Spacer(Modifier.width(4.dp))
+                                            }
+                                        }
+
+                                        Spacer(Modifier.height(2.dp))
+
+                                        Row(
+                                            verticalAlignment = Alignment.Bottom,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            AnimatedContent(
+                                                targetState = formatNumber(status.balance),
+                                                transitionSpec = {
+                                                    if (animated) {
+                                                        fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec)
+                                                    } else {
+                                                        EnterTransition.None togetherWith ExitTransition.None
+                                                    }
+                                                },
+                                                label = "m3eBalanceChange",
+                                            ) { balance ->
                                                 Text(
-                                                    text = stringResource(
-                                                        R.string.data_collected_at,
-                                                        shortStamp(status.collectedAt),
-                                                    ),
-                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                        fontSize = 11.sp,
-                                                        lineHeight = 14.sp,
+                                                    text = balance,
+                                                    style = MaterialTheme.typography.headlineLargeEmphasized.copy(
+                                                        fontSize = 30.sp,
+                                                        lineHeight = 35.sp,
                                                         fontFeatureSettings = "tnum",
                                                     ),
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    color = MaterialTheme.colorScheme.primary,
                                                     maxLines = 1,
                                                     softWrap = false,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = unit,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(bottom = 4.dp),
+                                            )
+                                        }
+
+                                        // 「数据截至」必须保留：电表约有 1 天延迟，不能当实时值（docs/privacy.md §5）。
+                                        if (status.collectedAt.isNotBlank()) {
+                                            Spacer(Modifier.height(8.dp))
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = TabIcons.Clock,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(11.dp),
+                                                    )
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text(
+                                                        text = stringResource(
+                                                            R.string.data_collected_at,
+                                                            shortStamp(status.collectedAt),
+                                                        ),
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontSize = 11.sp,
+                                                            lineHeight = 14.sp,
+                                                            fontFeatureSettings = "tnum",
+                                                        ),
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
+
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    verticalArrangement = Arrangement.spacedBy(MoreM3EBentoGap),
+                                ) {
+                                    M3EBentoMetricTile(
+                                        label = stringResource(R.string.metric_estimated_days),
+                                        value = status.estimatedDays?.toString()
+                                            ?: stringResource(R.string.value_unknown),
+                                        unit = if (status.estimatedDays != null) stringResource(R.string.unit_day) else "",
+                                        mutedValue = status.estimatedDays == null,
+                                        shape = RoundedCornerShape(
+                                            topStart = innerCorner,
+                                            topEnd = outerCorner,
+                                            bottomEnd = innerCorner,
+                                            bottomStart = innerCorner,
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f),
+                                    )
+                                    M3EBentoMetricTile(
+                                        label = stringResource(R.string.metric_month_usage),
+                                        value = formatNumber(usage.monthUse),
+                                        unit = unit,
+                                        mutedValue = false,
+                                        shape = RoundedCornerShape(
+                                            topStart = innerCorner,
+                                            topEnd = innerCorner,
+                                            bottomEnd = if (hasBars) innerCorner else outerCorner,
+                                            bottomStart = innerCorner,
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f),
+                                    )
+                                }
                             }
 
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                                verticalArrangement = Arrangement.spacedBy(MoreM3EBentoGap),
-                            ) {
-                                M3EBentoMetricTile(
-                                    label = stringResource(R.string.metric_estimated_days),
-                                    value = status.estimatedDays?.toString()
-                                        ?: stringResource(R.string.value_unknown),
-                                    unit = if (status.estimatedDays != null) stringResource(R.string.unit_day) else "",
-                                    mutedValue = status.estimatedDays == null,
-                                    shape = RoundedCornerShape(
-                                        topStart = innerCorner,
-                                        topEnd = outerCorner,
-                                        bottomEnd = innerCorner,
-                                        bottomStart = innerCorner,
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f),
-                                )
-                                M3EBentoMetricTile(
-                                    label = stringResource(R.string.metric_month_usage),
-                                    value = formatNumber(report.usage.monthUse),
+                            // 下半区：最近 14 天每日用电胶囊柱状图（默认选中最新一天，底部药丸展示日期与用量）。
+                            if (hasBars) {
+                                M3EElectricityTrendTile(
+                                    chartWindow = chartWindow,
+                                    dailyAvg = status.dailyAvg,
+                                    dataUntil = usage.dataUntil,
                                     unit = unit,
-                                    mutedValue = false,
                                     shape = RoundedCornerShape(
                                         topStart = innerCorner,
                                         topEnd = innerCorner,
-                                        bottomEnd = if (hasBars) innerCorner else outerCorner,
-                                        bottomStart = innerCorner,
+                                        bottomEnd = outerCorner,
+                                        bottomStart = outerCorner,
                                     ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f),
                                 )
                             }
-                        }
-
-                        // 下半区：最近 14 天每日用电胶囊柱状图（默认选中最新一天，底部药丸展示日期与用量）。
-                        if (hasBars) {
-                            M3EElectricityTrendTile(
-                                chartWindow = chartWindow,
-                                dailyAvg = status.dailyAvg,
-                                dataUntil = report.usage.dataUntil,
-                                unit = unit,
-                                shape = RoundedCornerShape(
-                                    topStart = innerCorner,
-                                    topEnd = innerCorner,
-                                    bottomEnd = outerCorner,
-                                    bottomStart = outerCorner,
-                                ),
-                            )
                         }
                     }
                 }

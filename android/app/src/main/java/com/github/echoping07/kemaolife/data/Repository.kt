@@ -22,6 +22,7 @@ class Repository(private val bridge: Bridge) {
         credentials: Credentials,
         resetSnapshot: Boolean = false,
         requestLog: Boolean = false,
+        resetElectricitySession: Boolean = false,
         resetLibrarySnapshot: Boolean = false,
         resetLibrarySession: Boolean = false,
     ): Envelope =
@@ -29,6 +30,7 @@ class Repository(private val bridge: Bridge) {
             credentials = credentials,
             resetSnapshot = resetSnapshot,
             requestLog = requestLog,
+            resetElectricitySession = resetElectricitySession,
             resetLibrarySnapshot = resetLibrarySnapshot,
             resetLibrarySession = resetLibrarySession,
         )
@@ -237,6 +239,7 @@ class Repository(private val bridge: Bridge) {
         prevState: ElectricityAlertState,
     ): Result<ElectricityAlertDecision> {
         val statusJson = JSONObject()
+            .put("provider", status.normalizedProvider)
             .put("balance", status.balance)
             .put("unit", status.unit)
             .put("collectedAt", status.collectedAt)

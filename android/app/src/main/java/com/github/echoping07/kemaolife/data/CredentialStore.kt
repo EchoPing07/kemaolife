@@ -52,15 +52,7 @@ class CredentialStore(private val context: Context) {
      * 保存时只填了别的字段不应该把已存密码冲掉。用 [previous] 把旧值补回去。
      */
     fun save(next: Credentials, previous: Credentials): Credentials {
-        val merged = next.copy(
-            eduPassword = next.eduPassword.ifBlank { previous.eduPassword },
-            libraryPassword = if (next.libraryUser.isBlank()) {
-                ""
-            } else {
-                next.libraryPassword.ifBlank { previous.libraryPassword }
-            },
-            campusPassword = next.campusPassword.ifBlank { previous.campusPassword },
-        )
+        val merged = mergeForSave(next, previous)
         persist(merged)
         return merged
     }
@@ -93,36 +85,9 @@ class CredentialStore(private val context: Context) {
         return generator.generateKey()
     }
 
-    private fun Credentials.toJson() = JSONObject()
-        .put("studentId", studentId)
-        .put("eduPassword", eduPassword)
-        .put("electricityInheritEducation", electricityInheritEducation)
-        .put("electricityStudentId", electricityStudentId)
-        .put("customerCode", customerCode)
-        .put("libraryUser", libraryUser)
-        .put("libraryPassword", libraryPassword)
-        .put("campusUser", campusUser)
-        .put("campusPassword", campusPassword)
-        .put("campusFingerprint", campusFingerprint)
+    private fun Credentials.toJson() = serializeToJson(this)
 
-    // 老存档没有电费/图书馆字段：缺 `electricityInheritEducation` 时按「继承」处理，
-    // 缺图书馆字段时回落空串，保证老用户升级后行为不变。
-    private fun fromJson(obj: JSONObject) = Credentials(
-        studentId = obj.optString("studentId"),
-        eduPassword = obj.optString("eduPassword"),
-        electricityInheritEducation = if (obj.has("electricityInheritEducation")) {
-            obj.optBoolean("electricityInheritEducation")
-        } else {
-            true
-        },
-        electricityStudentId = obj.optString("electricityStudentId"),
-        customerCode = obj.optString("customerCode").ifBlank { Credentials.DEFAULT_CUSTOMER_CODE },
-        libraryUser = obj.optString("libraryUser"),
-        libraryPassword = obj.optString("libraryPassword"),
-        campusUser = obj.optString("campusUser"),
-        campusPassword = obj.optString("campusPassword"),
-        campusFingerprint = obj.optString("campusFingerprint"),
-    )
+    private fun fromJson(obj: JSONObject) = parseFromJson(obj)
 
     /** 密文打包：IV 长度固定 12 字节，前缀拼接后整体 Base64。 */
     private class Blob(val iv: ByteArray, val data: ByteArray) {
@@ -147,12 +112,76 @@ class CredentialStore(private val context: Context) {
         }
     }
 
-    private companion object {
-        const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        const val KEY_ALIAS = "kemaolife.credentials"
-        const val TRANSFORMATION = "AES/GCM/NoPadding"
-        const val GCM_TAG_BITS = 128
-        const val PREFS_NAME = "kemaolife.credentials"
-        const val KEY_CIPHERTEXT = "ciphertext"
+    companion object {
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val KEY_ALIAS = "kemaolife.credentials"
+        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val GCM_TAG_BITS = 128
+        private const val PREFS_NAME = "kemaolife.credentials"
+        private const val KEY_CIPHERTEXT = "ciphertext"
+
+        /**
+         * 合并保存逻辑（纯函数，便于单测验证空密码保留与继承清理语义）：
+         * - 教务 / 图书馆 / 校园网 / 独立电费密码留空表示保留旧值；
+         * - 开启「继承教务账号与密码」或清空独立电费学号时清空独立电费密码，绝不残留旧值。
+         */
+        internal fun mergeForSave(next: Credentials, previous: Credentials): Credentials {
+            val inherit = next.electricityInheritEducation
+            val ownAccount = if (inherit) "" else next.electricityStudentId.trim()
+            return next.copy(
+                electricityProvider = Credentials.normalizeElectricityProvider(next.electricityProvider),
+                electricityStudentId = ownAccount,
+                electricityPassword = if (inherit || ownAccount.isBlank()) {
+                    ""
+                } else {
+                    next.electricityPassword.ifBlank { previous.electricityPassword }
+                },
+                electricityRoom = next.electricityRoom.trim(),
+                eduPassword = next.eduPassword.ifBlank { previous.eduPassword },
+                libraryPassword = if (next.libraryUser.isBlank()) {
+                    ""
+                } else {
+                    next.libraryPassword.ifBlank { previous.libraryPassword }
+                },
+                campusPassword = next.campusPassword.ifBlank { previous.campusPassword },
+            )
+        }
+
+        internal fun serializeToJson(credentials: Credentials): JSONObject = JSONObject()
+            .put("studentId", credentials.studentId)
+            .put("eduPassword", credentials.eduPassword)
+            .put("electricityProvider", credentials.normalizedElectricityProvider)
+            .put("electricityInheritEducation", credentials.electricityInheritEducation)
+            .put("electricityStudentId", credentials.electricityStudentId)
+            .put("electricityPassword", credentials.electricityPassword)
+            .put("electricityRoom", credentials.electricityRoom)
+            .put("customerCode", credentials.customerCode)
+            .put("libraryUser", credentials.libraryUser)
+            .put("libraryPassword", credentials.libraryPassword)
+            .put("campusUser", credentials.campusUser)
+            .put("campusPassword", credentials.campusPassword)
+            .put("campusFingerprint", credentials.campusFingerprint)
+
+        // 老存档没有新电费/图书馆字段：缺 `electricityProvider` 归 `wanxiao`，
+        // 缺 `electricityInheritEducation` 按「继承」处理，保证老用户零迁移升级。
+        internal fun parseFromJson(obj: JSONObject): Credentials = Credentials(
+            studentId = obj.optString("studentId"),
+            eduPassword = obj.optString("eduPassword"),
+            electricityProvider = Credentials.normalizeElectricityProvider(obj.optString("electricityProvider")),
+            electricityInheritEducation = if (obj.has("electricityInheritEducation")) {
+                obj.optBoolean("electricityInheritEducation")
+            } else {
+                true
+            },
+            electricityStudentId = obj.optString("electricityStudentId"),
+            electricityPassword = obj.optString("electricityPassword"),
+            electricityRoom = obj.optString("electricityRoom"),
+            customerCode = obj.optString("customerCode").ifBlank { Credentials.DEFAULT_CUSTOMER_CODE },
+            libraryUser = obj.optString("libraryUser"),
+            libraryPassword = obj.optString("libraryPassword"),
+            campusUser = obj.optString("campusUser"),
+            campusPassword = obj.optString("campusPassword"),
+            campusFingerprint = obj.optString("campusFingerprint"),
+        )
     }
 }

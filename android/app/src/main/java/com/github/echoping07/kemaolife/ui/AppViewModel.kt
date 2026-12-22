@@ -281,6 +281,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val savedClassroomCampusId = preferences.classroomCampusId
         val savedClassroomBuildingId = preferences.classroomBuildingId
         val credentials = store.load()
+        val initialAlertMode =
+            if (credentials.isQydkcz && preferences.electricityAlertMode == AppPreferences.ALERT_MODE_DAYS) {
+                AppPreferences.ALERT_MODE_BALANCE
+            } else {
+                preferences.electricityAlertMode
+            }
         val initialTheme = themePreferences.loadSettings()
         val initialRequestLog = preferences.requestLogEnabled
         lastTimetableSyncAt = preferences.lastTimetableSyncAt
@@ -342,7 +348,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 electricityInterval = preferences.electricityIntervalMinutes,
                 libraryInterval = preferences.libraryIntervalMinutes,
                 electricityAlertEnabled = preferences.electricityAlertEnabled,
-                electricityAlertMode = preferences.electricityAlertMode,
+                electricityAlertMode = initialAlertMode,
                 electricityBalanceThreshold = preferences.electricityBalanceThreshold,
                 electricityDaysThreshold = preferences.electricityDaysThreshold,
                 optimizeLocationDisplay = preferences.optimizeLocationDisplay,
@@ -384,6 +390,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (cachedLibrary == null && rawLibraryCache.isNotEmpty()) {
             persistPrefs { preferences.clearLibraryCache() }
+        }
+        if (credentials.isQydkcz && preferences.electricityAlertMode == AppPreferences.ALERT_MODE_DAYS) {
+            persistPrefs {
+                preferences.electricityAlertMode = AppPreferences.ALERT_MODE_BALANCE
+                preferences.clearElectricityAlertState()
+            }
         }
         // 老版本用 wall-clock 存时间戳，升到单调时钟后那些值全部失效，重查一次即可。
         migrateClockBase()
@@ -1819,13 +1831,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!force && !preferences.isDue(lastElectricityAt, _state.value.electricityInterval)) {
             return
         }
-        if (_state.value.credentials.electricityAccount.isBlank()) return
+        if (!_state.value.credentials.hasCompleteElectricityConfig) return
         queryElectricity()
     }
 
     fun refreshElectricity() {
         if (electricityJob?.isActive == true) return
-        if (_state.value.credentials.electricityAccount.isBlank()) {
+        if (!_state.value.credentials.hasCompleteElectricityConfig) {
             electricityFeedback.show(ActionFeedback.UNAVAILABLE)
             return
         }
@@ -2643,12 +2655,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val next = change(previous)
                 val merged = withContext(Dispatchers.IO) { store.save(next, previous) }
 
-                // 账号身份变了：清掉旧账号的电费缓存，并让 Go 删掉旧快照（含 Cookie）。
-                val identityChanged = merged.studentId != previous.studentId ||
-                    merged.eduPassword != previous.eduPassword ||
+                // 教务身份变更：清掉旧账号课表 / 成绩 / 空教室 / 十项全能缓存与 Go 快照（含 qydkcz 会话）。
+                val eduIdentityChanged = merged.studentId != previous.studentId ||
+                    merged.eduPassword != previous.eduPassword
+                // 电费配置变更：切换楼栋、继承开关、电费学号 / 密码、房间号或学校代码时清空本地电费缓存。
+                val electricityCacheChanged =
+                    merged.normalizedElectricityProvider != previous.normalizedElectricityProvider ||
+                    merged.electricityInheritEducation != previous.electricityInheritEducation ||
                     merged.electricityAccount != previous.electricityAccount ||
+                    merged.electricityEffectivePassword != previous.electricityEffectivePassword ||
+                    merged.electricityRoom != previous.electricityRoom ||
                     merged.customerCode != previous.customerCode
-                if (identityChanged) {
+                // 切换楼栋、继承开关或电费学号 / 密码时重置 qydkcz 网关会话（docs/contract.md §6.2）。
+                val resetElectricitySession =
+                    merged.normalizedElectricityProvider != previous.normalizedElectricityProvider ||
+                    merged.electricityInheritEducation != previous.electricityInheritEducation ||
+                    merged.electricityAccount != previous.electricityAccount ||
+                    merged.electricityEffectivePassword != previous.electricityEffectivePassword
+                // 切到 7–10 栋时若原为「按预计可用天数」提醒，自动回落为「按余额阈值」。
+                val fallbackAlertModeToBalance = merged.isQydkcz &&
+                    _state.value.electricityAlertMode == AppPreferences.ALERT_MODE_DAYS
+
+                if (eduIdentityChanged) {
                     ++weekSeq
                     ++gradesSeq
                     ++classroomBuildingsSeq
@@ -2671,12 +2699,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     tenSkillsLoadJob?.cancel()
                     tenSkillsLoadJob = null
                     classroomDraftInitialized = false
-                    lastElectricityAt = 0L
                     lastGradesSyncAt = 0L
                     lastTenSkillsSyncAt = 0L
                     _state.update {
                         it.copy(
-                            electricity = null,
                             week = null,
                             currentWeek = null,
                             lastWeek = 0,
@@ -2712,12 +2738,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                     withPrefsIO {
-                        preferences.clearElectricityCache()
-                        preferences.clearElectricityAlertState()
                         preferences.clearTimetableCache()
                         preferences.clearGradesCache()
                         preferences.clearTenSkillsCache()
                         WidgetUpdater.refreshTimetableWidgets(getApplication())
+                    }
+                }
+                if (electricityCacheChanged || eduIdentityChanged) {
+                    electricityJob?.cancel()
+                    electricityJob = null
+                    lastElectricityAt = 0L
+                    _state.update {
+                        it.copy(
+                            electricity = null,
+                            electricityLoading = false,
+                            electricityAlertMode = if (fallbackAlertModeToBalance) {
+                                AppPreferences.ALERT_MODE_BALANCE
+                            } else {
+                                it.electricityAlertMode
+                            },
+                        )
+                    }
+                    withPrefsIO {
+                        preferences.clearElectricityCache()
+                        preferences.clearElectricityAlertState()
+                        if (fallbackAlertModeToBalance) {
+                            preferences.electricityAlertMode = AppPreferences.ALERT_MODE_BALANCE
+                        }
+                    }
+                } else if (fallbackAlertModeToBalance) {
+                    _state.update { it.copy(electricityAlertMode = AppPreferences.ALERT_MODE_BALANCE) }
+                    withPrefsIO {
+                        preferences.electricityAlertMode = AppPreferences.ALERT_MODE_BALANCE
+                        preferences.clearElectricityAlertState()
                     }
                 }
 
@@ -2756,8 +2809,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val env = withContext(Dispatchers.IO) {
                     repo.init(
                         merged,
-                        resetSnapshot = identityChanged,
+                        resetSnapshot = eduIdentityChanged,
                         requestLog = requestLogEnabled,
+                        resetElectricitySession = resetElectricitySession,
                         resetLibrarySnapshot = libraryIdentityChanged,
                         resetLibrarySession = libraryPasswordOnlyChanged,
                     )
@@ -2781,11 +2835,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 replayPendingClassroomOpen()
                 replayPendingTenSkillsOpen()
                 replayPendingLibraryOpen()
-                if (identityChanged || _state.value.week == null) {
+                if (eduIdentityChanged || _state.value.week == null) {
                     fetchWeek(_state.value.week?.week ?: 0)
                     maybeAutoSync(force = true)
                 }
-                if (identityChanged || _state.value.electricity == null) {
+                if (electricityCacheChanged || eduIdentityChanged || _state.value.electricity == null) {
                     maybeAutoElectricity(force = true)
                 }
             }
@@ -2846,7 +2900,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setElectricityAlertMode(mode: String) {
-        val normalized = AppPreferences.normalizeAlertMode(mode)
+        val rawNormalized = AppPreferences.normalizeAlertMode(mode)
+        val normalized = if (_state.value.credentials.isQydkcz) {
+            AppPreferences.ALERT_MODE_BALANCE
+        } else {
+            rawNormalized
+        }
         val changed = _state.value.electricityAlertMode != normalized
         _state.update { it.copy(electricityAlertMode = normalized) }
         persistPrefs {
@@ -2894,10 +2953,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!ElectricityNotifier.hasPermission(app)) return
 
         val prevState = withPrefsIO { preferences.electricityAlertState }
+        // 7–10 栋无预计可用天数：强制按剩余电量阈值评估，避免旧「按天数」偏好导致漏提醒。
+        val effectiveMode = if (report.status.isQydkcz) {
+            AppPreferences.ALERT_MODE_BALANCE
+        } else {
+            s.electricityAlertMode
+        }
         val result = withContext(Dispatchers.IO) {
             repo.evaluateElectricityAlert(
                 status = report.status,
-                mode = s.electricityAlertMode,
+                mode = effectiveMode,
                 balanceThreshold = s.electricityBalanceThreshold,
                 daysThreshold = s.electricityDaysThreshold,
                 prevState = prevState,
