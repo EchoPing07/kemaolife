@@ -23,18 +23,19 @@ type DaySchedule struct {
 	Entries    []Entry `json:"entries"`
 }
 
-// ElectricityStatus 是余额概况，来自 getbindroom。
+// ElectricityStatus 是余额概况（wanxiao 来自 getbindroom，qydkcz 来自 electricMeterQuery）。
 type ElectricityStatus struct {
+	Provider      string   `json:"provider,omitempty"`
 	RoomName      string   `json:"roomName"`
 	RoomVerify    string   `json:"roomVerify"` // 恒脱敏后输出
 	Balance       float64  `json:"balance"`
 	Unit          string   `json:"unit"` // 度 / 吨
 	BusinessType  int      `json:"businessType"`
 	MeterStatus   string   `json:"meterStatus"`
-	CollectedAt   string   `json:"collectedAt"`   // RFC3339，数据采集时间
-	TodayUse      *float64 `json:"todayUse"`      // 今日截至 collectedAt 的累计用量，未返回为 null
-	DailyAvg      *float64 `json:"dailyAvg"`      // 近 7 日均量，数据不足为 null
-	EstimatedDays *int     `json:"estimatedDays"` // floor(balance/dailyAvg)，无意义为 null
+	CollectedAt   string   `json:"collectedAt"`   // RFC3339，wanxiao 为采集时间，qydkcz 为本次查询时间
+	TodayUse      *float64 `json:"todayUse"`      // 今日截至 collectedAt 的累计用量，未返回或 qydkcz 为 null
+	DailyAvg      *float64 `json:"dailyAvg"`      // 近 7 日均量，数据不足或 qydkcz 为 null
+	EstimatedDays *int     `json:"estimatedDays"` // floor(balance/dailyAvg)，无意义或 qydkcz 为 null
 }
 
 // ElectricityToday 是今日截至采集时刻的累计用电量，来自 getstuindexpage。
@@ -58,10 +59,10 @@ type ElectricityUsage struct {
 	Days      []DayUsage `json:"days"`      // 按日期升序
 }
 
-// ElectricityReport 是一次电费查询的完整结果（两个请求，任一失败整体报错）。
+// ElectricityReport 是一次电费查询的完整结果（wanxiao 含 Usage；qydkcz 的 Usage 为 nil，输出 null）。
 type ElectricityReport struct {
 	Status ElectricityStatus `json:"status"`
-	Usage  ElectricityUsage  `json:"usage"`
+	Usage  *ElectricityUsage `json:"usage"`
 }
 
 // CampusState 是校园网三态。

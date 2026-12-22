@@ -89,7 +89,11 @@ func cloneStatus(s Status) Status {
 		value := *days
 		out.Report.Status.EstimatedDays = &value
 	}
-	out.Report.Usage.Days = append([]model.DayUsage(nil), s.Report.Usage.Days...)
+	if s.Report.Usage != nil {
+		u := *s.Report.Usage
+		u.Days = append([]model.DayUsage(nil), s.Report.Usage.Days...)
+		out.Report.Usage = &u
+	}
 	return out
 }
 

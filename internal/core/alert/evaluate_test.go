@@ -278,3 +278,32 @@ func TestEvaluateModeDaysIgnoresBalance(t *testing.T) {
 		t.Errorf("预计天数回升后应重置: dec=%+v state=%+v", dec, state)
 	}
 }
+
+// 7–10 栋（qydkcz）无 1 天延迟：通知正文结尾写「查询于 <时间>」，不含「电表约 1 天延迟」。
+func TestEvaluateQydkczBodyFormat(t *testing.T) {
+	cfg := defaultCfg()
+	st := status(8.5, nil)
+	st.Provider = model.ElectricityProviderQydkcz
+
+	dec, _ := alert.Evaluate(alert.State{}, st, noon(), cfg)
+	if !dec.Notify || dec.Reason != alert.ReasonBalance {
+		t.Fatalf("应触发余额告警: %+v", dec)
+	}
+	wantSuffix := "\n查询于 " + at(22, 41).Format("2006-01-02 15:04")
+	if !strings.HasSuffix(dec.Body, wantSuffix) {
+		t.Errorf("qydkcz 正文应以 %q 结尾, got %q", wantSuffix, dec.Body)
+	}
+	if strings.Contains(dec.Body, "电表约 1 天延迟") || strings.Contains(dec.Body, "数据截至") {
+		t.Errorf("qydkcz 正文不得包含延迟或数据截至文案: %q", dec.Body)
+	}
+
+	// wanxiao 显式值与缺省值均保持原文案。
+	for _, provider := range []string{"", model.ElectricityProviderWanxiao} {
+		wSt := status(8.5, nil)
+		wSt.Provider = provider
+		wDec, _ := alert.Evaluate(alert.State{}, wSt, noon(), cfg)
+		if !strings.Contains(wDec.Body, "\n数据截至 ") || !strings.Contains(wDec.Body, "（电表约 1 天延迟）") {
+			t.Errorf("provider=%q 应保持原延迟文案: %q", provider, wDec.Body)
+		}
+	}
+}

@@ -1015,9 +1015,11 @@ func (s *session) electricityProbe(month string) string {
 			"balance":     report.Status.Balance,
 			"unit":        report.Status.Unit,
 			"collectedAt": report.Status.CollectedAt,
-			"monthUse":    report.Usage.MonthUse,
-			"dataUntil":   report.Usage.DataUntil,
-			"dayCount":    len(report.Usage.Days),
+		}
+		if report.Usage != nil {
+			detail["monthUse"] = report.Usage.MonthUse
+			detail["dataUntil"] = report.Usage.DataUntil
+			detail["dayCount"] = len(report.Usage.Days)
 		}
 		if report.Status.EstimatedDays != nil {
 			detail["estimatedDays"] = *report.Status.EstimatedDays

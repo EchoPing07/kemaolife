@@ -402,7 +402,8 @@ func UpdateMainWindow(state MainWindowState) {
 
 func (w *mainWindow) syncStateForView() {
 	month := mainDisplayMonth(w.state)
-	if w.monthDirty && w.state.HasReport && strings.TrimSpace(w.state.Report.Usage.YearMonth) == strings.TrimSpace(w.month) {
+	if w.monthDirty && w.state.HasReport && w.state.Report.Usage != nil &&
+		strings.TrimSpace(w.state.Report.Usage.YearMonth) == strings.TrimSpace(w.month) {
 		w.monthDirty = false
 	}
 	if month != "" && !w.monthDirty {
@@ -526,7 +527,11 @@ func cloneMainState(s MainWindowState) MainWindowState {
 			}
 		}
 	}
-	out.Report.Usage.Days = append([]model.DayUsage(nil), s.Report.Usage.Days...)
+	if s.Report.Usage != nil {
+		u := *s.Report.Usage
+		u.Days = append([]model.DayUsage(nil), s.Report.Usage.Days...)
+		out.Report.Usage = &u
+	}
 	if s.Report.Status.DailyAvg != nil {
 		v := *s.Report.Status.DailyAvg
 		out.Report.Status.DailyAvg = &v
@@ -740,8 +745,10 @@ func (w *mainWindow) paintNavButton(c *myui.Context, item navItem, p mainColors)
 }
 
 func mainDisplayMonth(s MainWindowState) string {
-	if month := strings.TrimSpace(s.Report.Usage.YearMonth); month != "" {
-		return month
+	if s.Report.Usage != nil {
+		if month := strings.TrimSpace(s.Report.Usage.YearMonth); month != "" {
+			return month
+		}
 	}
 	if len(s.TodayDate) >= 7 {
 		return s.TodayDate[:7]

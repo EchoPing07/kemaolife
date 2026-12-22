@@ -365,7 +365,7 @@ func TestTimedProbeSuccessCarriesDetailAndOptionalPayload(t *testing.T) {
 	s := testSession(t, initConfig{})
 	report := model.ElectricityReport{
 		Status: model.ElectricityStatus{Balance: 35.99, Unit: "度", RoomName: "<房间>"},
-		Usage:  model.ElectricityUsage{YearMonth: "2026-11", Days: []model.DayUsage{}},
+		Usage:  &model.ElectricityUsage{YearMonth: "2026-11", Days: []model.DayUsage{}},
 	}
 	got := decode(t, s.timed(func() (probeOutcome, error) {
 		return probeOutcome{

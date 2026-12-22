@@ -175,6 +175,9 @@ func body(cur model.ElectricityStatus, cfg Config, reason Reason) string {
 		head = fmt.Sprintf("剩余 %.2f %s，已低于 %s %s阈值",
 			cur.Balance, unit, formatThreshold(cfg.BalanceThreshold), unit)
 	}
+	if cur.Provider == model.ElectricityProviderQydkcz {
+		return head + "\n查询于 " + displayCollectedAt(cur.CollectedAt)
+	}
 	return head + "\n数据截至 " + displayCollectedAt(cur.CollectedAt) + "（电表约 1 天延迟）"
 }
 

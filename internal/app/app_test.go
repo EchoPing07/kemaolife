@@ -347,7 +347,8 @@ func TestCheckElectricityFailsWholeReport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("成功路径: %v", err)
 	}
-	if report.Status.Balance != 35.99 || report.Usage.MonthUse != 63.13 {
+	if report.Status.Provider != model.ElectricityProviderWanxiao || report.Usage == nil ||
+		report.Status.Balance != 35.99 || report.Usage.MonthUse != 63.13 {
 		t.Errorf("report = %+v", report)
 	}
 	if report.Status.TodayUse == nil || *report.Status.TodayUse != 2.85 {

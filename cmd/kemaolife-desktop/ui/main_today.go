@@ -111,8 +111,8 @@ func (w *mainWindow) paintHome(c *myui.Context) {
 					})
 
 					if w.state.HasReport {
-						if days := w.state.Report.Usage.Days; len(days) > 0 {
-							paintTodayMiniBars(c, days)
+						if w.state.Report.Usage != nil && len(w.state.Report.Usage.Days) > 0 {
+							paintTodayMiniBars(c, w.state.Report.Usage.Days)
 						}
 						myui.Text(c, "数据截至 "+mainTextOr(mainTimeText(w.state.Report.Status.CollectedAt), "—")).
 							FontSize(11).TextColor(t.TextMuted).FontFeatures("tnum")

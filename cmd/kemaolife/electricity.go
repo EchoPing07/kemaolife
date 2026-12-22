@@ -108,6 +108,9 @@ func renderElectricity(r model.ElectricityReport) string {
 	b.WriteString(renderTable([]string{"项", "值"}, summary))
 
 	u := r.Usage
+	if u == nil {
+		return b.String()
+	}
 	b.WriteString(fmt.Sprintf("\n%s 每日用量（数据截至 %s，当月累计 %.2f 度）\n",
 		u.YearMonth, orDefault(u.DataUntil, "未知"), u.MonthUse))
 	if len(u.Days) == 0 {

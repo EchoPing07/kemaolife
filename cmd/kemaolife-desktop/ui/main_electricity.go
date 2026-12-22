@@ -24,10 +24,19 @@ func (w *mainWindow) paintElectricity(c *myui.Context) {
 	contentW := windowW - w.sidebarWidth() - 56
 	busy := w.state.ElectricityLoading || w.state.Refreshing
 
+	usage := w.state.Report.Usage
+	var usageDays []model.DayUsage
+	usageMonth, usageDataUntil := "", ""
+	if usage != nil {
+		usageDays = usage.Days
+		usageMonth = usage.YearMonth
+		usageDataUntil = usage.DataUntil
+	}
+
 	subtitle := "余额、采集时间与每月每日用量（约有 1 天延迟）"
 	if w.state.HasReport {
 		subtitle = "数据截至 " + mainTextOr(mainTimeText(w.state.Report.Status.CollectedAt), "—") +
-			" · 用量统计至 " + mainTextOr(w.state.Report.Usage.DataUntil, "—") + " · 约有 1 天延迟"
+			" · 用量统计至 " + mainTextOr(usageDataUntil, "—") + " · 约有 1 天延迟"
 	}
 
 	unit := "度"
@@ -38,7 +47,9 @@ func (w *mainWindow) paintElectricity(c *myui.Context) {
 		if w.state.Report.Status.TodayUse != nil {
 			todayUse = mainFormatFloat(*w.state.Report.Status.TodayUse)
 		}
-		monthUse = mainFormatFloat(w.state.Report.Usage.MonthUse)
+		if usage != nil {
+			monthUse = mainFormatFloat(usage.MonthUse)
+		}
 		if w.state.Report.Status.DailyAvg != nil {
 			daily = mainFormatFloat(*w.state.Report.Status.DailyAvg)
 		}
@@ -70,7 +81,7 @@ func (w *mainWindow) paintElectricity(c *myui.Context) {
 				BorderWidth(0, 0, 1, 0).BorderColor(p.hairline).Children(func() {
 				myui.Icon(c, mainIcons.electricity).FontSize(15).TextColor(t.Text)
 				myui.Text(c, "电费摘要").FontSize(13).FontWeight(600).TextColor(t.Text)
-				mainBadge(c, mainTextOr(w.state.Report.Usage.YearMonth, "尚未查询"), t.TextMuted, p.cardSubtle, false)
+				mainBadge(c, mainTextOr(usageMonth, "尚未查询"), t.TextMuted, p.cardSubtle, false)
 				myui.Spacer(c)
 				myui.Text(c, "数据约有 1 天延迟").FontSize(11).TextColor(t.TextMuted)
 			})
@@ -101,7 +112,7 @@ func (w *mainWindow) paintElectricity(c *myui.Context) {
 					myui.Spacer(c)
 					return
 				}
-				if len(w.state.Report.Usage.Days) == 0 {
+				if len(usageDays) == 0 {
 					myui.Spacer(c)
 					mainEmpty(c, "该月暂无每日用量", "试试切换到其他月份查看历史记录")
 					myui.Spacer(c)
@@ -118,13 +129,13 @@ func (w *mainWindow) paintElectricity(c *myui.Context) {
 					BorderWidth(0, 0, 1, 0).BorderColor(p.hairline).Children(func() {
 					myui.Text(c, "每日明细").FontSize(14).FontWeight(600).TextColor(t.Text)
 					if w.state.HasReport {
-						mainBadge(c, strconv.Itoa(len(w.state.Report.Usage.Days))+" 天", t.TextMuted, p.cardSubtle, false)
+						mainBadge(c, strconv.Itoa(len(usageDays))+" 天", t.TextMuted, p.cardSubtle, false)
 					}
 					myui.Spacer(c)
 					myui.Text(c, unit).FontSize(11).TextColor(t.TextMuted)
 				})
 
-				if !w.state.HasReport || len(w.state.Report.Usage.Days) == 0 {
+				if !w.state.HasReport || len(usageDays) == 0 {
 					myui.Column(c).Grow(1).Center().Padding(16).Children(func() {
 						myui.Text(c, "暂无记录").FontSize(12).TextColor(t.TextMuted)
 					})
@@ -159,9 +170,16 @@ func electricityMetricCell(c *myui.Context, label, value, unit string, emphasize
 	})
 }
 
+func electricityUsageDays(u *model.ElectricityUsage) []model.DayUsage {
+	if u == nil {
+		return nil
+	}
+	return u.Days
+}
+
 func (w *mainWindow) paintElectricityTrendHeader(c *myui.Context, unit string, busy bool, cardW float32) {
 	t := c.Theme()
-	days := w.state.Report.Usage.Days
+	days := electricityUsageDays(w.state.Report.Usage)
 	hoverIdx := w.electricityHover - 1
 	hasHover := hoverIdx >= 0 && hoverIdx < len(days)
 
@@ -255,7 +273,7 @@ func (w *mainWindow) shiftElectricityMonth(delta int) {
 func (w *mainWindow) paintElectricityChart(c *myui.Context, unit string) {
 	p := mainPalette(c)
 	t := c.Theme()
-	days := w.state.Report.Usage.Days
+	days := electricityUsageDays(w.state.Report.Usage)
 	hoverIdx := w.electricityHover - 1
 	if hoverIdx < 0 || hoverIdx >= len(days) {
 		hoverIdx = -1
@@ -390,7 +408,7 @@ func (w *mainWindow) paintElectricityChart(c *myui.Context, unit string) {
 func (w *mainWindow) paintElectricityStatsFooter(c *myui.Context, unit string) {
 	p := mainPalette(c)
 	t := c.Theme()
-	days := w.state.Report.Usage.Days
+	days := electricityUsageDays(w.state.Report.Usage)
 	if len(days) == 0 {
 		return
 	}
@@ -513,7 +531,7 @@ func drawElectricityLine(pt *myui.Painter, days []model.DayUsage, points [][2]fl
 func (w *mainWindow) paintElectricityDetailList(c *myui.Context, unit, monthUse string) {
 	p := mainPalette(c)
 	t := c.Theme()
-	days := w.state.Report.Usage.Days
+	days := electricityUsageDays(w.state.Report.Usage)
 
 	myui.Scroll(c.Key("electricity-table-body")).Grow(1).Height(0).FillWidth().Children(func() {
 		for i, day := range days {

@@ -2,6 +2,7 @@ package platform
 
 import (
 	"context"
+	"crypto/tls"
 	"net"
 	"net/http"
 	"sync"
@@ -73,6 +74,33 @@ func NewHTTPDoer(timeout time.Duration) *HTTPDoer {
 		IdleConnTimeout:       90 * time.Second,
 		MaxIdleConnsPerHost:   2,
 		ForceAttemptHTTP2:     true,
+	}
+	return &HTTPDoer{client: &http.Client{Timeout: timeout, Transport: transport}, base: transport}
+}
+
+// NewDualStackHTTPDoer 构造允许 IPv6 双栈且禁用自动解压的 HTTP 客户端
+// （api-docs/010-electricity-qydkcz §6）。
+//
+// 7–10 栋电费前置网关 rump 在校园网 IPv4 回环不通时可经 IPv6 正常访问，
+// 且其返回的 CAS 登录页携带空 Content-Encoding 头会导致 Go 默认解压报 unexpected EOF，
+// 因此采用双栈拨号（tcp）、关闭 HTTP/2 并设置 DisableCompression: true。
+func NewDualStackHTTPDoer(timeout time.Duration) *HTTPDoer {
+	if timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	dialer := &net.Dialer{Timeout: 8 * time.Second, KeepAlive: 30 * time.Second}
+	transport := &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
+			return dialer.DialContext(ctx, "tcp", addr)
+		},
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: timeout,
+		IdleConnTimeout:       90 * time.Second,
+		MaxIdleConnsPerHost:   2,
+		ForceAttemptHTTP2:     false,
+		TLSNextProto:          map[string]func(string, *tls.Conn) http.RoundTripper{},
+		DisableCompression:    true,
 	}
 	return &HTTPDoer{client: &http.Client{Timeout: timeout, Transport: transport}, base: transport}
 }

@@ -208,7 +208,7 @@ func TestRenderElectricityIncludesTodayUse(t *testing.T) {
 			CollectedAt: "2026-12-19T19:45:08+08:00",
 			TodayUse:    &today,
 		},
-		Usage: model.ElectricityUsage{YearMonth: "2026-12", DataUntil: "2026-12-18"},
+		Usage: &model.ElectricityUsage{YearMonth: "2026-12", DataUntil: "2026-12-18"},
 	})
 	if !strings.Contains(got, "今日已用") || !strings.Contains(got, "3.25 度（未结束）") {
 		t.Errorf("renderElectricity 应展示今日已用:\n%s", got)

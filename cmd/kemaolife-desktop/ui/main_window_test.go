@@ -29,7 +29,7 @@ func testMainWindow(page int) *mainWindow {
 			HasReport: true,
 			Report: model.ElectricityReport{
 				Status: model.ElectricityStatus{Balance: 20, Unit: "度", CollectedAt: "2026-11-17T08:00:00+08:00"},
-				Usage:  model.ElectricityUsage{YearMonth: "2026-11", MonthUse: 12.5, DataUntil: "2026-11-17", Days: []model.DayUsage{{Date: "2026-11-17", Use: 1.5}}},
+				Usage:  &model.ElectricityUsage{YearMonth: "2026-11", MonthUse: 12.5, DataUntil: "2026-11-17", Days: []model.DayUsage{{Date: "2026-11-17", Use: 1.5}}},
 			},
 			Campus: model.CampusStatus{State: model.CampusOnline, CheckedAt: "2026-11-18T08:00:00+08:00"},
 		},
@@ -174,7 +174,7 @@ func TestCloneMainStateDoesNotAliasSlices(t *testing.T) {
 		},
 		Report: model.ElectricityReport{Status: model.ElectricityStatus{
 			DailyAvg: &avg, EstimatedDays: &days,
-		}, Usage: model.ElectricityUsage{Days: []model.DayUsage{{Use: 1}}}},
+		}, Usage: &model.ElectricityUsage{Days: []model.DayUsage{{Use: 1}}}},
 	}
 	clone := cloneMainState(s)
 	s.Today.Entries[0].Name = "changed"
