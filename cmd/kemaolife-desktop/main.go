@@ -199,10 +199,13 @@ func run() (err error) {
 
 	doer := platform.NewHTTPDoer(30 * time.Second)
 	defer doer.CloseIdleConnections()
+	dualStackDoer := platform.NewDualStackHTTPDoer(30 * time.Second)
+	defer dualStackDoer.CloseIdleConnections()
 
 	deps := app.Deps{
 		Clock:               platform.RealClock{},
 		HTTP:                doer,
+		DualStackHTTP:       dualStackDoer,
 		Store:               secure,
 		ConfigStore:         secure,
 		DefaultCustomerCode: defaultCustomerCode,
@@ -308,9 +311,10 @@ func (a *desktopApp) applySettings(res desktop.SettingsResult) error {
 	a.settingsMu.Unlock()
 	ui.ApplyThemeMode(next.ThemeMode)
 
-	a.refreshTrayTip()
 	a.handleEduAccountChange(previous, next)
+	a.handleElectricitySettingsChange(previous, next)
 	a.handleLibraryAccountChange(previous, next)
+	a.refreshTrayTip()
 	// 模式切换会改变按钮组，立即重建一次菜单状态。
 	ui.PostTrigger(a.wnd, ui.WM_QUERY_DONE)
 
@@ -398,6 +402,24 @@ func (a *desktopApp) handleEduAccountChange(previous, next desktop.Settings) {
 	}
 	if previous.EduPassword != next.EduPassword {
 		desktop.ClearEduAccountData(a.secure, false, true, a.ensureGradesSync(), a.ensureTenSkillsSync())
+	}
+}
+
+// handleElectricitySettingsChange 在电费楼栋、继承开关、电费/教务凭据或房间号变更时
+// 清理旧 qydkcz 会话，并在切换楼栋/房间号等场景清空内存中的旧电费报告，避免数据残留。
+func (a *desktopApp) handleElectricitySettingsChange(previous, next desktop.Settings) {
+	clearSession, clearReport := desktop.ElectricitySettingsChanges(previous, next)
+	if clearSession && a.secure != nil {
+		_ = app.ClearElectricitySession(app.Deps{Store: a.secure})
+	}
+	if clearReport {
+		a.viewMu.Lock()
+		a.electricityErr = ""
+		a.view.ElectricityError = ""
+		a.viewMu.Unlock()
+		if a.engine != nil {
+			a.engine.ClearElectricityReport()
+		}
 	}
 }
 

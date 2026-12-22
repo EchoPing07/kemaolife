@@ -26,11 +26,19 @@ var ErrSettingsClamped = errors.New("设置间隔已钳制")
 // 与轮询 / 告警参数；教务密码是可选的新增字段，老配置可继续读取。
 // 落盘前由 DPAPI 加密（P5）。
 type Settings struct {
-	// 电费：学号 + 学校代码（电费接口无密码，api-docs/contract.md §1）。
-	StudentID    string `json:"studentId"`
-	CustomerCode string `json:"customerCode,omitempty"`
+	// 电费与教务：学号、教务密码与电费双体系配置（docs/windows.md §3.7、docs/contract.md §7.3）。
+	// ElectricityProvider 取 "" / "wanxiao"（1–6 栋 / 11 栋，默认）或 "qydkcz"（7–10 栋）。
+	// ElectricitySeparateAuth 为 false 时继承教务学号与密码；为 true 时使用独立电费学号与密码，绝不混用。
+	// ElectricityPassword 与 ElectricityRoom 经 DPAPI 加密落盘，绝不进日志、通知或错误信息（P1/P2/P5）。
+	StudentID               string `json:"studentId"`
+	CustomerCode            string `json:"customerCode,omitempty"`
+	ElectricityProvider     string `json:"electricityProvider,omitempty"`
+	ElectricitySeparateAuth bool   `json:"electricitySeparateAuth,omitempty"`
+	ElectricityStudentID    string `json:"electricityStudentId,omitempty"`
+	ElectricityPassword     string `json:"electricityPassword,omitempty"`
+	ElectricityRoom         string `json:"electricityRoom,omitempty"`
 
-	// 教务：可选；留空时仍能使用电费与校园网功能。
+	// 教务：可选；留空时仍能使用完美校园电费与校园网功能。
 	EduPassword string `json:"eduPassword,omitempty"`
 
 	// 图书馆：独立凭据，不复用教务密码或校园网密码（docs/windows.md §3.7）。
@@ -108,9 +116,24 @@ const (
 	CampusProbeFloorSeconds   = 30
 )
 
+// NormalizeElectricityProvider 归一化电费楼栋体系：仅 "qydkcz" 返回 "qydkcz"，
+// 其余（含空串与未知值）一律返回 "wanxiao"。
+func NormalizeElectricityProvider(provider string) string {
+	if strings.ToLower(strings.TrimSpace(provider)) == model.ElectricityProviderQydkcz {
+		return model.ElectricityProviderQydkcz
+	}
+	return model.ElectricityProviderWanxiao
+}
+
+// NormalizedElectricityProvider 返回当前设置归一化后的电费楼栋体系。
+func (s Settings) NormalizedElectricityProvider() string {
+	return NormalizeElectricityProvider(s.ElectricityProvider)
+}
+
 // DefaultSettings 返回首次启动的默认值（轮询 4 小时、阈值 10 度 / 3 天、静默 23–07）。
 func DefaultSettings() Settings {
 	return Settings{
+		ElectricityProvider:     model.ElectricityProviderWanxiao,
 		AutoMode:                false, // 默认手动
 		AutoStart:               true,  // 登录时自启一次
 		AutoUpdateCheck:         false, // 默认不自动检查更新
@@ -132,6 +155,7 @@ func DefaultSettings() Settings {
 // 轮询间隔低于 600s 一律钳制（AGENTS §5.5：不可放行）。
 func (s *Settings) normalize() (clamped bool) {
 	def := DefaultSettings()
+	s.ElectricityProvider = NormalizeElectricityProvider(s.ElectricityProvider)
 	s.ThemeMode = NormalizeThemeMode(s.ThemeMode)
 	if s.PollSeconds <= 0 {
 		s.PollSeconds = def.PollSeconds
@@ -215,12 +239,48 @@ func (s Settings) LibraryConfig() model.Config {
 }
 
 // ElectricityConfig 转成 app.CheckElectricity 需要的 model.Config。
+//
+// 开启独立认证（ElectricitySeparateAuth=true）时严格透传独立电费学号与独立电费密码，
+// 绝不混用教务密码；关闭独立认证时省略独立字段，由 model.Config.ElectricityCredentials 继承教务凭据。
 func (s Settings) ElectricityConfig(defaultCustomerCode string) model.Config {
-	code := s.CustomerCode
+	code := strings.TrimSpace(s.CustomerCode)
 	if code == "" {
 		code = defaultCustomerCode
 	}
-	return model.Config{StudentID: s.StudentID, CustomerCode: code}
+	cfg := model.Config{
+		StudentID:               strings.TrimSpace(s.StudentID),
+		EduPassword:             s.EduPassword,
+		CustomerCode:            code,
+		ElectricityProvider:     s.NormalizedElectricityProvider(),
+		ElectricitySeparateAuth: s.ElectricitySeparateAuth,
+		ElectricityRoom:         strings.TrimSpace(s.ElectricityRoom),
+	}
+	if s.ElectricitySeparateAuth {
+		cfg.ElectricityStudentID = strings.TrimSpace(s.ElectricityStudentID)
+		cfg.ElectricityPassword = s.ElectricityPassword
+	}
+	return cfg
+}
+
+// ElectricitySettingsChanges 判断设置变更后是否需要清理 qydkcz 会话或清空内存中的旧电费报告。
+//
+//   - clearSession：楼栋体系、继承开关、独立电费账号/密码、教务账号/密码或房间号任一变更；
+//   - clearReport：切换楼栋、房间号、继承开关，或当前生效的电费学号变更，避免旧楼栋/旧房间数据残留。
+func ElectricitySettingsChanges(prev, next Settings) (clearSession, clearReport bool) {
+	providerChanged := prev.NormalizedElectricityProvider() != next.NormalizedElectricityProvider()
+	separateChanged := prev.ElectricitySeparateAuth != next.ElectricitySeparateAuth
+	elecStudentChanged := strings.TrimSpace(prev.ElectricityStudentID) != strings.TrimSpace(next.ElectricityStudentID)
+	elecPassChanged := prev.ElectricityPassword != next.ElectricityPassword
+	eduStudentChanged := strings.TrimSpace(prev.StudentID) != strings.TrimSpace(next.StudentID)
+	eduPassChanged := prev.EduPassword != next.EduPassword
+	roomChanged := strings.TrimSpace(prev.ElectricityRoom) != strings.TrimSpace(next.ElectricityRoom)
+
+	clearSession = providerChanged || separateChanged || elecStudentChanged || elecPassChanged ||
+		eduStudentChanged || eduPassChanged || roomChanged
+	effectiveStudentChanged := (next.ElectricitySeparateAuth && elecStudentChanged) ||
+		(!next.ElectricitySeparateAuth && eduStudentChanged)
+	clearReport = providerChanged || roomChanged || separateChanged || effectiveStudentChanged
+	return clearSession, clearReport
 }
 
 // SettingsStore 负责配置的读写与加密（加密由传入的 Store 装饰器完成）。

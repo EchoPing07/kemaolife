@@ -34,11 +34,15 @@ func FormatStatus(s Status) string {
 }
 
 // ToSettingsForm 把持久化设置转成 UI 表单初始值。
-// 三类密码恒为空：留空即「保留已保存密码」，表单不回显明文凭据（P5）。
+// 各类密码恒为空：留空即「保留已保存密码」，表单不回显明文凭据（P5）。
 func ToSettingsForm(s Settings) SettingsForm {
 	return SettingsForm{
 		StudentID:               s.StudentID,
 		CustomerCode:            s.CustomerCode,
+		ElectricityProvider:     s.NormalizedElectricityProvider(),
+		ElectricitySeparateAuth: s.ElectricitySeparateAuth,
+		ElectricityStudentID:    s.ElectricityStudentID,
+		ElectricityRoom:         s.ElectricityRoom,
 		LibraryUser:             s.LibraryUser,
 		CampusUser:              s.CampusUser,
 		CampusFingerprint:       s.CampusFingerprint,
@@ -59,7 +63,7 @@ func ToSettingsForm(s Settings) SettingsForm {
 	}
 }
 
-// parseSettingsResult 校验设置窗口回传的原文，转成持久化设置。
+// ParseSettingsResult 校验设置窗口回传的原文，转成持久化设置。
 //
 // 校验集中在这一处：UI 层只管收字符串，业务规则（下限、范围）只在这里定，
 // 避免「设置窗口一套规则、命令行另一套」的漂移。
@@ -67,6 +71,16 @@ func ParseSettingsResult(res SettingsResult, base Settings) (Settings, error) {
 	next := base
 	next.StudentID = strings.TrimSpace(res.StudentID)
 	next.CustomerCode = strings.TrimSpace(res.CustomerCode)
+	next.ElectricityProvider = NormalizeElectricityProvider(res.ElectricityProvider)
+	next.ElectricitySeparateAuth = res.ElectricitySeparateAuth
+	next.ElectricityStudentID = strings.TrimSpace(res.ElectricityStudentID)
+	if res.ElectricityPassword != "" {
+		next.ElectricityPassword = res.ElectricityPassword
+	} else if next.ElectricityStudentID == "" && strings.TrimSpace(base.ElectricityStudentID) != "" {
+		// 显式清空独立电费学号时同步清除旧密码，避免残留孤立凭据。
+		next.ElectricityPassword = ""
+	}
+	next.ElectricityRoom = strings.TrimSpace(res.ElectricityRoom)
 	// 密码输入留空表示不修改。旧版设置窗口没有教务密码控件，保存时也会
 	// 回传空字符串，因此必须保留 base 中的密码，不能意外清空。
 	if res.EduPassword != "" {
@@ -161,6 +175,11 @@ func secondsDuration(secs int) time.Duration {
 type SettingsForm struct {
 	StudentID               string
 	CustomerCode            string
+	ElectricityProvider     string
+	ElectricitySeparateAuth bool
+	ElectricityStudentID    string
+	ElectricityPassword     string
+	ElectricityRoom         string
 	EduPassword             string
 	LibraryUser             string
 	LibraryPassword         string
@@ -187,6 +206,11 @@ type SettingsForm struct {
 type SettingsResult struct {
 	StudentID               string
 	CustomerCode            string
+	ElectricityProvider     string
+	ElectricitySeparateAuth bool
+	ElectricityStudentID    string
+	ElectricityPassword     string
+	ElectricityRoom         string
 	EduPassword             string
 	LibraryUser             string
 	LibraryPassword         string

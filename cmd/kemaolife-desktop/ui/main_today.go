@@ -4,6 +4,7 @@ package ui
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/EchoPing07/kemaolife/internal/core/model"
 	myui "github.com/egoist/mygo/ui"
@@ -86,12 +87,17 @@ func (w *mainWindow) paintHome(c *myui.Context) {
 
 			myui.Column(c).Width(sideW).Shrink(0).Gap(14).Children(func() {
 				// 电费摘要卡（自然高度，黑白线条 + 高对比数值）
+				qydkczMode := isQydkczElectricityView(w.state)
 				mainCard(c).FillWidth().Padding(16, 18).Gap(12).Children(func() {
 					myui.Row(c).AlignItems(myui.Center).Gap(8).Children(func() {
 						myui.Icon(c, mainIcons.electricity).FontSize(16).TextColor(t.Text)
 						myui.Text(c, "电费").FontSize(14).FontWeight(600)
 						myui.Spacer(c)
-						myui.Text(c, "约有 1 天延迟").FontSize(11).TextColor(t.TextMuted)
+						if qydkczMode {
+							mainBadge(c, "7–10 栋", t.TextMuted, p.cardSubtle, false)
+						} else {
+							myui.Text(c, "约有 1 天延迟").FontSize(11).TextColor(t.TextMuted)
+						}
 					})
 
 					balance, unit := "—", ""
@@ -105,23 +111,34 @@ func (w *mainWindow) paintHome(c *myui.Context) {
 							myui.Text(c, unit).FontSize(13).TextColor(t.TextMuted)
 						}
 						myui.Spacer(c)
-						if w.state.HasReport && w.state.Report.Status.EstimatedDays != nil {
+						if qydkczMode {
+							if w.state.HasReport {
+								if meterStatus := strings.TrimSpace(w.state.Report.Status.MeterStatus); meterStatus != "" {
+									mainBadge(c, meterStatus, t.TextMuted, p.cardSubtle, false)
+								}
+							}
+						} else if w.state.HasReport && w.state.Report.Status.EstimatedDays != nil {
 							mainBadge(c, "预计可用 "+strconv.Itoa(*w.state.Report.Status.EstimatedDays)+" 天", t.TextMuted, p.cardSubtle, false)
 						}
 					})
 
 					if w.state.HasReport {
-						if w.state.Report.Usage != nil && len(w.state.Report.Usage.Days) > 0 {
-							paintTodayMiniBars(c, w.state.Report.Usage.Days)
+						if qydkczMode {
+							myui.Text(c, "查询于 "+mainTextOr(mainTimeText(w.state.Report.Status.CollectedAt), "—")).
+								FontSize(11).TextColor(t.TextMuted).FontFeatures("tnum")
+						} else {
+							if w.state.Report.Usage != nil && len(w.state.Report.Usage.Days) > 0 {
+								paintTodayMiniBars(c, w.state.Report.Usage.Days)
+							}
+							myui.Text(c, "数据截至 "+mainTextOr(mainTimeText(w.state.Report.Status.CollectedAt), "—")).
+								FontSize(11).TextColor(t.TextMuted).FontFeatures("tnum")
 						}
-						myui.Text(c, "数据截至 "+mainTextOr(mainTimeText(w.state.Report.Status.CollectedAt), "—")).
-							FontSize(11).TextColor(t.TextMuted).FontFeatures("tnum")
 					}
 					mainLoading(c, w.state.ElectricityLoading && !w.state.Refreshing, "电费查询中…")
 					mainError(c, w.state.ElectricityError)
 					myui.Box(c).Height(1).Background(p.hairline)
 					myui.Row(c).AlignItems(myui.Center).Children(func() {
-						if w.state.HasReport && w.state.Report.Status.DailyAvg != nil {
+						if !qydkczMode && w.state.HasReport && w.state.Report.Status.DailyAvg != nil {
 							myui.Text(c, "近 7 日均 "+mainFormatFloat(*w.state.Report.Status.DailyAvg)+" "+unit).
 								FontSize(11).TextColor(t.TextMuted).FontFeatures("tnum")
 						}

@@ -124,9 +124,10 @@ func (t *TenSkillsSyncTracker) now() time.Time {
 // ClearEduAccountData 在学号或教务密码变更时统一清理相关本地缓存、会话并重置节流跟踪器。
 //
 //   - 学号变更：删除课表快照，清理成绩快照与共享教务会话（jw/session）、空教室元数据（classroom/meta）、
-//     十项全能快照（tenskills/snapshot）与十项全能独立会话（sxqn/session），并重置成绩与十项全能节流器；
-//   - 仅教务密码变更：清理共享教务会话（jw/session）与十项全能独立会话（sxqn/session），
-//     保留已有快照并重置成绩与十项全能节流器。
+//     十项全能快照（tenskills/snapshot）、十项全能独立会话（sxqn/session）与 7–10 栋电费会话
+//     （electricity/qydkcz_session），并重置成绩与十项全能节流器；
+//   - 仅教务密码变更：清理共享教务会话（jw/session）、十项全能独立会话（sxqn/session）与
+//     7–10 栋电费会话（electricity/qydkcz_session），保留已有快照并重置成绩与十项全能节流器。
 func ClearEduAccountData(
 	store core.KVStore,
 	studentIDChanged, eduPasswordChanged bool,
@@ -145,6 +146,7 @@ func ClearEduAccountData(
 			_ = app.ClearGradesData(store)
 			_ = app.ClearClassroomMeta(store)
 			_ = app.ClearTenSkillsData(store)
+			_ = app.ClearElectricitySession(app.Deps{Store: store})
 		}
 		return
 	}
@@ -152,6 +154,7 @@ func ClearEduAccountData(
 		if store != nil {
 			_ = jwauth.ClearSession(store)
 			_ = tenskills.ClearSession(store)
+			_ = app.ClearElectricitySession(app.Deps{Store: store})
 		}
 		if gradesTracker != nil {
 			gradesTracker.Reset()

@@ -47,9 +47,11 @@ type Engine struct {
 	settings func() Settings // 每轮重新读，设置窗口保存后立即生效
 	sink     func(Status)    // 状态变化回调（UI 用 PostMessage 转回 UI 线程）
 
-	alertState alert.State
-	status     Status
-	failures   int
+	alertState       alert.State
+	status           Status
+	failures         int
+	electricityEpoch uint64
+	resetAlert       bool
 }
 
 // NewEngine 构造引擎。settings 与 sink 都可为空（后者空表示只更新内部状态）。
@@ -81,6 +83,10 @@ func (e *Engine) Deps() app.Deps {
 // 都不能修改引擎内部状态。model.CampusStatus 当前仅含值字段。
 func cloneStatus(s Status) Status {
 	out := s
+	if today := s.Report.Status.TodayUse; today != nil {
+		value := *today
+		out.Report.Status.TodayUse = &value
+	}
 	if avg := s.Report.Status.DailyAvg; avg != nil {
 		value := *avg
 		out.Report.Status.DailyAvg = &value
@@ -95,6 +101,25 @@ func cloneStatus(s Status) Status {
 		out.Report.Usage = &u
 	}
 	return out
+}
+
+// ClearElectricityReport 清空内存中缓存的电费报告、电费域错误与告警去重状态，
+// 同时推进电费代次，防止切换楼栋或房间号前已在途的查询结果写回覆盖新状态。
+// 该方法不获取 pollMu，可在 UI 设置保存路径安全调用而不被慢请求阻塞。
+func (e *Engine) ClearElectricityReport() {
+	e.mu.Lock()
+	e.electricityEpoch++
+	e.resetAlert = true
+	e.failures = 0
+	e.status.Report = model.ElectricityReport{}
+	e.status.HasReport = false
+	e.status.ElectricityError = ""
+	e.status.LastError = e.status.CampusError
+	s := cloneStatus(e.status)
+	e.mu.Unlock()
+	if e.sink != nil {
+		e.sink(s)
+	}
 }
 
 // SetClock 仅供测试替换时钟（正式路径由 Deps.Clock 注入）。
@@ -249,10 +274,22 @@ func (e *Engine) PollOnce(ctx context.Context) error {
 		}
 	}
 
+	e.mu.Lock()
+	epoch := e.electricityEpoch
+	if e.resetAlert {
+		e.alertState = alert.State{}
+		e.resetAlert = false
+	}
+	e.mu.Unlock()
+
 	report, err := app.CheckElectricity(ctx, e.deps, cfg.ElectricityConfig(e.deps.DefaultCustomerCode), "")
 	if err != nil {
 		err = withSettingsHint(err)
 		e.mu.Lock()
+		if epoch != e.electricityEpoch {
+			e.mu.Unlock()
+			return err
+		}
 		e.failures++
 		e.mu.Unlock()
 		e.updateStatus(func(s *Status) {
@@ -263,11 +300,15 @@ func (e *Engine) PollOnce(ctx context.Context) error {
 		return err
 	}
 
+	now := e.deps.Clock.Now()
 	e.mu.Lock()
+	if epoch != e.electricityEpoch {
+		e.mu.Unlock()
+		return nil
+	}
 	e.failures = 0
 	e.mu.Unlock()
 
-	now := e.deps.Clock.Now()
 	e.updateStatus(func(s *Status) {
 		s.Report = report
 		s.HasReport = true
@@ -323,10 +364,23 @@ func (e *Engine) QueryElectricity(ctx context.Context, yearMonth string) error {
 		return err
 	}
 	cfg := e.settings()
+	if cfg.NormalizedElectricityProvider() == model.ElectricityProviderQydkcz {
+		// 7–10 栋仅提供实时剩余电量，不传月份参数（docs/contract.md §7.3）。
+		yearMonth = ""
+	}
+	e.mu.Lock()
+	epoch := e.electricityEpoch
+	e.mu.Unlock()
 	report, err := app.CheckElectricity(ctx, e.deps,
 		cfg.ElectricityConfig(e.deps.DefaultCustomerCode), yearMonth)
 	if err != nil {
 		err = withSettingsHint(err)
+		e.mu.Lock()
+		stale := epoch != e.electricityEpoch
+		e.mu.Unlock()
+		if stale {
+			return err
+		}
 		// 凭据类错误保留 withSettingsHint 补的修复指引；其余只用领域码的
 		// 标准文案，避免把用户输入 / 上游细节带进托盘提示。
 		msg := model.CodeMessage(model.CodeOf(err))
@@ -335,6 +389,13 @@ func (e *Engine) QueryElectricity(ctx context.Context, yearMonth string) error {
 		}
 		e.setElectricityError(func(s *Status) { s.LastError = msg })
 		return err
+	}
+
+	e.mu.Lock()
+	stale := epoch != e.electricityEpoch
+	e.mu.Unlock()
+	if stale {
+		return nil
 	}
 
 	now := e.deps.Clock.Now()

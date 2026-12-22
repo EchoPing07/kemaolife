@@ -532,6 +532,10 @@ func cloneMainState(s MainWindowState) MainWindowState {
 		u.Days = append([]model.DayUsage(nil), s.Report.Usage.Days...)
 		out.Report.Usage = &u
 	}
+	if s.Report.Status.TodayUse != nil {
+		v := *s.Report.Status.TodayUse
+		out.Report.Status.TodayUse = &v
+	}
 	if s.Report.Status.DailyAvg != nil {
 		v := *s.Report.Status.DailyAvg
 		out.Report.Status.DailyAvg = &v

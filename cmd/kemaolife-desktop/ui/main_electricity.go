@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/EchoPing07/kemaolife/internal/core/model"
+	"github.com/EchoPing07/kemaolife/internal/desktop"
 	myui "github.com/egoist/mygo/ui"
 )
 
@@ -17,7 +18,28 @@ const (
 	electricityChartLine
 )
 
+// isQydkczElectricityView 判断电费与首页摘要是否应按 7–10 栋（仅实时剩余电量）口径渲染：
+// 当前配置为 qydkcz，或已返回报告的 provider 为 qydkcz / usage 为 nil 时均走简洁模式。
+func isQydkczElectricityView(state MainWindowState) bool {
+	if desktop.NormalizeElectricityProvider(state.SettingsForm.ElectricityProvider) == model.ElectricityProviderQydkcz {
+		return true
+	}
+	if state.HasReport {
+		if strings.ToLower(strings.TrimSpace(state.Report.Status.Provider)) == model.ElectricityProviderQydkcz {
+			return true
+		}
+		if state.Report.Usage == nil {
+			return true
+		}
+	}
+	return false
+}
+
 func (w *mainWindow) paintElectricity(c *myui.Context) {
+	if isQydkczElectricityView(w.state) {
+		w.paintElectricityQydkcz(c)
+		return
+	}
 	t := c.Theme()
 	p := mainPalette(c)
 	windowW, _ := c.Size()
@@ -145,6 +167,96 @@ func (w *mainWindow) paintElectricity(c *myui.Context) {
 				w.paintElectricityDetailList(c, unit, monthUse)
 			})
 		})
+	})
+}
+
+func (w *mainWindow) paintElectricityQydkcz(c *myui.Context) {
+	t := c.Theme()
+	p := mainPalette(c)
+	busy := w.state.ElectricityLoading || w.state.Refreshing
+
+	subtitle := "7–10 栋实时剩余电量查询"
+	unit := "度"
+	balance := "—"
+	meterStatus := ""
+	queryTime := "尚未查询"
+	if w.state.HasReport {
+		unit = mainTextOr(w.state.Report.Status.Unit, "度")
+		balance = mainFormatFloat(w.state.Report.Status.Balance)
+		meterStatus = strings.TrimSpace(w.state.Report.Status.MeterStatus)
+		queryTime = mainTextOr(mainTimeText(w.state.Report.Status.CollectedAt), "—")
+		subtitle = "查询于 " + queryTime
+	}
+
+	myui.Column(c).Fill().Padding(22, 28, 18, 28).Gap(14).Children(func() {
+		// 1. 页眉：7–10 栋仅显示查询时刻与操作按钮，不含「约有 1 天延迟」和「用量统计至」。
+		myui.Column(c).Shrink(0).FillWidth().Gap(10).Children(func() {
+			pageHeader(c, "电费", subtitle, func() {
+				if fluentPrimaryButton(c, "electricity-poll", "").Disabled(busy).
+					Children(func() {
+						myui.Icon(c, mainIcons.refresh).FontSize(14)
+						myui.Text(c, "立即查询电费").FontSize(13).FontWeight(500)
+					}).Clicked() && w.handler.OnElectricityPoll != nil {
+					w.handler.OnElectricityPoll()
+				}
+			})
+			mainLoading(c, w.state.ElectricityLoading, "正在查询电费…")
+			mainError(c, w.state.ElectricityError)
+		})
+
+		// 2. 简洁摘要卡：只突出剩余电量，按需附带电表状态与查询时间。
+		myui.Column(c).Shrink(0).FillWidth().Radius(8).Background(p.card).
+			Border(1, p.cardBorder).Shadow(0, 1, 2, 0, p.cardShadow).Children(func() {
+			myui.Row(c).FillWidth().Padding(10, 18).AlignItems(myui.Center).Gap(10).
+				BorderWidth(0, 0, 1, 0).BorderColor(p.hairline).Children(func() {
+				myui.Icon(c, mainIcons.electricity).FontSize(15).TextColor(t.Text)
+				myui.Text(c, "电费摘要").FontSize(13).FontWeight(600).TextColor(t.Text)
+				mainBadge(c, "7–10 栋", t.TextMuted, p.cardSubtle, false)
+				myui.Spacer(c)
+				myui.Text(c, "实时剩余电量").FontSize(11).TextColor(t.TextMuted)
+			})
+			myui.Row(c).FillWidth().AlignItems(myui.Stretch).Children(func() {
+				electricityMetricCell(c, "剩余电量", balance, unit, true, true)
+				if meterStatus != "" {
+					electricityInfoCell(c, "电表状态", meterStatus, true)
+				}
+				electricityInfoCell(c, "查询时间", queryTime, false)
+			})
+		})
+
+		// 3. 说明卡：7–10 栋无每日用量，隐藏月份选择器、趋势图与每日明细表。
+		mainCard(c).Shrink(0).FillWidth().Padding(18, 20).Gap(10).Children(func() {
+			myui.Row(c).FillWidth().AlignItems(myui.Center).Gap(8).Children(func() {
+				myui.Icon(c, mainIcons.info).FontSize(16).TextColor(t.TextMuted).Shrink(0)
+				myui.Text(c, "7–10 栋电表说明").FontSize(14).FontWeight(600).TextColor(t.Text)
+				myui.Spacer(c)
+				if mainSubtleLink(c, "electricity-to-settings", "前往电费设置") {
+					w.page = mainPageSettings
+				}
+			})
+			myui.Text(c, "当前为 7–10 栋电表，仅提供实时剩余电量，无每日用量数据。").
+				FontSize(12).TextColor(t.TextMuted)
+			if !w.state.HasReport {
+				myui.Text(c, "请先在「设置 → 教务与电费」确认 7–10 栋房间号与账号，再点击右上角「立即查询电费」。").
+					FontSize(12).TextColor(t.TextMuted)
+			} else {
+				myui.Text(c, "低电量余额提醒仍按设置页的余额阈值正常生效；如需查看 1–6 栋 / 11 栋历史记录，可在设置页切换电费楼栋。").
+					FontSize(12).TextColor(t.TextMuted)
+			}
+		})
+	})
+}
+
+func electricityInfoCell(c *myui.Context, label, value string, dividerRight bool) {
+	p := mainPalette(c)
+	t := c.Theme()
+	cell := myui.Column(c).Grow(1).MinWidth(0).Padding(14, 18).Gap(6).Justify(myui.Center)
+	if dividerRight {
+		cell.BorderWidth(0, 1, 0, 0).BorderColor(p.hairline)
+	}
+	cell.Children(func() {
+		myui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
+		myui.Text(c, value).FontSize(18).FontWeight(600).TextColor(t.Text).SingleLine().FontFeatures("tnum")
 	})
 }
 

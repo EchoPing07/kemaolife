@@ -35,6 +35,11 @@ func TestMainStateWiresSettingsForm(t *testing.T) {
 	settings := desktop.DefaultSettings()
 	settings.StudentID = "<学号>"
 	settings.EduPassword = "<教务密码>"
+	settings.ElectricityProvider = model.ElectricityProviderQydkcz
+	settings.ElectricitySeparateAuth = true
+	settings.ElectricityStudentID = "<独立电费学号>"
+	settings.ElectricityPassword = "<独立电费密码>"
+	settings.ElectricityRoom = "<楼栋>-<房间>"
 	settings.LibraryUser = "<图书馆账号>"
 	settings.LibraryPassword = "<图书馆密码>"
 	settings.CampusPassword = "<校园网密码>"
@@ -58,8 +63,13 @@ func TestMainStateWiresSettingsForm(t *testing.T) {
 	if !form.WiredOnly {
 		t.Error("设置页应回显「仅有线自动认证」开关")
 	}
-	if form.EduPassword != "" || form.LibraryPassword != "" || form.CampusPassword != "" {
-		t.Errorf("设置表单不得回显明文密码: edu=%q lib=%q campus=%q", form.EduPassword, form.LibraryPassword, form.CampusPassword)
+	if form.EduPassword != "" || form.ElectricityPassword != "" || form.LibraryPassword != "" || form.CampusPassword != "" {
+		t.Errorf("设置表单不得回显明文密码: edu=%q elec=%q lib=%q campus=%q",
+			form.EduPassword, form.ElectricityPassword, form.LibraryPassword, form.CampusPassword)
+	}
+	if form.ElectricityProvider != model.ElectricityProviderQydkcz || !form.ElectricitySeparateAuth ||
+		form.ElectricityStudentID != settings.ElectricityStudentID || form.ElectricityRoom != settings.ElectricityRoom {
+		t.Errorf("设置页未回显电费配置: %+v", form)
 	}
 }
 
@@ -889,4 +899,94 @@ func TestLibraryCoverCacheFetchDecodeAndFallbackInterception(t *testing.T) {
 	if fallbackHits.Load() != 0 {
 		t.Fatalf("命中 fengmian/index.jpg 后不得跟随请求占位图, hits=%d", fallbackHits.Load())
 	}
+}
+
+func TestHandleElectricitySettingsChangeClearsSessionAndReport(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/kddz/electricmeterpost/electricMeterQuery":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"code":0,"data":{"querycode":"1","shengyu":"33.00","zhuangtai":"正常"}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	clock := &testStepClock{t: time.Date(2026, 12, 22, 12, 0, 0, 0, time.Local)}
+	seed := func(t *testing.T, s desktop.Settings) (*desktopApp, *porttest.MemStore) {
+		t.Helper()
+		store := porttest.NewMemStore()
+		if err := store.Put(app.QydkczSessionKey, []byte(`{"version":1,"ticket":"<ticket>"}`)); err != nil {
+			t.Fatal(err)
+		}
+		a := &desktopApp{
+			settings:       s,
+			secure:         store,
+			activeJobs:     map[string]bool{},
+			electricityErr: "旧错误",
+		}
+		a.engine = desktop.NewEngine(app.Deps{
+			Clock:         clock,
+			HTTP:          newLocalNoRedirectDoer(srv.Client()),
+			DualStackHTTP: newLocalNoRedirectDoer(srv.Client()),
+			Store:         store,
+			QydkczBaseURL: srv.URL,
+		}, app.CampusDeps{Clock: clock}, nil, a.currentSettings, nil)
+		if err := a.engine.PollOnce(context.Background()); err != nil {
+			t.Fatalf("预置旧电费报告失败: %v", err)
+		}
+		if !a.engine.Status().HasReport {
+			t.Fatal("应已产生旧电费报告")
+		}
+		return a, store
+	}
+
+	base := desktop.DefaultSettings()
+	base.StudentID = "<学号>"
+	base.EduPassword = "<教务密码>"
+	base.ElectricityProvider = model.ElectricityProviderQydkcz
+	base.ElectricityRoom = "<楼栋>-<房间>"
+
+	t.Run("provider switch clears session and memory report", func(t *testing.T) {
+		a, store := seed(t, base)
+		next := base
+		next.ElectricityProvider = model.ElectricityProviderWanxiao
+		a.handleElectricitySettingsChange(base, next)
+
+		if _, err := store.Get(app.QydkczSessionKey); err == nil {
+			t.Fatal("切换电费楼栋应清理 electricity/qydkcz_session")
+		}
+		if a.engine.Status().HasReport || a.electricityErr != "" {
+			t.Fatalf("切换电费楼栋应清空旧电费报告与错误: status=%+v err=%q", a.engine.Status(), a.electricityErr)
+		}
+	})
+
+	t.Run("room change clears session and memory report", func(t *testing.T) {
+		a, store := seed(t, base)
+		next := base
+		next.ElectricityRoom = "<楼栋>-<新房间>"
+		a.handleElectricitySettingsChange(base, next)
+
+		if _, err := store.Get(app.QydkczSessionKey); err == nil {
+			t.Fatal("变更房间号应清理 electricity/qydkcz_session")
+		}
+		if a.engine.Status().HasReport {
+			t.Fatal("变更房间号应清空内存旧电费报告")
+		}
+	})
+
+	t.Run("unrelated setting keeps session and report", func(t *testing.T) {
+		a, store := seed(t, base)
+		next := base
+		next.ThemeMode = desktop.ThemeDark
+		a.handleElectricitySettingsChange(base, next)
+
+		if _, err := store.Get(app.QydkczSessionKey); err != nil {
+			t.Fatalf("修改主题不应清理 qydkcz 会话: %v", err)
+		}
+		if !a.engine.Status().HasReport {
+			t.Fatal("修改主题不应清空电费报告")
+		}
+	})
 }

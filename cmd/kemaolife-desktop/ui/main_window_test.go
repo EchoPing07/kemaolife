@@ -1396,7 +1396,7 @@ func TestLibraryNotConfiguredGuideAndSettingsProbe(t *testing.T) {
 	w.settings.LibraryPassword = "<图书馆密码>"
 	var probeUser, probePass string
 	w.handler.OnLibraryProbe = func(u, p string) { probeUser, probePass = u, p }
-	ttSet := myui.NewTester(w.view, 1180, 760)
+	ttSet := myui.NewTester(w.view, 1180, 1000)
 	for _, want := range []string{"图书馆账号", "图书馆密码", "一般为学号，初始密码通常为身份证后 6 位", "测试连接"} {
 		if !ttSet.HasText(want) {
 			t.Fatalf("设置页缺少图书馆字段 %q；当前文本：%q", want, ttSet.Texts())
@@ -1407,5 +1407,156 @@ func TestLibraryNotConfiguredGuideAndSettingsProbe(t *testing.T) {
 	}
 	if probeUser != "<图书馆账号>" || probePass != "<图书馆密码>" {
 		t.Fatalf("点击测试连接回调参数异常: user=%q pass=%q", probeUser, probePass)
+	}
+}
+
+func TestQydkczSettingsControlsAndVisibility(t *testing.T) {
+	// 1. 默认 1–6 栋 / 11 栋 + 开启继承：显示学校代码与可用天数生效范围提示，隐藏房间号与独立电费输入框。
+	w := testMainWindow(mainPageSettings)
+	ttWanxiao := myui.NewTester(w.view, 1180, 1600)
+	for _, want := range []string{"电费楼栋", "1–6 栋 / 11 栋", "7–10 栋", "继承教务账号与密码", "学校代码", "预计可用天数阈值仅 1–6/11 栋生效"} {
+		if !ttWanxiao.HasText(want) {
+			t.Fatalf("wanxiao 设置页缺少 %q；当前文本：%q", want, ttWanxiao.Texts())
+		}
+	}
+	for _, forbid := range []string{"独立电费学号", "独立电费密码", "房间号"} {
+		if ttWanxiao.HasText(forbid) {
+			t.Fatalf("wanxiao 继承模式不应显示 %q", forbid)
+		}
+	}
+
+	// 2. wanxiao 关闭继承：显示独立电费学号与学校代码，隐藏独立电费密码与房间号。
+	w.settings.ElectricitySeparateAuth = true
+	ttWanxiaoSep := myui.NewTester(w.view, 1180, 1600)
+	if !ttWanxiaoSep.HasText("独立电费学号") || !ttWanxiaoSep.HasText("学校代码") {
+		t.Fatalf("wanxiao 关闭继承应显示独立电费学号与学校代码；当前文本：%q", ttWanxiaoSep.Texts())
+	}
+	if ttWanxiaoSep.HasText("独立电费密码") || ttWanxiaoSep.HasText("房间号") {
+		t.Fatalf("wanxiao 关闭继承不应显示独立电费密码或房间号")
+	}
+
+	// 3. 切到 7–10 栋 + 关闭继承：显示独立电费学号、独立电费密码、房间号与「7–10 栋不生效」，隐藏学校代码。
+	if err := ttWanxiaoSep.Click("7–10 栋"); err != nil {
+		t.Fatal(err)
+	}
+	if w.settings.ElectricityProvider != model.ElectricityProviderQydkcz {
+		t.Fatalf("点击 7–10 栋后 provider = %q", w.settings.ElectricityProvider)
+	}
+	ttQydkczSep := myui.NewTester(w.view, 1180, 1600)
+	for _, want := range []string{"独立电费学号", "独立电费密码", "房间号", "7–10 栋不生效", "预计可用天数阈值仅 1–6/11 栋生效"} {
+		if !ttQydkczSep.HasText(want) {
+			t.Fatalf("qydkcz 独立模式缺少 %q；当前文本：%q", want, ttQydkczSep.Texts())
+		}
+	}
+	if ttQydkczSep.HasText("学校代码") {
+		t.Fatal("qydkcz 模式应隐藏学校代码")
+	}
+
+	// 4. 7–10 栋 + 开启继承：仅显示房间号，隐藏独立电费学号/密码与学校代码。
+	w.settings.ElectricitySeparateAuth = false
+	ttQydkczInherit := myui.NewTester(w.view, 1180, 1600)
+	if !ttQydkczInherit.HasText("房间号") {
+		t.Fatal("qydkcz 继承模式应显示房间号")
+	}
+	hasExact := func(texts []string, target string) bool {
+		for _, item := range texts {
+			if item == target {
+				return true
+			}
+		}
+		return false
+	}
+	for _, forbid := range []string{"学校代码", "独立电费学号", "独立电费密码"} {
+		if hasExact(ttQydkczInherit.Texts(), forbid) {
+			t.Fatalf("qydkcz 继承模式不应显示 %q", forbid)
+		}
+	}
+
+	// 5. 保存成功后清空独立电费密码输入框。
+	w.settings.ElectricitySeparateAuth = true
+	w.settings.ElectricityPassword = "<独立电费密码>"
+	w.settingsDirty = true
+	savedForm := w.state.SettingsForm
+	savedForm.ElectricityProvider = model.ElectricityProviderQydkcz
+	savedForm.ElectricitySeparateAuth = true
+	w.handler.OnSaveSettings = func(desktop.SettingsResult) (string, desktop.SettingsForm, bool) {
+		return "已保存", savedForm, true
+	}
+	ttSave := myui.NewTester(w.view, 1180, 760)
+	if err := ttSave.Click("保存"); err != nil {
+		t.Fatal(err)
+	}
+	if w.settings.ElectricityPassword != "" {
+		t.Fatalf("保存成功后不得继续回显独立电费密码: %q", w.settings.ElectricityPassword)
+	}
+}
+
+func TestQydkczElectricityAndHomePagesRender(t *testing.T) {
+	newQydkczWindow := func(page int, hasReport bool) *mainWindow {
+		w := testMainWindow(page)
+		w.state.SettingsForm.ElectricityProvider = model.ElectricityProviderQydkcz
+		w.setSettingsForm(w.state.SettingsForm)
+		w.state.HasReport = hasReport
+		if hasReport {
+			w.state.Report = model.ElectricityReport{
+				Status: model.ElectricityStatus{
+					Provider:    model.ElectricityProviderQydkcz,
+					Balance:     42.5,
+					Unit:        "度",
+					MeterStatus: "正常",
+					CollectedAt: "2026-12-22T14:30:00+08:00",
+				},
+				Usage: nil,
+			}
+		} else {
+			w.state.Report = model.ElectricityReport{}
+		}
+		return w
+	}
+
+	// 1. 7–10 栋电费页（有报告）：仅剩余电量/状态/查询时间 + 说明卡，不含延迟、统计至、图表与用量项。
+	wElec := newQydkczWindow(mainPageElectricity, true)
+	ttElec := myui.NewTester(wElec.view, 1180, 760)
+	for _, want := range []string{"电费摘要", "7–10 栋", "剩余电量", "42.50", "电表状态", "正常", "查询于 2026-12-22 14:30", "7–10 栋电表说明"} {
+		if !ttElec.HasText(want) {
+			t.Fatalf("7–10 栋电费页缺少 %q；当前文本：%q", want, ttElec.Texts())
+		}
+	}
+	for _, forbid := range []string{"约有 1 天延迟", "用量统计至", "今日已用", "本月用量", "近 7 日均量", "预计可用", "每日用电趋势", "每日明细", "本月合计"} {
+		if ttElec.HasText(forbid) {
+			t.Fatalf("7–10 栋电费页不应包含 %q；当前文本：%q", forbid, ttElec.Texts())
+		}
+	}
+
+	// 2. 7–10 栋电费页（无报告 + 深色窄窗）：不 panic 且不含延迟与图表。
+	wEmpty := newQydkczWindow(mainPageElectricity, false)
+	ttEmpty := myui.NewTester(wEmpty.view, 960, 640)
+	ttEmpty.SetDark(true)
+	if !ttEmpty.HasText("7–10 栋电表说明") || ttEmpty.HasText("约有 1 天延迟") || ttEmpty.HasText("每日用电趋势") || ttEmpty.Image() == nil {
+		t.Fatalf("7–10 栋空态电费页渲染异常：%q", ttEmpty.Texts())
+	}
+
+	// 3. 7–10 栋首页摘要卡：只显示剩余电量、状态与查询于，不显示可用天数与 1 天延迟。
+	wHome := newQydkczWindow(mainPageHome, true)
+	ttHome := myui.NewTester(wHome.view, 1180, 760)
+	for _, want := range []string{"42.50", "7–10 栋", "正常", "查询于 2026-12-22 14:30"} {
+		if !ttHome.HasText(want) {
+			t.Fatalf("7–10 栋首页缺少 %q；当前文本：%q", want, ttHome.Texts())
+		}
+	}
+	for _, forbid := range []string{"约有 1 天延迟", "数据截至", "预计可用", "近 7 日均"} {
+		if ttHome.HasText(forbid) {
+			t.Fatalf("7–10 栋首页不应包含 %q；当前文本：%q", forbid, ttHome.Texts())
+		}
+	}
+
+	// 4. 配置仍为 wanxiao 但当前报告 Usage==nil：电费页与首页均安全降级不 panic。
+	for _, page := range []int{mainPageHome, mainPageElectricity} {
+		wNilUsage := testMainWindow(page)
+		wNilUsage.state.Report.Usage = nil
+		ttNil := myui.NewTester(wNilUsage.view, 960, 640)
+		if ttNil.HasText("约有 1 天延迟") || ttNil.Image() == nil {
+			t.Fatalf("Usage==nil 降级渲染异常 (page=%d): %q", page, ttNil.Texts())
+		}
 	}
 }

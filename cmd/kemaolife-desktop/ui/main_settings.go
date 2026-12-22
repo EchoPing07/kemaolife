@@ -6,11 +6,15 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/EchoPing07/kemaolife/internal/core/model"
 	"github.com/EchoPing07/kemaolife/internal/desktop"
 	myui "github.com/egoist/mygo/ui"
 )
 
-var themeModeValues = []string{desktop.ThemeSystem, desktop.ThemeLight, desktop.ThemeDark}
+var (
+	themeModeValues           = []string{desktop.ThemeSystem, desktop.ThemeLight, desktop.ThemeDark}
+	electricityProviderValues = []string{model.ElectricityProviderWanxiao, model.ElectricityProviderQydkcz}
+)
 
 func themeModeIndex(mode string) int {
 	norm := desktop.NormalizeThemeMode(mode)
@@ -22,11 +26,22 @@ func themeModeIndex(mode string) int {
 	return 0
 }
 
+func electricityProviderIndex(provider string) int {
+	if desktop.NormalizeElectricityProvider(provider) == model.ElectricityProviderQydkcz {
+		return 1
+	}
+	return 0
+}
+
 func (w *mainWindow) setSettingsForm(form desktop.SettingsForm) {
 	w.settingsBase = form
 	w.settings = desktop.SettingsResult{
 		StudentID:               form.StudentID,
 		CustomerCode:            form.CustomerCode,
+		ElectricityProvider:     desktop.NormalizeElectricityProvider(form.ElectricityProvider),
+		ElectricitySeparateAuth: form.ElectricitySeparateAuth,
+		ElectricityStudentID:    form.ElectricityStudentID,
+		ElectricityRoom:         form.ElectricityRoom,
 		LibraryUser:             form.LibraryUser,
 		CampusUser:              form.CampusUser,
 		CampusFingerprint:       form.CampusFingerprint,
@@ -47,6 +62,7 @@ func (w *mainWindow) setSettingsForm(form desktop.SettingsForm) {
 	}
 	// 密码始终为空：留空表示保留已保存凭据。
 	w.settings.EduPassword = ""
+	w.settings.ElectricityPassword = ""
 	w.settings.LibraryPassword = ""
 	w.settings.CampusPassword = ""
 	w.settingsDirty = false
@@ -75,10 +91,43 @@ func (w *mainWindow) paintSettings(c *myui.Context) {
 					})
 				})
 
+				isQydkcz := desktop.NormalizeElectricityProvider(w.settings.ElectricityProvider) == model.ElectricityProviderQydkcz
+
 				settingsGroup(c, "教务与电费", func() {
-					w.settingsInputRow(c, mainIcons.user, "student-id", "学号", "用于电费、课表、成绩、空教室与十项全能查询", &w.settings.StudentID, "请输入学号", false, 240)
-					w.settingsInputRow(c, mainIcons.key, "edu-password", "教务密码", "用于课表、成绩、空教室与十项全能同步，留空保持已保存密码不变", &w.settings.EduPassword, "留空保持不变", true, 240)
-					w.settingsInputRow(c, mainIcons.building, "customer-code", "学校代码", "留空使用内置默认 3126", &w.settings.CustomerCode, "默认 3126", false, 240)
+					w.settingsInputRow(c, mainIcons.user, "student-id", "学号", "用于课表、成绩、空教室、十项全能，以及继承模式下的电费查询", &w.settings.StudentID, "请输入学号", false, 240)
+					w.settingsInputRow(c, mainIcons.key, "edu-password", "教务密码", "用于课表、成绩、空教室与十项全能同步（7–10 栋继承时同用），留空保持已保存密码不变", &w.settings.EduPassword, "留空保持不变", true, 240)
+
+					providerIdx := electricityProviderIndex(w.settings.ElectricityProvider)
+					settingsRowCard(c, mainIcons.electricity, "电费楼栋", "按宿舍楼栋选择电费系统；切换楼栋会清理旧电费会话与缓存", func() {
+						if fluentSegmented(c, "electricity-provider", &providerIdx, "1–6 栋 / 11 栋", "7–10 栋").Label("电费楼栋").Changed() {
+							w.settings.ElectricityProvider = electricityProviderValues[providerIdx]
+							w.settingsDirty = true
+							w.settingsHint = ""
+						}
+					})
+
+					inheritEdu := !w.settings.ElectricitySeparateAuth
+					inheritDesc := "默认开启，直接复用上方教务学号；关闭后可单独填写电费学号"
+					if isQydkcz {
+						inheritDesc = "默认开启，复用上方教务学号与教务密码；关闭后填写独立电费学号与密码，绝不混用"
+					}
+					w.settingsSwitchRow(c, mainIcons.user, "electricity-inherit-edu", "继承教务账号与密码", inheritDesc, &inheritEdu)
+					if inheritEdu != !w.settings.ElectricitySeparateAuth {
+						w.settings.ElectricitySeparateAuth = !inheritEdu
+					}
+
+					if w.settings.ElectricitySeparateAuth {
+						w.settingsInputRow(c, mainIcons.user, "electricity-student-id", "独立电费学号", "仅用于电费查询，不覆盖上方教务学号", &w.settings.ElectricityStudentID, "请输入电费学号", false, 240)
+						if isQydkcz {
+							w.settingsInputRow(c, mainIcons.key, "electricity-password", "独立电费密码", "仅用于 7–10 栋电费认证，绝不混用教务密码；留空保持已保存密码不变", &w.settings.ElectricityPassword, "留空保持不变", true, 240)
+						}
+					}
+
+					if isQydkcz {
+						w.settingsInputRow(c, mainIcons.building, "electricity-room", "房间号", "7–10 栋宿舍房间号（格式 <楼栋>-<房间>），本地加密存储", &w.settings.ElectricityRoom, "例如 7-1001", false, 240)
+					} else {
+						w.settingsInputRow(c, mainIcons.building, "customer-code", "学校代码", "留空使用内置默认 3126（仅 1–6 栋 / 11 栋完美校园使用）", &w.settings.CustomerCode, "默认 3126", false, 240)
+					}
 				})
 
 				settingsGroup(c, "图书馆", func() {
@@ -128,7 +177,16 @@ func (w *mainWindow) paintSettings(c *myui.Context) {
 					w.settingsInputRow(c, mainIcons.timer, "poll-seconds", "电费轮询间隔（秒）", "默认 14400 秒（4 小时），低于 600 秒会在保存时钳制", &w.settings.PollSeconds, "14400", false, 140)
 					w.settingsInputRow(c, mainIcons.clock, "probe-seconds", "校园网探测间隔（秒）", "默认 120 秒，低于 30 秒会在保存时钳制", &w.settings.CampusProbeSecs, "120", false, 140)
 					w.settingsInputRow(c, mainIcons.bell, "balance-threshold", "余额提醒阈值（度）", "剩余电费低于等于此值时触发系统通知，默认 10 度", &w.settings.BalanceThreshold, "10", false, 140)
-					w.settingsInputRow(c, mainIcons.calendarEvent, "days-threshold", "可用天数阈值（天）", "预计可用天数低于等于此值时触发提醒，默认 3 天", &w.settings.DaysThreshold, "3", false, 140)
+					if isQydkcz {
+						settingsRowCard(c, mainIcons.calendarEvent, "可用天数阈值（天）", "预计可用天数阈值仅 1–6/11 栋生效；当前 7–10 栋仅提供实时剩余电量，此项不生效", func() {
+							myui.Row(c).AlignItems(myui.Center).Gap(8).Children(func() {
+								mainBadge(c, "7–10 栋不生效", t.TextMuted, p.cardSubtle, false)
+								w.settingsInputControl(c, "days-threshold", &w.settings.DaysThreshold, "3", false).Width(100).Disabled(true)
+							})
+						})
+					} else {
+						w.settingsInputRow(c, mainIcons.calendarEvent, "days-threshold", "可用天数阈值（天）", "预计可用天数低于等于此值时触发提醒，默认 3 天（预计可用天数阈值仅 1–6/11 栋生效）", &w.settings.DaysThreshold, "3", false, 140)
+					}
 					settingsRowCard(c, mainIcons.moonClock, "静默时段（时）", "静默时段内不发送通知，也不置位告警标记", func() {
 						myui.Row(c).AlignItems(myui.Center).Gap(8).Children(func() {
 							w.settingsInputControl(c, "quiet-from", &w.settings.QuietFrom, "23", false).Width(64)
@@ -234,6 +292,9 @@ func (w *mainWindow) saveSettings() {
 	result := w.settings
 	result.StudentID = strings.TrimSpace(result.StudentID)
 	result.CustomerCode = strings.TrimSpace(result.CustomerCode)
+	result.ElectricityProvider = desktop.NormalizeElectricityProvider(result.ElectricityProvider)
+	result.ElectricityStudentID = strings.TrimSpace(result.ElectricityStudentID)
+	result.ElectricityRoom = strings.TrimSpace(result.ElectricityRoom)
 	result.LibraryUser = strings.TrimSpace(result.LibraryUser)
 	result.CampusUser = strings.TrimSpace(result.CampusUser)
 	result.CampusFingerprint = strings.TrimSpace(result.CampusFingerprint)
