@@ -96,8 +96,6 @@
     <string name="campusnet_online">已在线</string>
     <string name="campusnet_unauth">未认证</string>
     <string name="campusnet_offline">不在校园网</string>
-    <string name="campusnet_offline_hint">校园网认证需要连接校园网 WiFi，蜂窝数据下无法使用。</string>
-    <string name="campusnet_wifi_only_hint">当前不在 WiFi 下，已跳过探测（可在设置里的校园网页关闭此限制）。</string>
     <string name="action_login">登录</string>
     <string name="action_logout">下线</string>
     <string name="action_relogin">重登</string>

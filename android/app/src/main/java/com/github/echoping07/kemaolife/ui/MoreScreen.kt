@@ -1014,19 +1014,6 @@ private fun MiuixCampusSection(
                 }
             }
 
-            // offline 是正常状态而非认证失败：蜂窝数据下必然 offline，要给出说明而不是报错。
-            if (campus?.state == CampusState.OFFLINE) {
-                Spacer(Modifier.height(10.dp))
-                MiuixText(
-                    text = stringResource(
-                        if (state.campusSkipped) R.string.campusnet_wifi_only_hint
-                        else R.string.campusnet_offline_hint,
-                    ),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-
             val hasDetails = campus != null && (
                 campus.brasName.isNotBlank() ||
                     campus.brasAddress.isNotBlank() ||
@@ -1698,74 +1685,81 @@ private fun M3EElectricitySection(
 
                                 Row(
                                     verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    AnimatedContent(
-                                        targetState = formatNumber(status.balance),
-                                        transitionSpec = {
-                                            if (animated) {
-                                                fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec)
-                                            } else {
-                                                EnterTransition.None togetherWith ExitTransition.None
-                                            }
-                                        },
-                                        label = "m3eQydkczBalanceChange",
-                                    ) { balance ->
-                                        Text(
-                                            text = balance,
-                                            style = MaterialTheme.typography.headlineLargeEmphasized.copy(
-                                                fontSize = 32.sp,
-                                                lineHeight = 38.sp,
-                                                fontFeatureSettings = "tnum",
-                                            ),
-                                            color = MaterialTheme.colorScheme.primary,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = unit,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        modifier = Modifier.padding(bottom = 4.dp),
-                                    )
-                                }
-
-                                if (status.collectedAt.isNotBlank()) {
-                                    Spacer(Modifier.height(10.dp))
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    Row(
+                                        verticalAlignment = Alignment.Bottom,
+                                        modifier = Modifier.weight(1f),
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Icon(
-                                                imageVector = TabIcons.Clock,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(11.dp),
-                                            )
-                                            Spacer(Modifier.width(4.dp))
+                                        AnimatedContent(
+                                            targetState = formatNumber(status.balance),
+                                            modifier = Modifier.weight(1f, fill = false),
+                                            transitionSpec = {
+                                                if (animated) {
+                                                    fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec)
+                                                } else {
+                                                    EnterTransition.None togetherWith ExitTransition.None
+                                                }
+                                            },
+                                            label = "m3eQydkczBalanceChange",
+                                        ) { balance ->
                                             Text(
-                                                text = stringResource(
-                                                    R.string.data_queried_at,
-                                                    shortStamp(status.collectedAt),
-                                                ),
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontSize = 11.sp,
-                                                    lineHeight = 14.sp,
+                                                text = balance,
+                                                style = MaterialTheme.typography.headlineLargeEmphasized.copy(
+                                                    fontSize = 32.sp,
+                                                    lineHeight = 38.sp,
                                                     fontFeatureSettings = "tnum",
                                                 ),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = MaterialTheme.colorScheme.primary,
                                                 maxLines = 1,
                                                 softWrap = false,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
+                                        }
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = unit,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(bottom = 4.dp),
+                                        )
+                                    }
+
+                                    if (status.collectedAt.isNotBlank()) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            modifier = Modifier.padding(bottom = 4.dp),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(
+                                                    imageVector = TabIcons.Clock,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(11.dp),
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(
+                                                    text = stringResource(
+                                                        R.string.data_queried_at,
+                                                        shortStamp(status.collectedAt),
+                                                    ),
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontSize = 11.sp,
+                                                        lineHeight = 14.sp,
+                                                        fontFeatureSettings = "tnum",
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -2507,18 +2501,6 @@ private fun M3ECampusSection(
                                 }
                             }
                         }
-                    }
-
-                    if (campus?.state == CampusState.OFFLINE) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = stringResource(
-                                if (state.campusSkipped) R.string.campusnet_wifi_only_hint
-                                else R.string.campusnet_offline_hint,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }
