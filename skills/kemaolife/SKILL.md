@@ -25,11 +25,15 @@ description: 查询广东科贸职业学院课表（今日/某日/周课表）�
 | 刷新十项全能快照 | `kemaolife --json tenskills sync` | 仅刷新十项全能快照，失败直接报错（不回落） |
 | 图书馆找书 / 馆藏检索 | `kemaolife --json library search <关键词> [--field <字段>] [--available] [--branch <馆藏地>] [--page <N>] [--size <N>]` | 公开实时检索（无需登录、不存图书馆凭据）；空结果返回 `items: []` |
 | 图书馆书目详情与复本 | `kemaolife --json library detail <refcode>` | 公开实时查询书目元数据与全部分馆复本（`availableCopies` / `holdings`） |
-| 电费余额 / 还能用多久 | `kemaolife --json electricity` | 当前余额与近 7 日每日用量 |
-| 某月用电统计 | `kemaolife --json electricity --month <YYYY-MM>` | 指定月份累计用量与逐日明细 |
-| 首次使用 / 重新录入 | `kemaolife config init` | 交互式录入学号密码（0600 权限） |
-| 配置学校代码 | `kemaolife config set customercode <代码>` | 覆盖内置默认值（默认 3126） |
-| 检查配置 | `kemaolife --json config show` | 确认凭据与学校代码状态（学号密码恒脱敏） |
+| 电费余额 / 还能用多久 | `kemaolife --json electricity` | `wanxiao` 返回余额、今日已用与每日用量；`qydkcz`（7–10 栋）仅返回剩余电量（`usage: null`） |
+| 某月用电统计 | `kemaolife --json electricity --month <YYYY-MM>` | 仅 `wanxiao` 支持；`qydkcz` 下报 `1001`（退出码 `1`） |
+| 今日累计用电 | `kemaolife --json electricity today` | 仅 `wanxiao` 支持；`qydkcz` 下报 `1001`（退出码 `1`） |
+| 首次使用 / 重新录入 | `kemaolife config init` | 交互式录入学号密码（0600 权限），并清理旧的 7–10 栋电费会话 |
+| 配置学校代码 | `kemaolife config set customercode <代码>` | 覆盖内置默认值（默认 3126，仅 `wanxiao`） |
+| 配置电费楼栋体系 | `kemaolife config set electricity-provider <wanxiao\|qydkcz>` | 默认 `wanxiao`（1–6 栋 / 11 栋）；`qydkcz` 为 7–10 栋，变更会清理旧电费会话 |
+| 配置 7–10 栋宿舍房间号 | `kemaolife config set electricity-room <房间号>` | `qydkcz` 必填，格式 `<楼栋>-<房间>`；输出恒脱敏 |
+| 配置独立电费账号 | `kemaolife config set electricity-account` | 交互录入独立学号与密码（不进命令行），留空恢复继承教务并清理旧会话 |
+| 检查配置 | `kemaolife --json config show` | 确认凭据、学校代码、电费体系/账号来源与房间号状态（敏感值恒脱敏） |
 | 同步课表快照 / 修复损坏 | `kemaolife --json timetable sync` | 向教务全量重拉并生成快照 |
 
 ## 2. 字段契约与业务语义
@@ -75,17 +79,19 @@ description: 查询广东科贸职业学院课表（今日/某日/周课表）�
 - **空结果与可借判定**：检索无命中时返回成功信封（`totalPages: 0`、`items: []`，退出码 `0`）；详情中复本 `available: true` 当且仅当 `state == "可借"` 且 `circulation == "在馆"`。
 
 ### 电费（`electricity`）
-- **数据结构**：`ElectricityReport { status: { balance, unit, dailyAvg, estimatedDays, collectedAt, roomName }, usage: { yearMonth, monthUse, dataUntil, days: [{ date, use }] } }`
-- **延迟标注**：电表数据非实时（约 1 天延迟），**回复必须明确注明「数据截至 `<collectedAt 或 dataUntil>`」**。
-- **严禁臆测**：`dailyAvg` 或 `estimatedDays` 为 `null` 时表示数据不足，严禁虚构可用天数；主请求任一失败即报错，严禁复用旧值冒充本次结果。
-- **单位与排序**：`balance` 单位为度；`days[]` 按日期升序。
+- **数据结构**：`ElectricityReport { status: { provider, balance, unit, businessType, meterStatus, collectedAt, todayUse, dailyAvg, estimatedDays, roomName }, usage: { yearMonth, monthUse, dataUntil, days: [{ date, use }] } | null }`
+- **体系分流（`status.provider`）**：
+  - **`wanxiao`（默认，1–6 栋 / 11 栋）**：返回余额、今日已用（`todayUse`，未结束、不混入 `usage.days[]`）与每日用量（`usage`）。电表数据非实时（约 1 天延迟），**回复必须明确注明「数据截至 `<collectedAt 或 dataUntil>`」**。`dailyAvg` 或 `estimatedDays` 为 `null` 时表示数据不足，严禁虚构可用天数。
+  - **`qydkcz`（7–10 栋）**：仅返回剩余电量、`meterStatus` 与本次查询时间（无 1 天延迟），`todayUse` / `dailyAvg` / `estimatedDays` 与 `usage` 均为 `null`。**回复须写「查询于 `<collectedAt>`」而非「数据截至」**，且不要声称有每日用量或预计可用天数。`qydkcz` 下传 `--month` 或调用 `electricity today` 返回 `1001`（退出码 `1`）。
+- **严禁臆测**：主请求任一失败即报错，严禁复用旧值冒充本次结果。
+- **单位与排序**：`balance` 单位为度；`wanxiao` 的 `days[]` 按日期升序。
 
 ## 3. 错误决策与恢复矩阵
 
 | 退出码 | `error.code` | 场景分类 | Agent 应对动作 |
 |---|---|---|---|
 | `0` | - | 成功 | 解析 `data`；若含 `stale: true` 须附带缓存时间说明。 |
-| `1` | `1001` | 业务失败 | 上游业务错误，读取 `error.message` 如实向用户说明。 |
+| `1` | `1001` | 业务失败 | 上游业务错误或不支持的操作（如 `qydkcz` 下传 `--month` / 调用 `electricity today`），读取 `error.message` 如实向用户说明。 |
 | `1` | `5001` | 未绑定房间 | 提示用户需先在学校智慧宿管 H5 页面绑定房间。 |
 | `2` | `2001` | 参数错误 | 检查日期/周次/星期/大节/学期/模块/类别格式修正后重试（禁止原样重试）。 |
 | `3` | `3001` | 凭据缺失 | 引导用户执行 `kemaolife config init` 录入凭据。 |
@@ -97,7 +103,7 @@ description: 查询广东科贸职业学院课表（今日/某日/周课表）�
 
 ## 4. 隐私安全与回复风格（硬性）
 
-1. **隐私禁入回复与日志**：严禁在回复、思考或日志中输出学号、密码、宿舍房间全名（`roomName`）、Cookie、Token、教务内部 ID（`xs0101id` / `cj0708id` / `jx0404id`）及十项全能学生 GUID、姓名、专业、班级、指导教师工号姓名，也不得把个人成绩单、绩点记录或十项全能明细写入日志或长期文件。若用户在对话中发送密码，提示其通过 `kemaolife config init` 交互录入，严禁拼入命令行参数。只查本人数据，不代查他人。
+1. **隐私禁入回复与日志**：严禁在回复、思考或日志中输出学号、密码、宿舍房间全名（`roomName` / `electricityRoom`）、Cookie、Token、教务内部 ID（`xs0101id` / `cj0708id` / `jx0404id`）及十项全能学生 GUID、姓名、专业、班级、指导教师工号姓名，也不得把个人成绩单、绩点记录或十项全能明细写入日志或长期文件。若用户在对话中发送密码，提示其通过 `kemaolife config init` 或 `kemaolife config set electricity-account` 交互录入，严禁拼入命令行参数。只查本人数据，不代查他人。
 2. **高效回复风格（零冗余）**：
    - 禁止未经请求的客套、寒暄与结束语（如「好的，为您查询到...」、「祝您生活愉快」）。
    - 直接输出核心结果：
@@ -106,4 +112,4 @@ description: 查询广东科贸职业学院课表（今日/某日/周课表）�
      - **空教室**：先说明查询范围（校区/楼栋/时段）与空闲数量（`freeCount / totalCount`），再列空闲教室名、座位数与类型；无空闲直接说明「该时段暂无空闲教室」。
      - **十项全能**：先报总分、基础分、达标数与五级排名，列出五育各模块分值与达标/缺分状态，有预警时点明缺分模块与未修必修，再按需列出筛选后的明细；若为 `stale: true` 须注明缓存同步时间。
      - **图书馆**：检索列出匹配书名、责任者、索书号、`availableCopies / totalCopies` 与 `refcode`（空结果直接说明「未找到相关图书」）；详情列出书目信息与分馆复本馆藏地、索书号、架位及可借状态。
-     - **电费**：列出剩余度数与数据截至时间；若有预估天数一并列出，否则仅报余额。
+     - **电费**：`wanxiao` 列出剩余度数与「数据截至」时间（若有预估天数一并列出）；`qydkcz` 列出剩余度数与「查询于」时间（无每日用量与预估天数）。

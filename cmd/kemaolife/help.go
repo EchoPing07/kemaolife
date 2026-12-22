@@ -15,9 +15,12 @@ const rootHelp = `kemaolife —— 课表、成绩、空教室、十项全能、
   kemaolife <命令> [参数] [全局参数]
 
 命令:
-  config init                       交互录入学号与教务密码（配置权限 0600）
-  config set customercode <代码>    覆盖内置学校代码（默认 3126）
-  config show                       显示配置状态（学号与密码恒脱敏）
+  config init                                      交互录入学号与教务密码（配置权限 0600）
+  config set customercode <代码>                   覆盖内置学校代码（默认 3126，仅 wanxiao）
+  config set electricity-provider <wanxiao|qydkcz> 设置电费楼栋体系（默认 wanxiao）
+  config set electricity-room <房间号>             设置 7–10 栋宿舍房间号（qydkcz 必填）
+  config set electricity-account                   交互配置独立电费学号与密码，或留空恢复继承教务
+  config show                                      显示配置状态（学号、密码、学校代码与房间号恒脱敏）
   timetable                         查询当日课表（等价于 timetable today）
   timetable sync                    登录教务并刷新快照
   timetable today                   查询当日课表
@@ -31,8 +34,8 @@ const rootHelp = `kemaolife —— 课表、成绩、空教室、十项全能、
   tenskills sync                    刷新十项全能快照
   library search <关键词> [选项]    图书馆公开馆藏检索（无需登录）
   library detail <refcode>          图书馆公开书目详情与馆藏复本
-  electricity [--month YYYY-MM]     一次返回剩余电费与每日用量
-  electricity today                 仅查今日截至采集时刻的累计用量
+  electricity [--month YYYY-MM]     wanxiao 返回余额与每日用量；qydkcz 仅返回剩余电量（--month 报 1001）
+  electricity today                 仅 wanxiao 支持（今日累计用量）；qydkcz 下报 1001
   help <命令>                       查看子命令帮助
 
 全局参数:
@@ -51,7 +54,8 @@ const rootHelp = `kemaolife —— 课表、成绩、空教室、十项全能、
   课表、成绩与十项全能查询每次先联网刷新，成功用最新快照（stale:false）；断网时
   沿用旧快照并标 stale:true + syncedAt，退出码仍为 0。* sync 只刷新不查询。
   空教室（classroom）、图书馆公开检索（library）与电费均为实时按需查询，不使用业务
-  缓存冒充最新结果；电费数据约有 1 天延迟，输出中的「数据截至」是采集时间，不是实时值。
+  缓存冒充最新结果；wanxiao 电费数据约有 1 天延迟（输出「数据截至」），qydkcz（7–10 栋）
+  仅返回实时剩余电量（输出「查询时间」）。
 `
 
 func printHelp(w interface{ Write([]byte) (int, error) }) {
@@ -76,14 +80,24 @@ var commandHelp = map[string]string{
 	"config": `config —— 配置管理
 
   kemaolife config init
-      交互录入学号与教务密码，写入 <配置文件>（权限 0600）。
+      交互录入学号与教务密码，写入 <配置文件>（权限 0600），并清理旧的 7–10 栋电费会话。
       默认关闭回显（无法关闭时 stderr 明确警告「输入可能被看到」后继续读取）、不进命令行参数、不写日志。
 
   kemaolife config set customercode <学校代码>
-      覆盖学校代码内置默认值。学校代码是电费接口的必填项。
+      覆盖学校代码内置默认值（仅 wanxiao 电费接口使用）。
+
+  kemaolife config set electricity-provider <wanxiao|qydkcz>
+      设置电费楼栋体系（默认 wanxiao，1–6 栋 / 11 栋；qydkcz 为 7–10 栋），并清理旧的电费会话。
+
+  kemaolife config set electricity-room <房间号>
+      设置 7–10 栋宿舍房间号（qydkcz 必填，格式 <楼栋>-<房间>）；对外输出恒脱敏为 ****。
+
+  kemaolife config set electricity-account
+      交互录入独立电费学号与密码（不接受命令行参数），直接留空恢复继承教务账号与密码，
+      并清理旧的电费会话。
 
   kemaolife config show
-      显示配置状态；学号与密码恒显示为 ****。
+      显示配置状态；学号、密码、学校代码与宿舍房间号恒显示为 ****。
 
   支持的参数: --json --config <path>
 `,
@@ -178,13 +192,15 @@ var commandHelp = map[string]string{
   kemaolife electricity [--month YYYY-MM]
   kemaolife electricity today
 
-  默认一次调用返回剩余电费、今日已用与每日用量（2 个主请求 + 1 个首页采集时刻/今日用量请求）。
-  任一主请求失败整体报错，不返回半份数据；首页请求失败静默降级。
-  --month 省略时取当月。
+  按 electricityProvider 分流：
+    - wanxiao（默认，1–6 栋 / 11 栋）：返回剩余电费、今日已用与每日用量（2 个主请求 + 1 个
+      首页采集时刻/今日用量请求）。任一主请求失败整体报错；首页请求失败静默降级。--month 省略时
+      取当月。collectedAt 是数据采集时间（约 1 天延迟），输出标注「数据截至」。
+    - qydkcz（7–10 栋）：需先设置 electricity-provider qydkcz 与 electricity-room。仅返回
+      剩余电量与本次查询时间（usage 为 null，不输出今日已用 / 近 7 日均量 / 预计可用与每日用量）。
+      传 --month 或调用 electricity today 一律返回 1001（退出码 1）。
 
-  electricity today 仅发 1 次首页请求，返回今日截至采集时刻的累计用量（未结束）。
-
-  输出中的 collectedAt 是数据采集时间（电表约 1 天延迟），必须标注「数据截至」。
+  electricity today 仅 wanxiao 支持，发 1 次首页请求，返回今日截至采集时刻的累计用量（未结束）。
 
   支持的参数: --json --config <path> --timeout <dur>
 `,

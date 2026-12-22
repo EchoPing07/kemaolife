@@ -134,11 +134,20 @@ func withCLIHint(err error) error {
 	if model.CodeOf(err) != model.CodeCredentialMissing {
 		return err
 	}
-	if strings.Contains(model.MessageOf(err), "kemaolife") {
+	msg := model.MessageOf(err)
+	if strings.Contains(msg, "kemaolife") {
 		return err // 已经有引导，不重复叠加
 	}
+	if strings.Contains(msg, "房间号") {
+		return model.WrapError(model.CodeCredentialMissing,
+			msg+"，请执行 kemaolife config set electricity-room <房间号>", err)
+	}
+	if strings.Contains(msg, "独立电费") {
+		return model.WrapError(model.CodeCredentialMissing,
+			msg+"，请执行 kemaolife config set electricity-account", err)
+	}
 	return model.WrapError(model.CodeCredentialMissing,
-		model.MessageOf(err)+"，请执行 kemaolife config init", err)
+		msg+"，请执行 kemaolife config init", err)
 }
 
 // session 是一次调用组装好的依赖与目标路径。
@@ -181,10 +190,12 @@ func newRuntime(opts options) (*session, error) {
 	}
 
 	doer := platform.NewHTTPDoer(opts.timeout)
+	dualStackDoer := platform.NewDualStackHTTPDoer(opts.timeout)
 	return &session{
 		deps: app.Deps{
 			Clock:               platform.RealClock{},
 			HTTP:                doer,
+			DualStackHTTP:       dualStackDoer,
 			Store:               store,
 			ConfigStore:         configStore,
 			DefaultCustomerCode: defaultCustomerCode,

@@ -11,10 +11,11 @@ import (
 
 // cmdElectricity 实现 `electricity [--month YYYY-MM]` 与 `electricity today`（docs/contract.md §2）。
 //
-// 默认完整查询发 2 个主请求 + 1 个首页采集时刻/今日用量请求；主请求任一失败整体报错。
-// `today` 子命令仅发 1 个 getstuindexpage 请求，返回今日截至采集时刻的累计用量。
-// CLI 人类可读输出必须标注「数据截至」：电表约 1 天延迟，不能当实时值；
-// Windows 托盘两处 UI 按 docs/windows.md 不展示采集时刻。
+// 按 electricityProvider 分流：
+//   - wanxiao（默认，1–6 栋 / 11 栋）：2 个主请求 + 1 个首页采集时刻/今日用量请求；主请求任一失败整体报错。
+//     人类可读输出必须标注「数据截至」：电表约 1 天延迟，不能当实时值。
+//   - qydkcz（7–10 栋）：仅返回剩余电量与本次查询时间（Usage 为 nil），不输出「今日已用 / 近 7 日均量 /
+//     预计可用」与每日用量表；传 --month 或调用 today 均透传 1001（退出码 1）。
 func cmdElectricity(ctx context.Context, opts options, rt *session, args []string) error {
 	if len(args) > 0 && args[0] == "today" {
 		return cmdElectricityToday(ctx, opts, rt, args[1:])
@@ -92,6 +93,18 @@ func renderElectricity(r model.ElectricityReport) string {
 	s := r.Status
 	unit := orDefault(s.Unit, "度")
 
+	if s.Provider == model.ElectricityProviderQydkcz || r.Usage == nil {
+		summary := [][]string{
+			{"剩余电量", fmt.Sprintf("%.2f %s", s.Balance, unit)},
+			{"宿舍", orDefault(s.RoomName, "（未返回）")},
+		}
+		if strings.TrimSpace(s.MeterStatus) != "" {
+			summary = append(summary, []string{"电表状态", s.MeterStatus})
+		}
+		summary = append(summary, []string{"查询时间", orDefault(s.CollectedAt, "（未返回）")})
+		return renderTable([]string{"项", "值"}, summary)
+	}
+
 	summary := [][]string{
 		{"剩余电量", fmt.Sprintf("%.2f %s", s.Balance, unit)},
 		{"宿舍", orDefault(s.RoomName, "（未返回）")},
@@ -108,9 +121,6 @@ func renderElectricity(r model.ElectricityReport) string {
 	b.WriteString(renderTable([]string{"项", "值"}, summary))
 
 	u := r.Usage
-	if u == nil {
-		return b.String()
-	}
 	b.WriteString(fmt.Sprintf("\n%s 每日用量（数据截至 %s，当月累计 %.2f 度）\n",
 		u.YearMonth, orDefault(u.DataUntil, "未知"), u.MonthUse))
 	if len(u.Days) == 0 {

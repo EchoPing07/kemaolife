@@ -3,13 +3,21 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/EchoPing07/kemaolife/internal/app"
+	"github.com/EchoPing07/kemaolife/internal/core"
 	"github.com/EchoPing07/kemaolife/internal/core/model"
+	"github.com/EchoPing07/kemaolife/internal/platform"
 )
 
 // runCLI 在隔离的目录里跑一次 CLI，返回退出码与 stdout/stderr。
@@ -233,9 +241,12 @@ func TestConfigShowMasksSecrets(t *testing.T) {
 	}
 	var env struct {
 		Data struct {
-			StudentID    string `json:"studentId"`
-			EduPassword  string `json:"eduPassword"`
-			CustomerCode string `json:"customerCode"`
+			StudentID                string `json:"studentId"`
+			EduPassword              string `json:"eduPassword"`
+			CustomerCode             string `json:"customerCode"`
+			ElectricityProvider      string `json:"electricityProvider"`
+			ElectricityAccountSource string `json:"electricityAccountSource"`
+			ElectricityRoom          string `json:"electricityRoom"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal([]byte(out), &env); err != nil {
@@ -246,6 +257,15 @@ func TestConfigShowMasksSecrets(t *testing.T) {
 	}
 	if env.Data.CustomerCode != "****" {
 		t.Errorf("学校代码也必须脱敏: %q", env.Data.CustomerCode)
+	}
+	if env.Data.ElectricityProvider != model.ElectricityProviderWanxiao {
+		t.Errorf("electricityProvider = %q, want wanxiao", env.Data.ElectricityProvider)
+	}
+	if env.Data.ElectricityAccountSource != "inherit" {
+		t.Errorf("electricityAccountSource = %q, want inherit", env.Data.ElectricityAccountSource)
+	}
+	if env.Data.ElectricityRoom != "****" {
+		t.Errorf("宿舍房间号必须恒脱敏: %q", env.Data.ElectricityRoom)
 	}
 }
 
@@ -432,5 +452,441 @@ func TestTableRenderingAligned(t *testing.T) {
 	}
 	if !strings.Contains(out, "学号") || !strings.Contains(out, "****") {
 		t.Errorf("表格内容缺失: %q", out)
+	}
+}
+
+type cliFixedClock struct{ t time.Time }
+
+func (c cliFixedClock) Now() time.Time { return c.t }
+
+type cliNoRedirectDoer struct{ client *http.Client }
+
+func (d cliNoRedirectDoer) Do(req *http.Request) (*http.Response, error) {
+	return d.client.Do(req)
+}
+
+func (d cliNoRedirectDoer) DoNoRedirect(req *http.Request) (*http.Response, error) {
+	cp := *d.client
+	cp.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	return cp.Do(req)
+}
+
+func newIsolatedCLISession(t *testing.T) (*session, string) {
+	t.Helper()
+	tmp := t.TempDir()
+	cacheDir := filepath.Join(tmp, "cache")
+	configPath := filepath.Join(tmp, "config", "config.json")
+	store, err := platform.NewFileStore(cacheDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	configStore, err := platform.NewSingleFileStore(configPath, app.ConfigStoreKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := &session{
+		deps: app.Deps{
+			Clock:               cliFixedClock{t: time.Date(2026, 12, 22, 20, 15, 0, 0, time.Local)},
+			Store:               store,
+			ConfigStore:         configStore,
+			DefaultCustomerCode: defaultCustomerCode,
+		},
+		configPath: configPath,
+		cacheDir:   cacheDir,
+	}
+	return rt, tmp
+}
+
+func runWithSession(t *testing.T, rt *session, stdinData string, args ...string) (int, string, string) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	oldStdout, oldStderr, oldStdin, oldNewSession := stdout, stderr, stdin, newSession
+	stdout, stderr, stdin = &out, &errOut, strings.NewReader(stdinData)
+	newSession = func(options) (*session, error) { return rt, nil }
+	defer func() { stdout, stderr, stdin, newSession = oldStdout, oldStderr, oldStdin, oldNewSession }()
+	code := run(args)
+	return code, out.String(), errOut.String()
+}
+
+func seedQydkczSession(t *testing.T, store core.KVStore) {
+	t.Helper()
+	if err := store.Put(app.QydkczSessionKey, []byte(`{"version":1,"ticket":"old-ticket"}`)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertQydkczSessionCleared(t *testing.T, store core.KVStore) {
+	t.Helper()
+	_, err := store.Get(app.QydkczSessionKey)
+	if !errors.Is(err, core.ErrKeyNotFound) {
+		t.Errorf("期望 %s 被清理，实际 err = %v", app.QydkczSessionKey, err)
+	}
+}
+
+func TestNewRuntimeInjectsDualStackHTTP(t *testing.T) {
+	tmp := t.TempDir()
+	envSet(t, "HOME", tmp)
+	envSet(t, "XDG_CONFIG_HOME", filepath.Join(tmp, "config"))
+	envSet(t, "XDG_CACHE_HOME", filepath.Join(tmp, "cache"))
+
+	rt, err := newRuntime(options{timeout: 15 * time.Second})
+	if err != nil {
+		t.Fatalf("newRuntime: %v", err)
+	}
+	if rt.deps.DualStackHTTP == nil {
+		t.Fatal("newRuntime 必须注入 DualStackHTTP")
+	}
+}
+
+func TestConfigSetElectricityProviderAndClearsSession(t *testing.T) {
+	rt, _ := newIsolatedCLISession(t)
+
+	for _, bad := range [][]string{
+		{"--json", "config", "set", "electricity-provider"},
+		{"--json", "config", "set", "electricity-provider", "invalid"},
+	} {
+		code, out, _ := runWithSession(t, rt, "", bad...)
+		if code != 2 {
+			t.Errorf("%v exit = %d, want 2 (out=%s)", bad, code, out)
+		}
+		var env struct {
+			Error struct {
+				Code model.ErrorCode `json:"code"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal([]byte(out), &env); err != nil {
+			t.Fatalf("bad json: %v (%s)", err, out)
+		}
+		if env.Error.Code != model.CodeInvalidArgument {
+			t.Errorf("code = %d, want %d", env.Error.Code, model.CodeInvalidArgument)
+		}
+	}
+
+	seedQydkczSession(t, rt.deps.Store)
+	code, out, errOut := runWithSession(t, rt, "", "--json", "config", "set", "electricity-provider", "QYDKCZ")
+	if code != 0 {
+		t.Fatalf("exit = %d, stderr = %s", code, errOut)
+	}
+	var env struct {
+		OK   bool `json:"ok"`
+		Data struct {
+			ElectricityProvider string `json:"electricityProvider"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatal(err)
+	}
+	if !env.OK || env.Data.ElectricityProvider != model.ElectricityProviderQydkcz {
+		t.Errorf("env = %+v", env)
+	}
+	assertQydkczSessionCleared(t, rt.deps.Store)
+
+	code, out, _ = runWithSession(t, rt, "", "--json", "config", "show")
+	if code != 0 {
+		t.Fatalf("config show exit = %d", code)
+	}
+	if !strings.Contains(out, `"electricityProvider":"qydkcz"`) {
+		t.Errorf("config show = %s", out)
+	}
+}
+
+func TestConfigSetElectricityRoomMasksValue(t *testing.T) {
+	rt, _ := newIsolatedCLISession(t)
+
+	for _, bad := range [][]string{
+		{"--json", "config", "set", "electricity-room"},
+		{"--json", "config", "set", "electricity-room", "   "},
+	} {
+		code, out, _ := runWithSession(t, rt, "", bad...)
+		if code != 2 {
+			t.Errorf("%v exit = %d, want 2 (out=%s)", bad, code, out)
+		}
+	}
+
+	code, out, errOut := runWithSession(t, rt, "", "--json", "config", "set", "electricity-room", "<楼栋>-<房间>")
+	if code != 0 {
+		t.Fatalf("exit = %d, stderr = %s", code, errOut)
+	}
+	if strings.Contains(out, "<楼栋>-<房间>") {
+		t.Errorf("config set electricity-room 不得回显房间号: %s", out)
+	}
+	var env struct {
+		OK   bool `json:"ok"`
+		Data struct {
+			ElectricityRoom string `json:"electricityRoom"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatal(err)
+	}
+	if !env.OK || env.Data.ElectricityRoom != "****" {
+		t.Errorf("env = %+v", env)
+	}
+
+	code, out, _ = runWithSession(t, rt, "", "config", "set", "electricity-room", "<楼栋>-<房间>")
+	if code != 0 || strings.Contains(out, "<楼栋>-<房间>") || !strings.Contains(out, "****") {
+		t.Errorf("纯文本输出必须脱敏房间号: code=%d out=%q", code, out)
+	}
+
+	code, out, _ = runWithSession(t, rt, "", "--json", "config", "show")
+	if code != 0 || strings.Contains(out, "<楼栋>-<房间>") || !strings.Contains(out, `"electricityRoom":"****"`) {
+		t.Errorf("config show 必须脱敏房间号: code=%d out=%s", code, out)
+	}
+
+	cfg, err := app.LoadConfig(rt.deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ElectricityRoom != "<楼栋>-<房间>" {
+		t.Errorf("持久化房间号 = %q, want <楼栋>-<房间>", cfg.ElectricityRoom)
+	}
+}
+
+func TestConfigSetElectricityAccountAndClearsSession(t *testing.T) {
+	rt, _ := newIsolatedCLISession(t)
+
+	// 严禁经命令行传入账号或密码。
+	code, out, _ := runWithSession(t, rt, "", "--json", "config", "set", "electricity-account", "<学号>", "<密码>")
+	if code != 2 {
+		t.Fatalf("命令行传参应返回 2, got %d (%s)", code, out)
+	}
+
+	// qydkcz 模式下独立电费密码不能为空。
+	if err := app.SaveConfig(rt.deps, model.Config{ElectricityProvider: model.ElectricityProviderQydkcz}); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = runWithSession(t, rt, "<独立学号>\n\n", "--json", "config", "set", "electricity-account")
+	if code != 2 {
+		t.Fatalf("qydkcz 空密码应返回 2, got %d (%s)", code, out)
+	}
+
+	// 交互录入独立电费账号与密码，并清理旧会话。
+	seedQydkczSession(t, rt.deps.Store)
+	code, out, errOut := runWithSession(t, rt, "<独立学号>\n<独立密码>\n", "--json", "config", "set", "electricity-account")
+	if code != 0 {
+		t.Fatalf("exit = %d, stderr = %s", code, errOut)
+	}
+	if strings.Contains(out, "<独立学号>") || strings.Contains(out, "<独立密码>") {
+		t.Errorf("输出不得回显独立电费凭据: %s", out)
+	}
+	if !strings.Contains(out, `"electricityAccountSource":"custom"`) {
+		t.Errorf("stdout = %s", out)
+	}
+	assertQydkczSessionCleared(t, rt.deps.Store)
+
+	cfg, err := app.LoadConfig(rt.deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.ElectricitySeparateAuth || cfg.ElectricityStudentID != "<独立学号>" || cfg.ElectricityPassword != "<独立密码>" {
+		t.Errorf("cfg = %+v", cfg)
+	}
+
+	// config show 展示 custom 且不泄漏明文。
+	code, out, _ = runWithSession(t, rt, "", "--json", "config", "show")
+	if code != 0 || !strings.Contains(out, `"electricityAccountSource":"custom"`) || strings.Contains(out, "<独立学号>") || strings.Contains(out, "<独立密码>") {
+		t.Errorf("config show = %s (code=%d)", out, code)
+	}
+
+	// 直接留空恢复继承教务账号与密码，并清理旧会话。
+	seedQydkczSession(t, rt.deps.Store)
+	code, out, errOut = runWithSession(t, rt, "\n", "--json", "config", "set", "electricity-account")
+	if code != 0 {
+		t.Fatalf("恢复继承 exit = %d, stderr = %s", code, errOut)
+	}
+	if !strings.Contains(out, `"electricityAccountSource":"inherit"`) {
+		t.Errorf("stdout = %s", out)
+	}
+	assertQydkczSessionCleared(t, rt.deps.Store)
+
+	cfg, err = app.LoadConfig(rt.deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ElectricitySeparateAuth || cfg.ElectricityStudentID != "" || cfg.ElectricityPassword != "" {
+		t.Errorf("恢复继承后应清空独立凭据: %+v", cfg)
+	}
+}
+
+func TestConfigInitClearsElectricitySession(t *testing.T) {
+	rt, _ := newIsolatedCLISession(t)
+	seedQydkczSession(t, rt.deps.Store)
+
+	code, _, errOut := runWithSession(t, rt, "<学号>\n<密码>\n", "--json", "config", "init")
+	if code != 0 {
+		t.Fatalf("config init exit = %d, stderr = %s", code, errOut)
+	}
+	assertQydkczSessionCleared(t, rt.deps.Store)
+}
+
+func TestRenderElectricityQydkczAndNilUsage(t *testing.T) {
+	withStatus := renderElectricity(model.ElectricityReport{
+		Status: model.ElectricityStatus{
+			Provider:    model.ElectricityProviderQydkcz,
+			RoomName:    "<楼栋>-<房间>",
+			Balance:     58.75,
+			Unit:        "度",
+			MeterStatus: "合闸",
+			CollectedAt: "2026-12-22T20:15:00+08:00",
+		},
+		Usage: nil,
+	})
+	for _, want := range []string{"剩余电量", "58.75 度", "宿舍", "<楼栋>-<房间>", "电表状态", "合闸", "查询时间", "2026-12-22T20:15:00+08:00"} {
+		if !strings.Contains(withStatus, want) {
+			t.Errorf("缺少 %q:\n%s", want, withStatus)
+		}
+	}
+	for _, forbid := range []string{"今日已用", "近 7 日均量", "预计可用", "每日用量", "数据截至", "1 天延迟"} {
+		if strings.Contains(withStatus, forbid) {
+			t.Errorf("qydkcz 不得包含 %q:\n%s", forbid, withStatus)
+		}
+	}
+
+	withoutStatus := renderElectricity(model.ElectricityReport{
+		Status: model.ElectricityStatus{
+			Balance:     12.34,
+			Unit:        "度",
+			CollectedAt: "2026-12-22T20:15:00+08:00",
+		},
+		Usage: nil,
+	})
+	if strings.Contains(withoutStatus, "电表状态") {
+		t.Errorf("电表状态为空时不应渲染该行:\n%s", withoutStatus)
+	}
+	if !strings.Contains(withoutStatus, "查询时间") || strings.Contains(withoutStatus, "数据截至") {
+		t.Errorf("usage 为 nil 时应输出查询时间而非数据截至:\n%s", withoutStatus)
+	}
+}
+
+func TestElectricityQydkczQueryJSONAndPlain(t *testing.T) {
+	var srvURL string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/rump_frontend/login/":
+			http.SetCookie(w, &http.Cookie{Name: "my_client_ticket", Value: "init-ticket", Path: "/"})
+			fmt.Fprintf(w, `<html><body><a href="%s/webvpn/cas/login" id="url">go</a></body></html>`, srvURL)
+		case "/webvpn/cas/login":
+			if r.Method == http.MethodGet {
+				w.Header()["Content-Encoding"] = []string{""}
+				fmt.Fprint(w, `<form action="/webvpn/cas/login" method="post"><input type="text" name="signupInputUserName"/><input type="password" name="signupInputPassword"/></form>`)
+				return
+			}
+			http.Redirect(w, r, "/rump_frontend/loginFromCas/?ticket=ST-1", http.StatusFound)
+		case "/rump_frontend/loginFromCas/":
+			http.SetCookie(w, &http.Cookie{Name: "my_client_ticket", Value: "authed-ticket", Path: "/"})
+			http.Redirect(w, r, "/kddz/wechat/accredit/electricmeter", http.StatusFound)
+		case "/kddz/electricmeterpost/electricMeterQuery":
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"msg":"ok","code":0,"data":{"querycode":"1","shengyu":"58.75","zhuangtai":"合闸","leiji":"999.0"}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	srvURL = srv.URL
+
+	rt, _ := newIsolatedCLISession(t)
+	rt.deps.DualStackHTTP = cliNoRedirectDoer{client: srv.Client()}
+	rt.deps.QydkczBaseURL = srv.URL
+	if err := app.SaveConfig(rt.deps, model.Config{
+		StudentID:           "<学号>",
+		EduPassword:         "<密码>",
+		ElectricityProvider: model.ElectricityProviderQydkcz,
+		ElectricityRoom:     "<楼栋>-<房间>",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, errOut := runWithSession(t, rt, "", "--json", "electricity")
+	if code != 0 {
+		t.Fatalf("--json electricity exit = %d, stderr = %s", code, errOut)
+	}
+	var env struct {
+		OK   bool `json:"ok"`
+		Data struct {
+			Status struct {
+				Provider      string   `json:"provider"`
+				Balance       float64  `json:"balance"`
+				Unit          string   `json:"unit"`
+				MeterStatus   string   `json:"meterStatus"`
+				CollectedAt   string   `json:"collectedAt"`
+				TodayUse      *float64 `json:"todayUse"`
+				DailyAvg      *float64 `json:"dailyAvg"`
+				EstimatedDays *int     `json:"estimatedDays"`
+			} `json:"status"`
+			Usage *model.ElectricityUsage `json:"usage"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatalf("stdout 不是合法 JSON: %v\n%s", err, out)
+	}
+	if !env.OK || env.Data.Status.Provider != model.ElectricityProviderQydkcz || env.Data.Status.Balance != 58.75 || env.Data.Status.MeterStatus != "合闸" || env.Data.Status.CollectedAt == "" {
+		t.Errorf("env = %+v", env)
+	}
+	if env.Data.Status.TodayUse != nil || env.Data.Status.DailyAvg != nil || env.Data.Status.EstimatedDays != nil || env.Data.Usage != nil {
+		t.Errorf("qydkcz 仅应返回剩余电量与查询时间: %+v", env.Data)
+	}
+
+	code, out, errOut = runWithSession(t, rt, "", "electricity")
+	if code != 0 {
+		t.Fatalf("plain electricity exit = %d, stderr = %s", code, errOut)
+	}
+	for _, want := range []string{"58.75 度", "合闸", "查询时间"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("plain 输出缺少 %q:\n%s", want, out)
+		}
+	}
+	for _, forbid := range []string{"今日已用", "近 7 日均量", "预计可用", "每日用量", "数据截至", "1 天延迟"} {
+		if strings.Contains(out, forbid) {
+			t.Errorf("plain 输出不得包含 %q:\n%s", forbid, out)
+		}
+	}
+}
+
+func TestElectricityQydkczMonthAndTodayExit1(t *testing.T) {
+	rt, _ := newIsolatedCLISession(t)
+	rt.deps.DualStackHTTP = cliNoRedirectDoer{client: &http.Client{}}
+	if err := app.SaveConfig(rt.deps, model.Config{
+		StudentID:           "<学号>",
+		EduPassword:         "<密码>",
+		ElectricityProvider: model.ElectricityProviderQydkcz,
+		ElectricityRoom:     "<楼栋>-<房间>",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, args := range [][]string{
+		{"--json", "electricity", "--month", "2026-12"},
+		{"--json", "electricity", "today"},
+	} {
+		code, out, _ := runWithSession(t, rt, "", args...)
+		if code != 1 {
+			t.Errorf("%v exit = %d, want 1 (out=%s)", args, code, out)
+		}
+		var env struct {
+			OK    bool `json:"ok"`
+			Error struct {
+				Code model.ErrorCode `json:"code"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal([]byte(out), &env); err != nil {
+			t.Fatalf("stdout 不是合法 JSON: %v (%s)", err, out)
+		}
+		if env.OK || env.Error.Code != model.CodeBusinessFailed {
+			t.Errorf("%v env = %+v, want error.code 1001", args, env)
+		}
+	}
+}
+
+func TestWithCLIHintElectricity(t *testing.T) {
+	roomErr := withCLIHint(model.NewError(model.CodeCredentialMissing, "未配置宿舍房间号，请先填写 7–10 栋房间号"))
+	if !strings.Contains(model.MessageOf(roomErr), "electricity-room") {
+		t.Errorf("缺房间号应提示 electricity-room: %s", model.MessageOf(roomErr))
+	}
+	acctErr := withCLIHint(model.NewError(model.CodeCredentialMissing, "未配置独立电费密码，请先填写电费密码"))
+	if !strings.Contains(model.MessageOf(acctErr), "electricity-account") {
+		t.Errorf("缺独立电费凭据应提示 electricity-account: %s", model.MessageOf(acctErr))
 	}
 }

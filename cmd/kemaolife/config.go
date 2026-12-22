@@ -17,7 +17,7 @@ import (
 // stdin 在测试里被替换，避免直接依赖终端。
 var stdin io.Reader = os.Stdin
 
-// cmdConfig 实现 config init / set customercode / show（docs/contract.md §2）。
+// cmdConfig 实现 config init / set / show（docs/contract.md §2）。
 func cmdConfig(ctx context.Context, opts options, rt *session, args []string) error {
 	_ = ctx // 配置操作不联网，保留签名与其它子命令一致
 	if len(args) == 0 {
@@ -92,6 +92,9 @@ func configInit(opts options, rt *session) error {
 	if err := app.SaveConfig(rt.deps, cfg); err != nil {
 		return err
 	}
+	if err := app.ClearElectricitySession(rt.deps); err != nil {
+		return err
+	}
 
 	data := configInitSchema{
 		StudentID:   app.MaskSecret(studentID),
@@ -110,22 +113,36 @@ func configInit(opts options, rt *session) error {
 	})
 }
 
-// configSet 支持 `set customercode <学校代码>`。
+// configSet 支持：
+//   - customercode <学校代码>
+//   - electricity-provider <wanxiao|qydkcz>
+//   - electricity-room <房间号>
+//   - electricity-account（交互录入独立电费学号与密码，或留空恢复继承教务）
 func configSet(opts options, rt *session, args []string) error {
 	if len(args) == 0 {
 		return model.NewError(model.CodeInvalidArgument,
-			"config set 需要字段名，目前支持：customercode")
+			"config set 需要字段名，目前支持：customercode、electricity-provider、electricity-room、electricity-account")
 	}
-	field := args[0]
-	if field != "customercode" {
-		return model.NewError(model.CodeInvalidArgument,
-			"不支持修改字段 "+quote(field)+"，目前支持：customercode")
+	switch args[0] {
+	case "customercode":
+		return configSetCustomerCode(opts, rt, args[1:])
+	case "electricity-provider":
+		return configSetElectricityProvider(opts, rt, args[1:])
+	case "electricity-room":
+		return configSetElectricityRoom(opts, rt, args[1:])
+	case "electricity-account":
+		return configSetElectricityAccount(opts, rt, args[1:])
 	}
-	if len(args) < 2 {
+	return model.NewError(model.CodeInvalidArgument,
+		"不支持修改字段 "+quote(args[0])+"，目前支持：customercode、electricity-provider、electricity-room、electricity-account")
+}
+
+func configSetCustomerCode(opts options, rt *session, args []string) error {
+	if len(args) < 1 {
 		return model.NewError(model.CodeInvalidArgument,
 			"缺少取值：kemaolife config set customercode <学校代码>")
 	}
-	value := strings.TrimSpace(args[1])
+	value := strings.TrimSpace(args[0])
 	if value == "" {
 		return model.NewError(model.CodeInvalidArgument, "学校代码不能为空")
 	}
@@ -149,40 +166,188 @@ func configSet(opts options, rt *session, args []string) error {
 	})
 }
 
-// configShowSchema 是 config show 的 data（docs/contract.md §2）。
-type configShowSchema struct {
-	StudentID          string `json:"studentId"`
-	EduPassword        string `json:"eduPassword"`
-	CustomerCode       string `json:"customerCode"`
-	CustomerCodeSource string `json:"customerCodeSource"`
-	ConfigPath         string `json:"configPath"`
+func configSetElectricityProvider(opts options, rt *session, args []string) error {
+	if len(args) < 1 {
+		return model.NewError(model.CodeInvalidArgument,
+			"缺少取值：kemaolife config set electricity-provider <wanxiao|qydkcz>")
+	}
+	value := strings.ToLower(strings.TrimSpace(args[0]))
+	if value != model.ElectricityProviderWanxiao && value != model.ElectricityProviderQydkcz {
+		return model.NewError(model.CodeInvalidArgument,
+			"电费楼栋体系取值无效："+quote(args[0])+"，仅支持 wanxiao、qydkcz")
+	}
+
+	cfg, err := app.LoadConfig(rt.deps)
+	if err != nil {
+		return err
+	}
+	cfg.ElectricityProvider = value
+	if err := app.SaveConfig(rt.deps, cfg); err != nil {
+		return err
+	}
+	if err := app.ClearElectricitySession(rt.deps); err != nil {
+		return err
+	}
+
+	data := map[string]string{
+		"electricityProvider": value,
+	}
+	return envelope(opts, model.Envelope{OK: true, Data: data, TS: formatNow(rt)}, func() {
+		writeStdout("电费楼栋体系已更新为 " + value + "\n")
+	})
 }
 
-// configShow 展示配置状态；学号、密码、学校代码恒脱敏（恒 ****）。
+func configSetElectricityRoom(opts options, rt *session, args []string) error {
+	if len(args) < 1 {
+		return model.NewError(model.CodeInvalidArgument,
+			"缺少取值：kemaolife config set electricity-room <房间号>")
+	}
+	value := strings.TrimSpace(args[0])
+	if value == "" {
+		return model.NewError(model.CodeInvalidArgument, "宿舍房间号不能为空")
+	}
+
+	cfg, err := app.LoadConfig(rt.deps)
+	if err != nil {
+		return err
+	}
+	cfg.ElectricityRoom = value
+	if err := app.SaveConfig(rt.deps, cfg); err != nil {
+		return err
+	}
+
+	// 宿舍房间号恒脱敏，不回显取值（P1 / docs/contract.md §2）。
+	data := map[string]string{
+		"electricityRoom": app.MaskSecret(value),
+	}
+	return envelope(opts, model.Envelope{OK: true, Data: data, TS: formatNow(rt)}, func() {
+		writeStdout("宿舍房间号已更新（" + data["electricityRoom"] + "）\n")
+	})
+}
+
+// configSetElectricityAccount 交互录入独立电费学号与密码；直接留空恢复继承教务账号与密码。
+// 密码绝不经命令行参数传入，终端下复用 platform.ReadSecret 关闭回显。
+func configSetElectricityAccount(opts options, rt *session, args []string) error {
+	if len(args) > 0 {
+		return model.NewError(model.CodeInvalidArgument,
+			"electricity-account 不接受命令行参数（密码不得经命令行传入），请直接执行 kemaolife config set electricity-account 交互录入")
+	}
+
+	cfg, err := app.LoadConfig(rt.deps)
+	if err != nil {
+		return err
+	}
+
+	interactive := stdinIsTerminal()
+	reader := bufio.NewReader(stdin)
+
+	if interactive {
+		writePrompt("独立电费学号（直接留空恢复继承教务账号与密码）: ")
+	}
+	studentID, err := readLine(reader)
+	if err != nil {
+		return model.WrapError(model.CodeInvalidArgument, "读取独立电费学号失败", err)
+	}
+	studentID = strings.TrimSpace(studentID)
+
+	if studentID == "" {
+		cfg.ElectricitySeparateAuth = false
+		cfg.ElectricityStudentID = ""
+		cfg.ElectricityPassword = ""
+	} else {
+		if interactive {
+			writePrompt("独立电费密码: ")
+		}
+		password, err := platform.ReadSecret(reader, interactive)
+		if interactive {
+			writePrompt("\n")
+		}
+		if err != nil {
+			return model.WrapError(model.CodeInvalidArgument, "读取独立电费密码失败", err)
+		}
+		if cfg.NormalizedElectricityProvider() == model.ElectricityProviderQydkcz && password == "" {
+			return model.NewError(model.CodeInvalidArgument, "7–10 栋（qydkcz）模式下独立电费密码不能为空")
+		}
+		cfg.ElectricitySeparateAuth = true
+		cfg.ElectricityStudentID = studentID
+		cfg.ElectricityPassword = password
+	}
+
+	if err := app.SaveConfig(rt.deps, cfg); err != nil {
+		return err
+	}
+	if err := app.ClearElectricitySession(rt.deps); err != nil {
+		return err
+	}
+
+	accountSource := electricityAccountSource(cfg)
+	data := map[string]string{
+		"electricityAccountSource": accountSource,
+	}
+	return envelope(opts, model.Envelope{OK: true, Data: data, TS: formatNow(rt)}, func() {
+		if accountSource == "inherit" {
+			writeStdout("电费账号已恢复继承教务账号与密码\n")
+		} else {
+			writeStdout("独立电费账号已更新（学号与密码恒脱敏）\n")
+		}
+	})
+}
+
+func electricityAccountSource(cfg model.Config) string {
+	if cfg.ElectricityUsesSeparateAuth() {
+		return "custom"
+	}
+	return "inherit"
+}
+
+// configShowSchema 是 config show 的 data（docs/contract.md §2）。
+type configShowSchema struct {
+	StudentID                string `json:"studentId"`
+	EduPassword              string `json:"eduPassword"`
+	CustomerCode             string `json:"customerCode"`
+	CustomerCodeSource       string `json:"customerCodeSource"`
+	ElectricityProvider      string `json:"electricityProvider"`
+	ElectricityAccountSource string `json:"electricityAccountSource"`
+	ElectricityRoom          string `json:"electricityRoom"`
+	ConfigPath               string `json:"configPath"`
+}
+
+// configShow 展示配置状态；学号、密码、学校代码与宿舍房间号恒脱敏（恒 ****）。
 func configShow(opts options, rt *session) error {
 	cfg, err := app.LoadConfig(rt.deps)
 	if err != nil {
 		return err
 	}
 	source := app.CustomerCodeSource(rt.deps, cfg)
+	provider := cfg.NormalizedElectricityProvider()
+	accountSource := electricityAccountSource(cfg)
 
 	data := configShowSchema{
-		StudentID:          app.MaskSecret(cfg.StudentID),
-		EduPassword:        app.MaskSecret(cfg.EduPassword),
-		CustomerCode:       app.MaskSecret(cfg.CustomerCode),
-		CustomerCodeSource: source,
-		ConfigPath:         rt.configPath,
+		StudentID:                app.MaskSecret(cfg.StudentID),
+		EduPassword:              app.MaskSecret(cfg.EduPassword),
+		CustomerCode:             app.MaskSecret(cfg.CustomerCode),
+		CustomerCodeSource:       source,
+		ElectricityProvider:      provider,
+		ElectricityAccountSource: accountSource,
+		ElectricityRoom:          app.MaskSecret(cfg.ElectricityRoom),
+		ConfigPath:               rt.configPath,
 	}
 	return envelope(opts, model.Envelope{OK: true, Data: data, TS: formatNow(rt)}, func() {
 		rows := [][]string{
 			{"学号", data.StudentID},
 			{"教务密码", data.EduPassword},
 			{"学校代码", data.CustomerCode + "（来源 " + source + "）"},
+			{"电费体系", provider},
+			{"电费账号", accountSource},
+			{"宿舍房间号", data.ElectricityRoom},
 			{"配置文件", data.ConfigPath},
 		}
 		writeStdout(renderTable([]string{"项", "值"}, rows))
 		if cfg.StudentID == "" || cfg.EduPassword == "" {
 			writeStdout("\n尚未配置教务账号，请执行 kemaolife config init\n")
+		}
+		if provider == model.ElectricityProviderQydkcz && strings.TrimSpace(cfg.ElectricityRoom) == "" {
+			writeStdout("\n尚未配置 7–10 栋宿舍房间号，请执行 kemaolife config set electricity-room <房间号>\n")
 		}
 	})
 }
