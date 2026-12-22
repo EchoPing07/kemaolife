@@ -71,9 +71,12 @@ GOOS=darwin GOARCH=arm64 go build -o kemaolife ./cmd/kemaolife
 ## 2. 配置
 
 ```bash
-kemaolife config init                          # 交互录入学号与教务密码（0600）
-kemaolife config show                          # 确认配置状态（学号与密码恒脱敏）
-kemaolife config set customercode <学校代码>    # 需要时覆盖学校代码
+kemaolife config init                                   # 交互录入学号与教务密码（0600）
+kemaolife config show                                    # 确认配置状态（学号、密码与房间号恒脱敏）
+kemaolife config set customercode <学校代码>             # 需要时覆盖学校代码（仅 wanxiao）
+kemaolife config set electricity-provider <wanxiao|qydkcz> # 设置电费楼栋体系（默认 wanxiao）
+kemaolife config set electricity-room <房间号>           # 设置 7–10 栋宿舍房间号（qydkcz 必填，格式 <楼栋>-<房间>）
+kemaolife config set electricity-account                 # 交互配置独立电费学号与密码，或恢复继承教务
 ```
 
 - 凭据存 `~/.config/kemaolife/config.json`（目录 `0700` / 文件 `0600` / 原子写，`XDG_CONFIG_HOME` 优先），快照缓存存 `~/.cache/kemaolife/`（`XDG_CACHE_HOME` 优先）。macOS 与 Linux 同口径，不用 Keychain。
@@ -100,9 +103,9 @@ kemaolife --json tenskills --module <德育|智育|体育|美育|劳育> --kind 
 kemaolife --json tenskills sync                # 只刷新十项全能快照，不查询
 kemaolife --json library search <关键词> [--field <title|any_title|author|subject|isbn|call_no|class_no|barcode>] [--available] [--branch <名称或代码>] [--page <N>] [--size <20|30|50|100|200|500>]
 kemaolife --json library detail <refcode>      # 公开查询书目详情与全部分馆复本
-kemaolife --json electricity                   # 余额 + 今日已用 + 每日用量
-kemaolife --json electricity --month <YYYY-MM> # 指定月份用量
-kemaolife --json electricity today             # 仅查今日截至采集时刻的累计用量
+kemaolife --json electricity                   # wanxiao: 余额 + 今日已用 + 每日用量；qydkcz: 仅剩余电量
+kemaolife --json electricity --month <YYYY-MM> # 指定月份用量（qydkcz 下报 1001）
+kemaolife --json electricity today             # 仅查今日截至采集时刻的累计用量（qydkcz 下报 1001）
 ```
 
 **每次课表、成绩与十项全能查询都会先联网刷新一次**（课表与成绩共享教务会话 `jw/session`，十项全能使用 `sxqn/session`，有效时省掉登录），成功直接给最新数据；断网或会话失效时自动回落旧快照并标 `stale:true` + `syncedAt`，查询照常成功（退出码 `0`）。飞行模式下也能查已缓存的整学期课表、成绩与十项全能。`sync` 只在首次使用或快照被清时需要。**空教室查询（`classroom`）与图书馆公开检索（`library search` / `detail`）每次实时按需请求，不回落离线占座/检索缓存**（`classroom meta` 可复用/刷新 `classroom/meta` 字典）。
@@ -151,10 +154,9 @@ agent 固定带 `--json`、只解析 `stdout`；`stderr` 只有诊断与交互�
 
 **电费**
 
-- 一次调用同时返回余额（`status`）与每日用量（`usage`），任一主请求失败整体报错，此时不要用上一次的数字冒充本次结果。
-- **`collectedAt` 是数据采集时刻，`dataUntil` 是数据截止日**，都不是实时值：电表约有 1 天延迟，回答时必须写明「数据截至」。
-- `status.todayUse`（及 `kemaolife electricity today`）是**当天截至 `collectedAt` 的累计用量**（未结束，不混入 `usage.days[]`，也不参与 `dailyAvg` / `estimatedDays` 估算）；`days[]` 仅包含已结束完整日并按日期升序。
-- `dailyAvg` / `estimatedDays` 为 `null` 表示数据不足，不要编造可用天数。
+- 完整契约见 [contract.md §2 / §7.3](contract.md#73-电费)。`electricityProvider` 默认 `"wanxiao"`（1–6 栋 / 11 栋），`config set electricity-provider qydkcz` 切换至 7–10 栋（需配 `electricity-room`，默认继承教务账号与密码，或经 `config set electricity-account` 交互配置独立凭据，绝不混用）。
+- **`wanxiao`**：一次调用同时返回余额（`status`）与每日用量（`usage`），任一主请求失败整体报错，此时不要用上一次的数字冒充本次结果。`collectedAt` 是数据采集时刻，`dataUntil` 是数据截止日，电表约有 1 天延迟，回答时必须写明「数据截至」。`status.todayUse`（及 `kemaolife electricity today`）是当天截至 `collectedAt` 的累计用量（未结束，不混入 `usage.days[]`，也不参与 `dailyAvg` / `estimatedDays` 估算）；`days[]` 仅包含已结束完整日并按日期升序。`dailyAvg` / `estimatedDays` 为 `null` 表示数据不足，不要编造可用天数。
+- **`qydkcz`（7–10 栋）**：`status.provider` 为 `"qydkcz"`，仅返回剩余电量与本次查询时间（`collectedAt` 为 RFC3339 查询时刻，无 1 天延迟，回答时写「查询于」而非「数据截至」）；`todayUse` / `dailyAvg` / `estimatedDays` 与 `usage` 均为 `null`（不返回累计/本月/趋势）。传 `--month` 或调用 `electricity today` 返回 `1001`（业务不支持，退出码 `1`）。
 
 ## 5. 失败怎么办
 
@@ -168,7 +170,7 @@ agent 固定带 `--json`、只解析 `stdout`；`stderr` 只有诊断与交互�
 | `3` | 凭据缺失 / 会话失效 / 快照缺失 | 引导 `config init`、`timetable sync`、`grades sync` 或 `tenskills sync` |
 | `4` | 网络或接口不可用 | 课表、成绩与十项全能通常已自动回落旧快照（看 `stale`）；电费、空教室与图书馆公开检索明确报错，不用占座/电费/检索业务缓存 |
 
-常见错误码：`3001` 凭据缺失（引导配置）；`3002` 会话失效（刷新内部会重登一次，仍失败且有旧快照时按 `stale:true` 返回，不要把它当 `4002`）；`3003` 快照或元数据缺失 / 损坏（引导 `timetable sync`、`grades sync`、`tenskills sync` 或 `classroom meta --refresh`）；`4001` 网络不可达；`4002` 响应格式异常（上游可能改版，如实告知，不要自己修正协议）；`4003` 账号密码错误；`5001` 未绑定房间（需先在 H5 页面绑定，本工具不做绑定）。
+常见错误码：`3001` 凭据缺失（引导配置）；`3002` 会话失效（刷新内部会重登一次，仍失败且有旧快照时按 `stale:true` 返回，不要把它当 `4002`）；`3003` 快照或元数据缺失 / 损坏（引导 `timetable sync`、`grades sync`、`tenskills sync` 或 `classroom meta --refresh`）；`4001` 网络不可达；`4002` 响应格式异常（上游可能改版，如实告知，不要自己修正协议）；`4003` 账号密码错误；`1001` 业务失败（含 `qydkcz` 下不支持的 `--month` / `electricity today`）；`5001` 未绑定房间（需先在 H5 页面绑定，本工具不做绑定）。
 
 ## 6. macOS 注意事项（试验性支持）
 
@@ -196,7 +198,7 @@ xattr -d com.apple.quarantine kemaolife        # 或 xattr -r -d com.apple.quara
 2. **命令速查**：`kemaolife` 前缀、子命令含义、`timetable` 默认当日、`grades` 支持 `--term <YYYY-YYYY-N>` / `--failed` 与 `grades sync`、`classroom` 支持 `--campus` / `--building` / `--week` / `--weekday` / `--date` / `--slots` / `--keyword` 与 `classroom meta`、`tenskills` 支持 `--module` / `--kind` 与 `tenskills sync`、`library search`（`--field` / `--available` / `--branch` / `--page` / `--size`）与 `library detail <refcode>`、`electricity` 一条命令同时给余额与用量、周次与 `weekdayCn` 口径、`periods` 与 `time` 的含义。
 3. **输出解读**：见 §4；`stale:true` 必须向用户说明数据时间；成绩需区分官方全学期汇总（`summary` + `statsAt`）与筛选小计，遇到 `evalRequired:true` 提示先评教；空教室须明确是实时查询、`freeCount` 为关键字过滤前总数；十项全能区分全量 `summary` 与筛选后 `regularCount` / `requiredCount`。
 4. **失败处理**：见 §5。
-5. **隐私约束**：不复述密码、学号；不把姓名、宿舍号、`roomVerify`、教务内部 ID、学生 GUID、专业、班级、教师工号姓名拼进回复或日志，不把个人成绩单 / 绩点记录 / 十项全能个人档案写入日志或仓库；不代查他人（十项全能不传 `stuCard`）；`config show` 中学号恒 `****`。完整规则见 [privacy.md](privacy.md)。
+5. **隐私约束**：不复述密码、学号与宿舍房间号；不把姓名、宿舍号、`roomVerify`、教务内部 ID、学生 GUID、专业、班级、教师工号姓名拼进回复或日志，不把个人成绩单 / 绩点记录 / 十项全能个人档案写入日志或仓库；不代查他人（十项全能不传 `stuCard`）；`config show` 中学号、密码、学校代码与 `electricityRoom` 恒 `****`；`qydkcz` 电费回答写「查询于」而非「数据截至」。完整规则见 [privacy.md](privacy.md)。
 6. **固定用法**：所有命令带 `--json`，只解析 `stdout`。
 
 ## 8. 不做的事

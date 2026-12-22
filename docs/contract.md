@@ -37,9 +37,12 @@ kemaolife --version                             # 版本号（源码常量，不
 kemaolife --help                                # 帮助
 kemaolife help <command>                        # 子命令帮助
 
-kemaolife config init                           # 交互录入学号 + 教务密码（0600）
-kemaolife config set customercode <学校代码>     # 覆盖学校代码内置默认值（默认 3126）
-kemaolife config show                           # 展示配置状态；学号与密码恒脱敏
+kemaolife config init                                   # 交互录入学号 + 教务密码（0600）
+kemaolife config set customercode <学校代码>             # 覆盖学校代码内置默认值（默认 3126）
+kemaolife config set electricity-provider <wanxiao|qydkcz> # 设置电费楼栋体系（默认 wanxiao）
+kemaolife config set electricity-room <房间号>           # 设置 7–10 栋宿舍房间号（qydkcz 必填，格式 <楼栋>-<房间>）
+kemaolife config set electricity-account                 # 交互配置独立电费学号与密码，或恢复继承教务
+kemaolife config show                                    # 展示配置状态；学号、密码与房间号恒脱敏
 
 kemaolife timetable                             # 默认当日
 kemaolife timetable sync                        # 登录并刷新快照（1 登录 + 2 请求）
@@ -59,8 +62,8 @@ kemaolife tenskills sync                           # 刷新十项全能快照
 kemaolife library search <关键词> [--field <title|any_title|author|subject|isbn|call_no|class_no|barcode>] [--available] [--branch <名称或代码>] [--page <N>] [--size <20|30|50|100|200|500>] # 图书馆公开馆藏检索
 kemaolife library detail <refcode>                 # 图书馆公开书目详情与馆藏复本
 
-kemaolife electricity [--month YYYY-MM]            # 一次返回剩余电费 + 每日用量（2 主请求 + 1 采集时刻与今日用量请求）
-kemaolife electricity today                        # 仅查今日截至采集时刻的累计用量（1 请求）
+kemaolife electricity [--month YYYY-MM]            # wanxiao 返回余额 + 每日用量；qydkcz 仅返回剩余电量（usage: null），传 --month 报 1001
+kemaolife electricity today                        # 仅 wanxiao 支持（1 请求）；qydkcz 下报 1001
 ```
 
 版本号取自 `internal/version.Version`（仓库唯一来源，三端共用），不由构建参数覆盖；`commit` 由编译期 `-ldflags "-X main.commit=<提交号>"` 注入。`--version` 不联网、不读配置；带 `--json` 时走 §5 信封，`data` 为 `{"version":"<版本号>","commit":"<提交号>"}`，否则输出一行纯文本。`--help` / `help` 输出纯文本帮助，不进信封。
@@ -70,7 +73,7 @@ kemaolife electricity today                        # 仅查今日截至采集时
 | 域 | 字段 | 来源 |
 |---|---|---|
 | 教务 | 学号、教务密码 | `config init` 交互录入（亦用于同源 CAS 认证的空教室与十项全能）；默认关闭回显（无法关闭时 `stderr` 明确警告并继续读取，输入可能被看到）、不进命令行参数、不写日志 |
-| 电费 | 学号（默认继承教务，可在 Android 设置页关闭「继承教务信息」后单独配置）、学校代码 `customercode` | 学校代码有内置默认值，支持自定义覆盖；电费接口无密码（`api-docs/002` §1 无鉴权）；实际学号由 `Config.ElectricityStudent()` 决定：独立学号非空（去空白后）则用独立学号，否则回落教务学号 |
+| 电费 | 楼栋体系 `electricityProvider`（`"wanxiao"`｜`"qydkcz"`）、继承开关、独立电费学号 / 密码（`electricityPassword`）、房间号（`electricityRoom`）、学校代码 `customercode` | `electricityProvider` 默认 `"wanxiao"`（1–6 栋 / 11 栋，完美校园），可选 `"qydkcz"`（7–10 栋，清远电控）。独立开关「继承教务账号与密码」默认开启：开启时复用教务学号（`qydkcz` 同时复用教务密码）；关闭时使用独立电费学号（`qydkcz` 同时使用独立电费密码），**绝不混用独立学号与教务密码**。`qydkcz` 需配置宿舍房间号 `electricityRoom`（对应 `electricUserUid`，格式 `<楼栋>-<房间>`），走平台加密存储，恒脱敏；学校代码仅用于 `wanxiao`（有内置默认值，支持覆盖）。CLI 通过 `config set electricity-provider` / `electricity-room` / `electricity-account`（交互录入，密码不进命令行参数）配置 |
 | 图书馆 | 图书馆账号、密码（Windows 与 Android 独立配置，CLI 不存） | 独立凭据，不复用教务密码；CLI 的 `library search` / `detail` 为公开检索，不读取/写入图书馆凭据 |
 | 校园网 | 不存 | CLI 无校园网功能 |
 
@@ -78,7 +81,7 @@ Windows 配置与 CLI 分域独立，不共享文件：学号、教务密码、�
 
 学校代码默认值 **3126**（学校事实，非个人隐私），写在 `cmd` 层并支持 `-ldflags -X main.defaultCustomerCode=...` 覆盖；用户可 `config set customercode <学校代码>` 再覆盖。**禁止**写成 `internal/core` 包级常量或对外发布的通用常量。`config show` 用 `customerCodeSource: "default" | "custom" | "missing"` 标注来源；`missing` 仅在默认值与用户配置都为空时出现。
 
-`config show` 输出（示例值为占位符）：
+`config show` 输出（示例值为占位符；`electricityProvider` 取 `"wanxiao"`｜`"qydkcz"`，`electricityAccountSource` 取 `"inherit"`｜`"custom"`，`electricityRoom` 与学号 / 密码 / 学校代码保持同一脱敏口径，恒为 `"****"`）：
 
 ```json
 {
@@ -86,6 +89,9 @@ Windows 配置与 CLI 分域独立，不共享文件：学号、教务密码、�
   "eduPassword": "****",
   "customerCode": "****",
   "customerCodeSource": "default",
+  "electricityProvider": "wanxiao",
+  "electricityAccountSource": "inherit",
+  "electricityRoom": "****",
   "configPath": "<用户主目录>/.config/kemaolife/config.json"
 }
 ```
@@ -111,7 +117,7 @@ Windows 配置与 CLI 分域独立，不共享文件：学号、教务密码、�
 - `kemaolife tenskills` 默认使用 `RefreshFirst`：先联网刷新十项全能快照，失败则回落旧快照并标 `stale:true` + `syncedAt`；`--module <德育|智育|体育|美育|劳育>` 按五育筛选，`--kind <all|regular|required>` 按加扣分/必修类别筛选（默认 `all`）；`kemaolife tenskills sync` 只刷新不查询，失败直接报错（不回落）。一期仅做五育达标总览 + 五级排名 + 缺分与未修必修预警 + 五育加扣分/必修项目明细（`getUserMsg` / `GetStuSchoolReportDetail` / `GetStuWarningMsg` / `GetBxDetail`），不做 PNG 成图、活动与 Excel 导出。
 - `kemaolife library search` 与 `kemaolife library detail <refcode>` 均为公开实时查询（无需登录、不读取/写入图书馆凭据或个人借阅/书架信息；CLI 不提供借阅、续借与书架读写功能）。`--field` 取 `title`（正题名，默认）｜`any_title`（题名）｜`author`（责任者）｜`subject`（主题）｜`isbn`（标准号）｜`call_no`（索书号）｜`class_no`（分类号）｜`barcode`（条码号）；`--available` 仅看可借复本；`--branch` 支持传馆藏地名称或代码；`--page` 为正整数页码（默认 `1`）；`--size` 为每页条数，可选 `20`/`30`/`50`/`100`/`200`/`500`（默认 `20`）。
 - 课表、成绩与十项全能查询类子命令每次都会先尝试联网刷新快照，语义见 §4。`sync` 只做刷新、不查询。
-- `kemaolife electricity` 一次调用内部发 2 个主请求（`getbindroom` + `getusedetail`），任一失败整体报错、不返回半份数据；两个主请求成功后还会发 1 个 `getstuindexpage` 取 `collecdate`（真实采集时刻）与 `todayuse`（当日截至采集时刻的累计用量），该请求失败或缺失时 `collecdate` 静默降级到 `opdtdate`（数据截止日）、`todayUse` 为 `null`，不影响整体成功。`--month` 省略时取当月。`kemaolife electricity today` 仅发 1 次 `getstuindexpage` 请求，返回 `ElectricityToday`（缺失 `todayuse` 时报 `4002`）。
+- `kemaolife electricity` 按 `electricityProvider` 分流：`wanxiao`（默认，1–6 栋 / 11 栋）一次调用内部发 2 个主请求（`getbindroom` + `getusedetail`），任一失败整体报错、不返回半份数据；两个主请求成功后还会发 1 个 `getstuindexpage` 取 `collecdate`（真实采集时刻）与 `todayuse`（当日截至采集时刻的累计用量），该请求失败或缺失时 `collecdate` 静默降级到 `opdtdate`（数据截止日）、`todayUse` 为 `null`，不影响整体成功，`--month` 省略时取当月；`kemaolife electricity today` 仅发 1 次 `getstuindexpage` 请求，返回 `ElectricityToday`（缺失 `todayuse` 时报 `4002`）。`qydkcz`（7–10 栋）不传 `--month` 时返回剩余电量（`usage: null`，字段语义见 §7.3）；在 `qydkcz` 下传 `--month` 或调用 `kemaolife electricity today` 一律报 `1001`（业务不支持，退出码 `1`）。
 - 周次从 `1` 起；`week` 越界时返回 `inSemester:false` 而非报错。CLI 的 `timetable week [N]` 只接受正整数（负数周次是门面能力，见 §6 规则 7）。
 - 查询指向非学期内日期时，一律返回**成功信封**（`ok:true`、退出码 `0`），由 `data.inSemester:false` + `entries:[]` 标记；不产生 `error`、不触发 `1002`。`timetable week` 省略 N 且当前日期不在学期内时同样按成功返回（7 天全部 `inSemester:false`），不猜周次、不报错。
 - 区段查询不作为命令暴露（`QueryRange` 仅供 `core` 内部当周 7 日计算）。
@@ -242,7 +248,7 @@ func Call(reqJSON string) string { /* ... */ }
 | `library.shelf.delete` | `shelfId` | — | 删除个人书架并回刷快照，返回 `LibraryActionResult` |
 | `library.shelf.addBook` | `shelfId`、`bookRefcode` | — | 收藏书目至指定书架（前置 `getLoading == "1"` 判活）并回刷快照，返回 `LibraryActionResult` |
 | `library.shelf.removeBook` | `shelfId`、`itemId` | — | 从指定书架移出单本书并回刷快照，返回 `LibraryActionResult` |
-| `electricity.report` | `month`（`YYYY-MM`，可选） | `kemaolife electricity` | |
+| `electricity.report` | `month`（`YYYY-MM`，可选） | `kemaolife electricity` | `qydkcz` 下不传 `month` 返回剩余电量（`usage: null`）；传 `month` 报 `1001` |
 | `electricity.probe` | `month`（可选） | — | 设置页「电费」详情页「测试」 |
 | `electricity.alert` | `status`、`mode`（可选）、`balanceThreshold`、`daysThreshold`、`state`（可选） | — | 电费低阈值提醒判定（纯计算，0 请求，复用 `core/alert.Evaluate`） |
 | `campusnet.status` | — | — | |
@@ -263,21 +269,26 @@ func Call(reqJSON string) string { /* ... */ }
 |---|---|
 | `cacheDir` | 应用私有可写目录，用于存快照（含 Cookie） |
 | `studentId` / `eduPassword` | 教务凭据，只存在于 Go 进程内存 |
-| `customerCode` / `electricityStudentId` | 电费学校代码（空则取 `cmd` 层内置默认值）与可选独立学号（空则继承教务学号） |
+| `customerCode` / `electricityStudentId` | 电费学校代码（空则取 `cmd` 层内置默认值，仅 `wanxiao`）与可选独立电费学号（仅在 `electricitySeparateAuth=true` 时生效） |
+| `electricityProvider` | 可选，`"wanxiao"`（默认，1–6 栋 / 11 栋）｜`"qydkcz"`（7–10 栋）；缺省/空视同 `"wanxiao"` |
+| `electricitySeparateAuth` | 可选 bool，缺省 `false`（表示继承教务学号与密码；`true` 时改用 `electricityStudentId` 与 `electricityPassword`，绝不混用独立学号与教务密码） |
+| `electricityPassword` | 可选，独立电费密码（仅 `qydkcz` 且 `electricitySeparateAuth=true` 时使用，只存在于 Go 进程内存） |
+| `electricityRoom` | 可选，`qydkcz` 宿舍房间号（对应 `electricUserUid`，格式 `<楼栋>-<房间>`，只存在于 Go 进程内存） |
 | `libraryUser` / `libraryPassword` | 图书馆独立凭据（一般为学号，初始密码通常为身份证后 6 位），不复用教务密码，只存在于 Go 进程内存 |
 | `campusUser` / `campusPassword` / `campusFingerprint` | 校园网独立凭据，不复用教务密码 |
 | `timeZone` / `timeZoneOffsetSeconds` | 设备时区名与偏移兜底；`time.Local` 只在进程内校准一次 |
-| `resetSnapshot` | 可选 bool，缺省 `false`（变更教务身份时置 `true`，清理教务与十项全能快照/会话，不动图书馆数据） |
+| `resetSnapshot` | 可选 bool，缺省 `false`（变更教务身份时置 `true`，清理教务、十项全能快照/会话与 `electricity/qydkcz_session`，不动图书馆数据） |
+| `resetElectricitySession` | 可选 bool，缺省 `false`（变更电费账号 / 密码 / 楼栋时置 `true`，清理 `electricity/qydkcz_session`） |
 | `resetLibrarySnapshot` | 可选 bool，缺省 `false`（重设或清空图书馆账号时置 `true`，删除 `library/snapshot` 与 `library/session`） |
 | `resetLibrarySession` | 可选 bool，缺省 `false`（同账号仅修改图书馆密码时置 `true`，仅删除 `library/session` 而保留 `library/snapshot`） |
 | `requestLog` | 可选 bool，缺省 `false`；为 `true` 时打开请求记录 |
 
-`cacheDir` 为空时 `Init` 回 `2001`；`customerCode` 为空时回落 `cmd` 层内置默认值，`electricityStudentId` 为空时回落 `studentId`；其余字段缺省为空串 / `0`，由对应动作自行判断凭据与能力是否可用。`Init` 成功返回 `data.version`；`ping` 与 `Init` 都只读版本常量、不联网。
+`cacheDir` 为空时 `Init` 回 `2001`；`customerCode` 为空时回落 `cmd` 层内置默认值；`electricityProvider` 为空视同 `"wanxiao"`；`electricitySeparateAuth` 为 `false` 时复用教务学号（`qydkcz` 同时复用教务密码），为 `true` 时仅用独立电费凭据（`electricityStudentId` / `electricityPassword`）；其余字段缺省为空串 / `0` / `false`，由对应动作自行判断凭据与能力是否可用。`Init` 成功返回 `data.version`；`ping` 与 `Init` 都只读版本常量、不联网。
 
 ### 6.3 规则
 
 1. `op` 统一功能域命名（`timetable.*` / `grades.*` / `classroom.*` / `tenskills.*` / `library.*` / `electricity.*` / `campusnet.*` / `log.*`），不使用别名。
-2. 不提供 `config.*`：Android 设置页由 Kotlin 直接写 Keystore 后重新 `Init(configJSON)`，凭据不经过门面回传。`resetSnapshot=true` 时在新会话发布、旧请求取消之后同时删除本地课表快照、成绩快照（`grades/snapshot`）、共享教务会话（`jw/session`）、空教室元数据（`classroom/meta`）、十项全能快照（`tenskills/snapshot`）与十项全能会话（`sxqn/session`）；`resetLibrarySnapshot=true` 时独立删除本地图书馆快照（`library/snapshot`）与图书馆会话（`library/session`），两域身份互不干扰；`resetLibrarySession=true` 时仅删除图书馆会话（`library/session`）并保留本地快照，用于同账号改密场景。
+2. 不提供 `config.*`：Android 设置页由 Kotlin 直接写 Keystore 后重新 `Init(configJSON)`，凭据不经过门面回传。`resetSnapshot=true` 时在新会话发布、旧请求取消之后同时删除本地课表快照、成绩快照（`grades/snapshot`）、共享教务会话（`jw/session`）、空教室元数据（`classroom/meta`）、十项全能快照（`tenskills/snapshot`）、十项全能会话（`sxqn/session`）与 `electricity/qydkcz_session`；`resetElectricitySession=true` 时独立删除 `electricity/qydkcz_session`（用于变更电费账号 / 密码 / 楼栋场景）；`resetLibrarySnapshot=true` 时独立删除本地图书馆快照（`library/snapshot`）与图书馆会话（`library/session`），两域身份互不干扰；`resetLibrarySession=true` 时仅删除图书馆会话（`library/session`）并保留本地快照，用于同账号改密场景。
 3. 校园网 `op` **全部手动触发**；不提供自动登录 `op`（自动模式仅 Windows）。探测失败属正常 `offline` 状态（§7.4），不是错误。
 4. 响应一律使用 §5 信封；`error.code` 取 `1001`–`5001`，不输出 CLI 退出码。
 5. 未实现 / 未知 `op` 返回参数错误 `2001`，不得静默返回空数据。
@@ -285,7 +296,7 @@ func Call(reqJSON string) string { /* ... */ }
 7. `*.probe` 四个 `op` 是「测试」按钮专用：动作本身的成败放在 `data.ok`，外层信封恒 `ok:true`，始终带 `elapsedMs` 与脱敏后的 `message`；失败时另给 `code`（取 §8 错误码）。`message` 只按错误码映射为固定中文文案，不带上游原文、用户输入或内部错误文本。回报只含可展示摘要，不含 `roomName` / `roomVerify` / Cookie；`data.detail` 是白名单字段，未知字段不展示。`electricity.probe` 成功时另给可选 `data.report`（`ElectricityReport`，其中 `roomName` 恒为空、`roomVerify` 恒脱敏），`campusnet.probe` 成功时另给可选 `data.campusStatus`，供 UI 用同一次请求的结果刷新卡片，不再二次联网；老客户端忽略这两个可选字段即可。`library.probe` 使用独立的 `libraryUser` / `libraryPassword` 验证登录并校验 `getLoading == "1"`。
 8. **会话代次**：每次成功 `Init` 递增会话代次并取消上一代次的请求上下文；在途旧 `Call` 可以继续跑完，但不得覆盖新一代次写出的快照（由会话绑定的 `context` 与代次守卫 KVStore 共同实现）。`time.Local` 只在进程内校准一次，重复 `Init` 不再写全局时区。
 9. **请求记录**（设置页「日志」）：`log.enable` 打开 / 关闭记录，打开时清空旧条目；`log.list` 返回最近 `limit` 条摘要（新的在前，环形窗口默认 100 条）；`log.detail` 返回单条完整记录，序号已被丢弃时回 `2001`；`log.clear` 清空并回报清掉的条数。记录内容为该次 HTTP 往返的方法 / URL / 标头 / 请求正文 / 响应状态与标头、正文 / 耗时，标头与正文按原始字节保留，不做字段级遮罩。隐私约束（默认关闭、只存进程内存、不入仓、64 KiB 截断、关闭即清空）见 [privacy.md §7](privacy.md)。`Init` 的 `requestLog` 只用于「恢复上次打开的开关」，关闭一律走 `log.enable`（否则保存凭据触发的重新 `Init` 会静默关掉记录）。
-10. **电费低阈值判定**（`electricity.alert`）：纯本地评估（0 请求），直接复用 `core/alert.Evaluate`，不设静默时段。请求须给 `status`（`ElectricityStatus` 必要展示字段：`balance` / `unit` / `collectedAt` / `estimatedDays`，不含 `roomName` / `roomVerify`），可选 `mode`（`"balance"`｜`"days"`，省略默认 `"balance"`；未知取值回 `2001`）、`balanceThreshold`（正数，默认 `10`）、`daysThreshold`（正整数，默认 `3`）、`state`（`{balanceAlerted, daysAlerted}`）。响应 `data` 为 `{notify, title, body, reason, state}`，其中 `reason` 取 `""` / `"balance"` / `"days"`，`body` 恒包含「数据截至 `<collectedAt>`」且不含宿舍标识。
+10. **电费低阈值判定**（`electricity.alert`）：纯本地评估（0 请求），直接复用 `core/alert.Evaluate`，不设静默时段。请求须给 `status`（`ElectricityStatus` 必要展示字段：可选 `provider` 及 `balance` / `unit` / `collectedAt` / `estimatedDays`，不含 `roomName` / `roomVerify` / `electricityRoom`），可选 `mode`（`"balance"`｜`"days"`，省略默认 `"balance"`；未知取值回 `2001`）、`balanceThreshold`（正数，默认 `10`）、`daysThreshold`（正整数，默认 `3`）、`state`（`{balanceAlerted, daysAlerted}`）。响应 `data` 为 `{notify, title, body, reason, state}`，其中 `reason` 取 `""` / `"balance"` / `"days"`，`body` 不含宿舍标识：若 `status.provider == "qydkcz"`，正文结尾写「查询于 `<时间>`」（不含「电表约 1 天延迟」）；否则（`"wanxiao"` 或缺省）恒包含「数据截至 `<collectedAt>`」。
 
 ## 7. 数据结构
 
@@ -317,7 +328,10 @@ func Call(reqJSON string) string { /* ... */ }
 | `electricity` / `electricity.report` | `ElectricityReport`（§7.3） |
 | `config init` | `{ "studentId": "****", "eduPassword": "****", "configPath" }` |
 | `config set customercode` | `{ "customerCode": "****", "customerCodeSource" }` |
-| `config show` | `{ "studentId", "eduPassword", "customerCode", "customerCodeSource", "configPath" }` |
+| `config set electricity-provider` | `{ "electricityProvider" }` |
+| `config set electricity-room` | `{ "electricityRoom": "****" }` |
+| `config set electricity-account` | `{ "electricityAccountSource" }` |
+| `config show` | `{ "studentId", "eduPassword", "customerCode", "customerCodeSource", "electricityProvider", "electricityAccountSource", "electricityRoom", "configPath" }` |
 | `--version --json` | `{ "version", "commit" }` |
 
 Windows 端不暴露 CLI / JSON 信封，八页主窗口、托盘菜单、悬浮提示与设置页只消费本机状态与 DTO，不新增对外字段。Windows 的 `GetSchedule` / `GetWeekSchedule` / `GetGrades` / `GetTenSkills` / `GetLibraryLoans` / `GetLibraryShelves` 使用 `CacheOnly`，`SyncTimetable` / `SyncGrades` / `SyncTenSkills` / `SyncLibrary` 独立刷新；电费完整报告使用既有 `ElectricityReport`，不另设 Windows DTO。
@@ -399,6 +413,7 @@ Windows 端不暴露 CLI / JSON 信封，八页主窗口、托盘菜单、悬浮
 ```json
 {
   "status": {
+    "provider": "wanxiao",
     "roomName": "<校区>_<楼栋>_<楼层>_<房间>",
     "roomVerify": "<已脱敏>",
     "balance": "<剩余量>",
@@ -425,17 +440,27 @@ Windows 端不暴露 CLI / JSON 信封，八页主窗口、托盘菜单、悬浮
 
 | 字段 | 说明 |
 |---|---|
-| `balance` | 剩余量（度） |
-| `unit` | `度` / `吨` |
-| `businessType` | `0` 电，`1` 水 |
-| `collectedAt` | 数据采集时间；电表约 1 天延迟。展示口径见 [privacy.md §5](privacy.md) |
-| `todayUse` | 可选。当天截至 `collectedAt` 的累计用量（度），来自 `getstuindexpage.modlist[0].todayuse`；未返回或请求失败时为 `null`（不混入 `usage.days[]`） |
-| `dailyAvg` | 取 `days[]` 最后 7 条的均值（不含 `todayUse`）；无数据时为 `null`，不足 7 日按实际天数计算；均量 ≤ 0 时为 `0`（`estimatedDays` 为 `null`） |
-| `estimatedDays` | `floor(balance / dailyAvg)`；`dailyAvg` 为 `null` 或 ≤ 0 时为 `null` |
+| `provider` | 可选，`"wanxiao"`（1–6 栋 / 11 栋，完美校园）｜`"qydkcz"`（7–10 栋，清远电控）；缺省/空视同 `"wanxiao"` |
+| `balance` | 剩余量（度）；`qydkcz` 来自 `data.shengyu` |
+| `unit` | `度` / `吨`；`qydkcz` 固定为 `"度"` |
+| `businessType` | `0` 电，`1` 水；`qydkcz` 固定为 `0` |
+| `meterStatus` | 电表状态；`qydkcz` 来自 `data.zhuangtai`（空则 `""`） |
+| `collectedAt` | `wanxiao` 为数据采集时间（电表约 1 天延迟，展示口径见 [privacy.md §5](privacy.md)）；`qydkcz` 为本次查询时间（RFC3339，无 1 天延迟） |
+| `todayUse` | 可选。`wanxiao` 为当天截至 `collectedAt` 的累计用量（度），来自 `getstuindexpage.modlist[0].todayuse`；未返回、请求失败或 `qydkcz` 时为 `null`（不混入 `usage.days[]`） |
+| `dailyAvg` | `wanxiao` 取 `days[]` 最后 7 条的均值（不含 `todayUse`）；无数据时为 `null`，不足 7 日按实际天数计算；均量 ≤ 0 时为 `0`（`estimatedDays` 为 `null`）。`qydkcz` 恒为 `null` |
+| `estimatedDays` | `wanxiao` 为 `floor(balance / dailyAvg)`（`dailyAvg` 为 `null` 或 ≤ 0 时为 `null`）；`qydkcz` 恒为 `null` |
 
-`usage`（`ElectricityUsage`）：`yearMonth`、`monthUse`、`dataUntil`、`days[]`。`days[]` 按日期**升序**输出（`core` 显式排序，不依赖上游返回顺序），仅包含已结束的完整日。
+> **不**新增 `leiji` / `totalUse` 字段。
 
-`kemaolife electricity today` 单独返回 **`ElectricityToday`**：
+`usage`（`*ElectricityUsage`，可选指针）：`wanxiao` 返回完整对象（`yearMonth`、`monthUse`、`dataUntil`、`days[]`；`days[]` 按日期**升序**输出，`core` 显式排序，不依赖上游返回顺序，仅包含已结束的完整日）；`qydkcz` 恒为 `null`。
+
+`qydkcz`（7–10 栋，协议见 [api-docs/010-electricity-qydkcz](../api-docs/010-electricity-qydkcz/README.md)）返回语义汇总：
+
+- `status`：`provider` 为 `"qydkcz"`，`balance` 来自 `data.shengyu`，`unit` 为 `"度"`，`businessType` 为 `0`，`meterStatus` 来自 `data.zhuangtai`（空则 `""`），`collectedAt` 为本次查询时间（RFC3339），`todayUse` / `dailyAvg` / `estimatedDays` 均为 `null`。
+- `usage`：`null`。
+- 会话存储键：`electricity/qydkcz_session`（`Version=1`，存网关 Cookie `my_client_ticket`，**等同凭据**，按 [privacy.md §3](privacy.md) 加密或 `0600` 存储）。
+
+`kemaolife electricity today` 单独返回 **`ElectricityToday`**（仅 `wanxiao` 支持；`qydkcz` 下报 `1001`）：
 
 ```json
 {
@@ -445,7 +470,7 @@ Windows 端不暴露 CLI / JSON 信封，八页主窗口、托盘菜单、悬浮
 }
 ```
 
-约定：`status` 与 `usage` 分别来自 `getbindroom` / `getusedetail` 两个主请求，**任一失败整体返回错误信封，不返回半份数据**。电费请求使用的学号由 `Config.ElectricityStudent()` 决定：独立学号去空白后非空就用它，否则回落教务学号（对应 Android 设置页「继承教务信息」开关，默认打开）；`collectedAt` 优先取 `getstuindexpage.modlist[0].collecdate`（失败或缺失时降级到 `getusedetail.opdtdate`），`todayUse` 取 `getstuindexpage.modlist[0].todayuse`（失败或缺失时为 `null`）。`roomName` 是本人宿舍标识，允许在本机 CLI 输出，但不进日志 / 错误信息 / agent 复述；`roomVerify` 恒脱敏。
+约定：`wanxiao` 的 `status` 与 `usage` 分别来自 `getbindroom` / `getusedetail` 两个主请求，**任一失败整体返回错误信封，不返回半份数据**；`collectedAt` 优先取 `getstuindexpage.modlist[0].collecdate`（失败或缺失时降级到 `getusedetail.opdtdate`），`todayUse` 取 `getstuindexpage.modlist[0].todayuse`（失败或缺失时为 `null`）。凭据选择由默认开启的「继承教务账号与密码」开关（Android 门面 `electricitySeparateAuth`）决定：继承时复用教务学号（`qydkcz` 同时复用教务密码），关闭时使用独立电费学号（`qydkcz` 同时使用独立电费密码 `electricityPassword`），**绝不混用独立学号与教务密码**。`roomName` 是本人宿舍标识，允许在本机 CLI 输出，但不进日志 / 错误信息 / agent 复述；`roomVerify` 与 `electricityRoom` 恒脱敏。
 
 ### 7.4 校园网
 
@@ -910,11 +935,11 @@ Windows 端不暴露 CLI / JSON 信封，八页主窗口、托盘菜单、悬浮
 | code | CLI 码 | 含义 |
 |---|---|---|
 | `0` | 0 | 成功（仅内部枚举；成功信封不出现 `error`，故 `code:0` 不出现在 JSON 中） |
-| `1001` | 1 | 业务失败（上游 `body.result != "0"`、教务成绩/课表 `code != 0` 或十项全能业务返回非 `200`；参数缺失 / 学号无效细分见下） |
+| `1001` | 1 | 业务失败（上游 `body.result != "0"`、教务成绩/课表 `code != 0`、十项全能业务返回非 `200`，或 `qydkcz` 下不支持的 `--month` / `electricity today`；参数缺失 / 学号无效细分见下） |
 | `1002` | 1 | 不在本学期范围（保留码位；常规越界查询按 `data.inSemester:false` 返回成功，不产生本码） |
 | `2001` | 2 | 参数错误 |
 | `3001` | 3 | 凭据缺失 |
-| `3002` | 3 | 会话失效，需重新同步（含教务 `jw/session` 假 200、十项全能 `sxqn/session` 的 `200 code="500"` / `401 code="1001"` / 门户 `error.aspx` 与图书馆 `library/session` 的 `302 /WDTSG/Login` / `getLoading != "1"`） |
+| `3002` | 3 | 会话失效，需重新同步（含教务 `jw/session` 假 200、十项全能 `sxqn/session` 的 `200 code="500"` / `401 code="1001"` / 门户 `error.aspx`、图书馆 `library/session` 的 `302 /WDTSG/Login` / `getLoading != "1"` 与 `electricity/qydkcz_session` 的 `302 /rump_frontend/login/` / 非 JSON 登录页） |
 | `3003` | 3 | 快照或元数据缺失、读取 / 解析失败、版本不匹配、内容不完整，或本地快照没有可导出的课节 |
 | `4001` | 4 | 网络不可达 / 超时（含 `offline` 态调用校园网动作） |
 | `4002` | 4 | 响应格式异常（含双层 JSON 解析失败、空教室矩阵或 HTML 结构异常） |
