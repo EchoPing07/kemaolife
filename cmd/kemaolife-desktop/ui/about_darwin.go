@@ -44,7 +44,7 @@ func (w *mainWindow) paintAbout(c *myui.Context) {
 							})
 							myui.Text(c, "课表查询 · 宿舍电费 · 校园网认证 · 原生 macOS 桌面端").
 								FontSize(13).TextColor(t.TextMuted)
-							myui.Text(c, "非学校官方产品 · 仅查询本人数据 · 凭据经本机钥匙串本地加密").
+							myui.Text(c, "非学校官方产品 · 仅查询本人数据 · 凭据保存在本机私有目录，0600 权限").
 								FontSize(11).TextColor(t.TextMuted)
 						})
 
@@ -79,7 +79,7 @@ func (w *mainWindow) paintAbout(c *myui.Context) {
 					settingsRowCard(c, mainIcons.scale, "开源许可", "MIT License · 欢迎提交 Issue 与 Pull Request", func() {
 						myui.Text(c, "MIT").FontSize(12).FontWeight(500).TextColor(t.TextMuted)
 					})
-					settingsRowCard(c, mainIcons.shield, "隐私边界", "仅查询本人数据，不上传凭据或课表快照；本机配置与快照均通过钥匙串加密", func() {
+					settingsRowCard(c, mainIcons.shield, "隐私边界", "仅查询本人数据，不上传凭据或课表快照；本机配置与快照保存在 ~/Library/Application Support/Kemaolife/，文件权限 0600", func() {
 						myui.Text(c, "仅本地").FontSize(12).FontWeight(500).TextColor(t.TextMuted)
 					})
 				})

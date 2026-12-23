@@ -124,7 +124,7 @@ func (w *mainWindow) paintSettings(c *myui.Context) {
 					}
 
 					if isQydkcz {
-						w.settingsInputRow(c, mainIcons.building, "electricity-room", "房间号", "7–10 栋宿舍房间号（格式 <楼栋>-<房间>），本地加密存储", &w.settings.ElectricityRoom, "例如 7-1001", false, 240)
+						w.settingsInputRow(c, mainIcons.building, "electricity-room", "房间号", "7–10 栋宿舍房间号（格式 <楼栋>-<房间>），保存在本机私有目录，0600 权限", &w.settings.ElectricityRoom, "例如 7-1001", false, 240)
 					} else {
 						w.settingsInputRow(c, mainIcons.building, "customer-code", "学校代码", "留空使用内置默认 3126（仅 1–6 栋 / 11 栋完美校园使用）", &w.settings.CustomerCode, "默认 3126", false, 240)
 					}
