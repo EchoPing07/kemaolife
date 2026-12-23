@@ -23,7 +23,7 @@ const (
 
 const (
 	sidebarWidthExpanded float32 = 220
-	sidebarWidthCompact  float32 = 64
+	sidebarWidthCompact  float32 = 78
 	titleBarDefaultH     float32 = 52
 )
 
