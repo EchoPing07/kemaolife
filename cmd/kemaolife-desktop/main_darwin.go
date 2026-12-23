@@ -51,7 +51,7 @@ func runDarwin() (err error) {
 		activeJobs:    make(map[string]bool),
 	}
 
-	dataDir, err := desktopDataDir()
+	dataDir, err := platform.DarwinDataDir()
 	if err != nil {
 		return err
 	}
