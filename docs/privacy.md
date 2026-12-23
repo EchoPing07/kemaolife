@@ -28,6 +28,7 @@
 |---|---|
 | CLI（linux / darwin） | 目录 `0700` / 文件 `0600`，原子写，XDG 路径优先 |
 | Windows 桌面 | 用户级 DPAPI 加密 |
+| macOS 桌面 | 目录 `0700` / 文件 `0600`，原子写，数据目录 `~/Library/Application Support/Kemaolife/`；不使用 Keychain，不与 CLI 共享配置 |
 | Android | Keystore 加密，凭据解密后只存在于 Go 进程内存 |
 
 课表快照、共享教务会话（`jw/session`）、十项全能会话（`sxqn/session`）与图书馆会话（`library/session`）含会话 Cookie，**等同凭据**：同样加密或 `0600` 存储，禁止把快照或会话内容粘贴进对话、Issue 或文档。成绩快照（`grades/snapshot`）、十项全能快照（`tenskills/snapshot`）、图书馆快照（`library/snapshot`）与空教室元数据（`classroom/meta`）不含 Cookie 与隐私 ID，仍仅存本机私有 / 加密存储，禁止外传或入仓。图书馆凭据与校园网凭据均为独立字段，不复用教务密码。

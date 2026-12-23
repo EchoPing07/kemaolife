@@ -39,7 +39,7 @@
 - 新增第五个查询域、多学校 / 多账号抽象、代查他人数据。
 - 电费充值、绑房间、解绑房间；教务平时分明细与等级考试成绩。
 - 浏览器内核方案（WebView / CEF / Wails / PWA / Electron / Tauri）。
-- Android 后台服务 / `WorkManager` / 自启动、统计图表、TUI / GUI 富文本输出（CLI 端）。Windows 主窗口按 [windows.md](docs/windows.md) 提供七页原生界面。
+- Android 后台服务 / `WorkManager` / 自启动、统计图表、TUI / GUI 富文本输出（CLI 端）。Windows 主窗口按 [windows.md](docs/windows.md) 提供八页原生界面；macOS 桌面按 [macos.md](docs/macos.md) 提供对齐的八页主窗口与菜单栏。
 - 学校系统自身的漏洞与账号问题。
 
 范围依据见各端文档的「不做的事」一节与 [架构设计](docs/architecture.md)。
