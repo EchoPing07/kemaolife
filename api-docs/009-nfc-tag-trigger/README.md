@@ -2,7 +2,7 @@
 
 > **状态**：基于 NFC Forum RTD-URI 1.0 与 Android NFC `enableReaderMode` / `NDEF_DISCOVERED` / `ACTION_VIEW` 规范实现
 > **更新**：2026-12-20
-> **适用**：仅 Android 端「服务 → NFC」分组与桌面快捷方式；Windows 与 CLI 不提供
+> **适用**：Android 端「服务 → NFC」分组与桌面快捷方式，以及 iOS 端「服务 → NFC」与快捷指令；Windows 与 CLI 不提供
 
 **这不是后端查询协议：全部动作均在 Android 本机 Kotlin 呈现层完成，不发任何网络请求、不携带教务/图书馆凭据、不新增 Go 门面 `op`、不驻留后台服务。本能力用于读取并复用无源 NFC 碰一碰贴纸（如洗衣机、饮水机等设备上的支付宝/微信/网页 NDEF 标签），不提供实体门禁卡/校园卡固定 UID 或 MIFARE 扇区模拟。**
 

@@ -1,0 +1,88 @@
+import Foundation
+
+final class Preferences {
+    static let shared = Preferences()
+    private let defaults = UserDefaults.standard
+
+    var colorMode: String {
+        get { defaults.string(forKey: "colorMode") ?? "system" }
+        set { defaults.set(newValue, forKey: "colorMode") }
+    }
+
+    var timetableIntervalMin: Int {
+        get { clamp(defaults.object(forKey: "timetableIntervalMin") as? Int ?? 5) }
+        set { defaults.set(clamp(newValue), forKey: "timetableIntervalMin") }
+    }
+
+    var electricityIntervalMin: Int {
+        get { clamp(defaults.object(forKey: "electricityIntervalMin") as? Int ?? 5) }
+        set { defaults.set(clamp(newValue), forKey: "electricityIntervalMin") }
+    }
+
+    var libraryIntervalMin: Int {
+        get { clamp(defaults.object(forKey: "libraryIntervalMin") as? Int ?? 5) }
+        set { defaults.set(clamp(newValue), forKey: "libraryIntervalMin") }
+    }
+
+    var optimizeLocation: Bool {
+        get { defaults.object(forKey: "optimizeLocation") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "optimizeLocation") }
+    }
+
+    var prefixAt: Bool {
+        get { defaults.object(forKey: "prefixAt") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "prefixAt") }
+    }
+
+    var hideOverflow: Bool {
+        get { defaults.bool(forKey: "hideOverflow") }
+        set { defaults.set(newValue, forKey: "hideOverflow") }
+    }
+
+    var exportOptimizeLocation: Bool {
+        get { defaults.bool(forKey: "exportOptimizeLocation") }
+        set { defaults.set(newValue, forKey: "exportOptimizeLocation") }
+    }
+
+    var wifiOnlyCampus: Bool {
+        get { defaults.object(forKey: "wifiOnlyCampus") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "wifiOnlyCampus") }
+    }
+
+    var electricityAlertEnabled: Bool {
+        get { defaults.object(forKey: "electricityAlertEnabled") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "electricityAlertEnabled") }
+    }
+
+    var electricityAlertMode: String {
+        get { defaults.string(forKey: "electricityAlertMode") ?? "balance" }
+        set { defaults.set(newValue, forKey: "electricityAlertMode") }
+    }
+
+    var balanceThreshold: Double {
+        get { defaults.object(forKey: "balanceThreshold") as? Double ?? 10 }
+        set { defaults.set(newValue, forKey: "balanceThreshold") }
+    }
+
+    var daysThreshold: Int {
+        get { defaults.object(forKey: "daysThreshold") as? Int ?? 3 }
+        set { defaults.set(newValue, forKey: "daysThreshold") }
+    }
+
+    var requestLog: Bool {
+        get { defaults.bool(forKey: "requestLog") }
+        set { defaults.set(newValue, forKey: "requestLog") }
+    }
+
+    var lastClassroomCampusId: String {
+        get { defaults.string(forKey: "lastClassroomCampusId") ?? "" }
+        set { defaults.set(newValue, forKey: "lastClassroomCampusId") }
+    }
+
+    var lastClassroomBuildingId: String {
+        get { defaults.string(forKey: "lastClassroomBuildingId") ?? "" }
+        set { defaults.set(newValue, forKey: "lastClassroomBuildingId") }
+    }
+
+    private func clamp(_ value: Int) -> Int { min(1440, max(1, value)) }
+}

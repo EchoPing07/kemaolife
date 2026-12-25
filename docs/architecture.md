@@ -26,6 +26,7 @@
 ```
 ┌───────────────── 触发 / 呈现层（各端独有，全部原生） ─────────────────┐
 │ Android：Compose（四 tab：课表 / 速览 / 服务 / 设置，缓存优先）        │
+│ iOS：SwiftUI（四 tab：课表 / 速览 / 服务 / 设置，缓存优先）            │
 │ Windows：八页主窗口 + 开机自启 + ticker + 托盘                          │
 │ CLI（linux / darwin）：`kemaolife timetable` 单次进程 / stdout / 退出码│
 └───────────────────────────────┬───────────────────────────────────────┘
@@ -160,8 +161,9 @@ kemaolife/                         # GitHub: EchoPing07/kemaolife
 │   │   ├── console_windows.go     # FreeConsole 兜底
 │   │   ├── academic_controller.go # 教务子视图异步控制（课程成绩 / 空教室 / 十项全能）
 │   │   └── ui/                    # MyGo 主窗口 + Win32 托盘、菜单与通知；UI 只消费 DTO
-│   └── kemaolife-mobile/          # Android：gomobile bind 薄门面（§6）
+│   └── kemaolife-mobile/          # Android / iOS：gomobile bind 薄门面（§6）
 ├── android/                       # Kotlin + Compose，四 tab（课表 / 速览 / 服务 / 设置）与服务二级页渲染、展示镜像与门面调用（构建见 android/README.md）
+├── ios/                           # Swift + SwiftUI，四 tab 与 WidgetKit / NFC / 快捷指令（构建见 ios/README.md）
 ├── skills/kemaolife/SKILL.md      # agent skill
 ├── packaging/windows/             # Windows 便携包的安装 / 卸载脚本与 INSTALL.txt
 ├── .github/workflows/             # ci.yml / ci-android.yml / release.yml（见 release.md）
@@ -327,22 +329,22 @@ CLI 不调用校园网用例。校园网用例用独立的 `app.CampusDeps`（`C
 
 这些优化没有一个需要改 `core`：Android「不做后台」与 Windows「常驻」只是分别调用同一组用例；告警判定走 `core/alert.Evaluate`，只写一份、只测一份。
 
-## 6. Android 复用：gomobile 字符串门面
+## 6. 移动端复用：gomobile 字符串门面
 
-`gomobile bind` 产出 `.aar`，Go 只导出字符串函数；UI 用 Kotlin / Compose 原生写。
+`gomobile bind` 产出 Android `.aar` 与 iOS `.xcframework`，Go 只导出字符串函数；UI 分别用 Kotlin / Compose 与 Swift / SwiftUI 原生写。
 
-- `core` / `app` 100% 复用，JNI 边界最窄：`gobind` 只允许导出字符串等受限类型，Go 侧只保留 `Init` / `Call` 两个字符串入口，DTO 不跨边界。
-- 代价：需要 Android SDK / NDK；`x/mobile` 非官方正式支持。构建工具链与已知坑见 [android/README.md](../android/README.md)。
-- 已排除的替代方案：Go 本地服务 + WebView（浏览器内核）、Kotlin 重写查询（周次算法漂移）、Gio 全 Go UI（违背三端差异定位）。
+- `core` / `app` 100% 复用，JNI / C 边界最窄：`gobind` 只允许导出字符串等受限类型，Go 侧只保留 `Init` / `Call` 两个字符串入口，DTO 不跨边界。
+- 代价：Android 需要 SDK / NDK；iOS 需要 macOS + Xcode；`x/mobile` 非官方正式支持。Android 构建见 [android/README.md](../android/README.md)，iOS 构建见 [ios/README.md](../ios/README.md)。
+- 已排除的替代方案：Go 本地服务 + WebView（浏览器内核）、Kotlin / Swift 重写查询（周次算法漂移）、Gio 全 Go UI（违背各端差异定位）。
 
-门面的 `op` 基线、`Init` 字段与响应规则是对外契约，见 [contract.md §6](contract.md#6-android-门面)。平台能力分工：
+门面的 `op` 基线、`Init` 字段与响应规则是对外契约，见 [contract.md §6](contract.md#6-移动端门面)。平台能力分工：
 
-- Kotlin 启动时通过 `Init(configJSON)` 把「可写目录 + 解密后的凭据 + 设备时区」交给 Go；Go 用 `platform.NewFileStore(cacheDir)` 把快照留在应用私有目录，凭据只存在于进程内存。
-- **加密与持久化留在 Kotlin，Go 只处理内存中的凭据。**设置页由 Kotlin 直接写 Keystore，保存后重新 `Init`，门面不提供 `config.*` op。
+- 原生层启动时通过 `Init(configJSON)` 把「可写目录 + 解密后的凭据 + 设备时区」交给 Go；Go 用 `platform.NewFileStore(cacheDir)` 把快照留在应用私有目录，凭据只存在于进程内存。
+- **加密与持久化留在原生层，Go 只处理内存中的凭据。**Android 设置页写 Keystore，iOS 设置页写 Keychain，保存后重新 `Init`，门面不提供 `config.*` op。
 - 会话代次由 `generationStore` 守卫 `KVStore`：换账号后旧请求不能覆盖新会话快照；这不是新端口。
-- 非敏感偏好、主题、课表展示镜像、启动时序、横向翻页、系统分享、QQ 交流群跳转、身份码跳转、检查更新都留在 Kotlin 呈现层，不重新实现业务计算，也不新增端口或门面 `op`。
-- `CampusNetwork` 与封面网关的 Android 适配器 / 加载器：校园网探测地址与图书封面网关（`113.57.8.87`）均为 HTTP 明文，Android 9+ 默认禁明文 → 用 `network_security_config.xml` 只对这两个白名单地址放行，不设全局 `usesCleartextTraffic`；封面加载器首跳禁跟随重定向，拦截 `fengmian/index.jpg` 占位图回落原生封面，不放行 `cxznlibwx.com`；Portal 自签证书跳过校验由 Go 侧 Portal 专用 HTTPS 客户端完成，不全局 `InsecureSkipVerify`。
-- 时区必须由 Kotlin 传给 Go（Android 的 zoneinfo 不在 Go 默认查找路径），见 [android/README.md §6](../android/README.md)。
+- 非敏感偏好、主题、课表展示镜像、启动时序、横向翻页、系统分享、QQ 交流群跳转、身份码跳转、检查更新都留在呈现层，不重新实现业务计算，也不新增端口或门面 `op`。
+- `CampusNetwork` 与封面网关：校园网探测地址与图书封面网关（`113.57.8.87`）均为 HTTP 明文。Android 用 `network_security_config.xml` 只对白名单地址放行；iOS 用 ATS 例外域只对 `5.5.5.5`、`113.57.8.87`、`qydkcz.gdkm.edu.cn` 放行明文，不设全局任意加载。封面加载器首跳禁跟随重定向，拦截 `fengmian/index.jpg` 占位图回落原生封面；Portal 自签证书跳过校验由 Go 侧 Portal 专用 HTTPS 客户端完成，不全局 `InsecureSkipVerify`。
+- 时区必须由原生层传给 Go（Android 的 zoneinfo 不在 Go 默认查找路径；iOS 同样传入设备时区以保持同一口径），见 [android/README.md §6](../android/README.md)。
 
 ## 7. Windows 原生层
 
@@ -372,6 +374,7 @@ Windows 是一个原生主窗口 + 托盘程序，不是浏览器套壳：主窗
 | `internal/platform/**` | 平台 API、build tags、cgo/purego | 业务逻辑、DTO 定义 |
 | `cmd/**` | 参数解析、输出格式、触发循环、原生 UI、组装 `Deps` | 业务逻辑、协议解析、浏览器内核 |
 | `android/**` | Compose UI、渲染、凭据加密、生命周期 | 课表/电费/认证计算、浏览器内核 |
+| `ios/**` | SwiftUI UI、渲染、Keychain、生命周期 | 课表/电费/认证计算、浏览器内核 |
 
 新增平台差异时：先加端口（`internal/core/ports.go`），再写适配器；禁止在 `core` 里加 `if isWindows` 分支。每个新端口实现都要有内存 fake。
 
