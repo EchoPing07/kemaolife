@@ -12,6 +12,11 @@ enum CourseLayout {
         var lanes: Int
     }
 
+    struct Palette {
+        var container: Color
+        var onContainer: Color
+    }
+
     static func blocks(for entries: [CourseEntry]) -> [Block] {
         struct Item {
             var entry: CourseEntry
@@ -75,18 +80,32 @@ enum CourseLayout {
         return out
     }
 
-    static func color(for name: String) -> Color {
-        let palette: [Color] = [
-            Color(red: 1.00, green: 0.85, blue: 0.86),
-            Color(red: 1.00, green: 0.88, blue: 0.80),
-            Color(red: 1.00, green: 0.94, blue: 0.76),
-            Color(red: 0.87, green: 0.95, blue: 0.82),
-            Color(red: 0.79, green: 0.95, blue: 0.89),
-            Color(red: 0.81, green: 0.91, blue: 1.00),
-            Color(red: 0.89, green: 0.87, blue: 1.00),
-            Color(red: 0.98, green: 0.85, blue: 0.93),
-        ]
+    static func palette(for name: String, dark: Bool) -> Palette {
+        let pairs = dark ? darkPairs : lightPairs
         let hash = abs(name.utf8.reduce(0) { ($0 &* 31) &+ Int($1) })
-        return palette[hash % palette.count]
+        return pairs[hash % pairs.count]
     }
+
+    // 与 Android 课表同一套 8 色系：浅色用浅底深字，深色用深底浅字，保证色块上的课名可读。
+    private static let lightPairs: [Palette] = [
+        Palette(container: Color(red: 1.00, green: 0.851, blue: 0.863), onContainer: Color(red: 0.431, green: 0.071, blue: 0.125)),
+        Palette(container: Color(red: 1.00, green: 0.878, blue: 0.800), onContainer: Color(red: 0.420, green: 0.180, blue: 0.000)),
+        Palette(container: Color(red: 1.00, green: 0.937, blue: 0.757), onContainer: Color(red: 0.310, green: 0.231, blue: 0.000)),
+        Palette(container: Color(red: 0.867, green: 0.953, blue: 0.816), onContainer: Color(red: 0.122, green: 0.255, blue: 0.075)),
+        Palette(container: Color(red: 0.788, green: 0.945, blue: 0.890), onContainer: Color(red: 0.000, green: 0.220, blue: 0.173)),
+        Palette(container: Color(red: 0.812, green: 0.906, blue: 1.00), onContainer: Color(red: 0.039, green: 0.208, blue: 0.341)),
+        Palette(container: Color(red: 0.890, green: 0.867, blue: 1.00), onContainer: Color(red: 0.169, green: 0.122, blue: 0.388)),
+        Palette(container: Color(red: 0.984, green: 0.851, blue: 0.933), onContainer: Color(red: 0.341, green: 0.141, blue: 0.267)),
+    ]
+
+    private static let darkPairs: [Palette] = [
+        Palette(container: Color(red: 0.361, green: 0.165, blue: 0.192), onContainer: Color(red: 1.00, green: 0.851, blue: 0.863)),
+        Palette(container: Color(red: 0.361, green: 0.227, blue: 0.133), onContainer: Color(red: 1.00, green: 0.878, blue: 0.800)),
+        Palette(container: Color(red: 0.298, green: 0.235, blue: 0.063), onContainer: Color(red: 1.00, green: 0.937, blue: 0.757)),
+        Palette(container: Color(red: 0.173, green: 0.290, blue: 0.118), onContainer: Color(red: 0.867, green: 0.953, blue: 0.816)),
+        Palette(container: Color(red: 0.055, green: 0.290, blue: 0.235), onContainer: Color(red: 0.788, green: 0.945, blue: 0.890)),
+        Palette(container: Color(red: 0.110, green: 0.247, blue: 0.361), onContainer: Color(red: 0.812, green: 0.906, blue: 1.00)),
+        Palette(container: Color(red: 0.227, green: 0.184, blue: 0.431), onContainer: Color(red: 0.890, green: 0.867, blue: 1.00)),
+        Palette(container: Color(red: 0.329, green: 0.141, blue: 0.255), onContainer: Color(red: 0.984, green: 0.851, blue: 0.933)),
+    ]
 }
