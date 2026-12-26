@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows || darwin
 
 package ui
 
@@ -45,9 +45,9 @@ func (w *mainWindow) paintAbout(c *myui.Context) {
 										TextColor(tk.Foreground).SingleLine()
 									uiBadge(c, ver, ToneDefault)
 								})
-								myui.Text(c, "课表查询 · 宿舍电费 · 校园网认证 · 原生 Windows 桌面端").
+								myui.Text(c, aboutPlatformSubtitle()).
 									FontSize(13).TextColor(tk.MutedForeground)
-								myui.Text(c, "非学校官方产品 · 仅查询本人数据 · 凭据经 Windows DPAPI 本地加密").
+								myui.Text(c, aboutCredentialNote()).
 									FontSize(11).TextColor(tk.MutedForeground)
 							})
 
@@ -92,7 +92,7 @@ func (w *mainWindow) paintAbout(c *myui.Context) {
 						applyCardElevation(infoCard, tk)
 						infoCard.Children(func() {
 							aboutInfoRow(c, mainIcons.scale, "开源许可", "MIT License · 欢迎提交 Issue 与 Pull Request", "MIT", true)
-							aboutInfoRow(c, mainIcons.shield, "隐私边界", "仅查询本人数据，不上传凭据或课表快照；本机配置与快照均通过 Windows DPAPI 加密", "仅本地", false)
+							aboutInfoRow(c, mainIcons.shield, "隐私边界", aboutPrivacyNote(), "仅本地", false)
 						})
 					})
 				})

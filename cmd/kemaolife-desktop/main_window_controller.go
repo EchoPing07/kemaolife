@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows || darwin
 
 package main
 
@@ -12,6 +12,7 @@ import (
 	"github.com/EchoPing07/kemaolife/internal/app"
 	"github.com/EchoPing07/kemaolife/internal/core/model"
 	"github.com/EchoPing07/kemaolife/internal/desktop"
+	"github.com/egoist/mygo"
 )
 
 // openMain 可来自启动早期的托盘消息，统一等待框架就绪后再操作窗口。
@@ -55,6 +56,7 @@ func (a *desktopApp) openMainReady() {
 		OnCampusAction:            a.startCampusAction,
 		OnSaveSettings:            a.saveSettingsFromPage,
 		OnCheckUpdate:             func() { a.startUpdateCheck(true) },
+		OnOpenURL:                 openExternalURL,
 	}); err != nil {
 		ui.MessageBox(desktopAppName, "打开主窗口失败："+err.Error(), ui.MB_OK|ui.MB_ICONERROR)
 		return
@@ -63,6 +65,13 @@ func (a *desktopApp) openMainReady() {
 }
 
 const desktopAppName = "科贸生活"
+
+// openExternalURL 用系统默认浏览器打开链接。关于页在 handler 为空时也会走同一条路。
+func openExternalURL(raw string) {
+	go func() {
+		_ = mygo.Shell.OpenExternal(raw)
+	}()
+}
 
 // mainState 聚合三个功能域的只读状态。各域错误互不覆盖。
 func (a *desktopApp) mainState() ui.MainWindowState {
@@ -701,7 +710,7 @@ func (a *desktopApp) startUpdateCheck(manual bool) {
 			a.view.UpdateHint = "已是最新版本（" + version + "）"
 		}
 		a.viewMu.Unlock()
-		if err == nil && info.HasUpdate && !manual {
+		if err == nil && info.HasUpdate && !manual && a.tray != nil {
 			_ = a.tray.Notify(desktop.AppName, "发现新版本 "+info.Latest+"（当前 "+version+
 				"），下载地址：https://github.com/EchoPing07/kemaolife/releases")
 		}

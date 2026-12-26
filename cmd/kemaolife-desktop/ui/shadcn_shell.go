@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows || darwin
 
 package ui
 
@@ -68,12 +68,16 @@ func (w *mainWindow) paintSidebar(c *myui.Context) {
 	myui.Column(c).Width(w.sidebarWidth()).Shrink(0).FillHeight().
 		Background(tk.Sidebar).Children(func() {
 		// SidebarHeader：与 InsetHeader 等高（48px），承载品牌标识并作为窗口拖拽区。
-		header := myui.Row(c).FillWidth().Height(titleBarDefaultH).Padding(0, padX).
+		leftPad := sidebarHeaderLeftPad(c, padX)
+		header := myui.Row(c).FillWidth().Height(titleBarDefaultH).Padding(0, padX, 0, leftPad).
 			AlignItems(myui.Center).Gap(8).DragWindow()
-		if w.sidebarCompact {
+		if w.sidebarCompact && leftPad == padX {
 			header.Justify(myui.Center)
 		}
 		header.Children(func() {
+			if !sidebarShowsBrand(w.sidebarCompact, c) {
+				return
+			}
 			iconColor := tk.Foreground
 			if !c.WindowActive() {
 				iconColor = tk.MutedForeground
@@ -261,8 +265,8 @@ func (w *mainWindow) paintInsetHeader(c *myui.Context, crumbs []BreadcrumbItem, 
 				myui.Row(c).Shrink(0).AlignItems(myui.Center).Gap(8).Children(trailing)
 			}
 
-			// HideWindowButtons 启用时，在顶栏右侧渲染与 Luma 圆角画布融为一体的圆形窗口控制按钮。
-			if bar.Right == 0 {
+			// Windows 隐藏系统按钮后，在顶栏右侧渲染圆形窗口控制按钮；macOS 保留交通灯。
+			if desktopUsesCustomWindowControls() && bar.Right == 0 {
 				if trailing != nil {
 					myui.Box(c).Width(1).Height(16).Background(tk.Border).Margin(0, 2).Shrink(0)
 				}

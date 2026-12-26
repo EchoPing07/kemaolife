@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows || darwin
 
 package ui
 
@@ -324,18 +324,10 @@ func TestCourseDetailDialogOpensAndCloses(t *testing.T) {
 }
 
 func TestTransparentIconsLoadCleanly(t *testing.T) {
-	defer CleanupIcon()
 	if appTitleBarIcon() == nil {
 		t.Fatal("标题栏透明图标解码失败")
 	}
-	appH, err := AppIcon()
-	if err != nil || appH == 0 {
-		t.Fatalf("AppIcon() 失败: handle=%v err=%v", appH, err)
-	}
-	trayH, err := TrayIcon()
-	if err != nil || trayH == 0 {
-		t.Fatalf("TrayIcon() 失败: handle=%v err=%v", trayH, err)
-	}
+	assertNativeIcons(t)
 }
 
 func TestElectricityChartSwitchesBetweenBarAndLine(t *testing.T) {
@@ -1517,7 +1509,8 @@ func TestQydkczElectricityAndHomePagesRender(t *testing.T) {
 	// 1. 7–10 栋电费页（有报告）：仅剩余电量/状态/查询时间 + 说明卡，不含延迟、统计至、图表与用量项。
 	wElec := newQydkczWindow(mainPageElectricity, true)
 	ttElec := myui.NewTester(wElec.view, 1180, 760)
-	for _, want := range []string{"电费摘要", "7–10 栋", "剩余电量", "42.50", "电表状态", "正常", "查询于 2026-12-22 14:30", "7–10 栋电表说明"} {
+	queriedAt := "查询于 " + mainTimeText("2026-12-22T14:30:00+08:00")
+	for _, want := range []string{"电费摘要", "7–10 栋", "剩余电量", "42.50", "电表状态", "正常", queriedAt, "7–10 栋电表说明"} {
 		if !ttElec.HasText(want) {
 			t.Fatalf("7–10 栋电费页缺少 %q；当前文本：%q", want, ttElec.Texts())
 		}
@@ -1539,7 +1532,7 @@ func TestQydkczElectricityAndHomePagesRender(t *testing.T) {
 	// 3. 7–10 栋首页摘要卡：只显示剩余电量、状态与查询于，不显示可用天数与 1 天延迟。
 	wHome := newQydkczWindow(mainPageHome, true)
 	ttHome := myui.NewTester(wHome.view, 1180, 760)
-	for _, want := range []string{"42.50", "7–10 栋", "正常", "查询于 2026-12-22 14:30"} {
+	for _, want := range []string{"42.50", "7–10 栋", "正常", queriedAt} {
 		if !ttHome.HasText(want) {
 			t.Fatalf("7–10 栋首页缺少 %q；当前文本：%q", want, ttHome.Texts())
 		}

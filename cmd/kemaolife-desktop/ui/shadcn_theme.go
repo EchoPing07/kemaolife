@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows || darwin
 
 package ui
 
@@ -251,7 +251,7 @@ func applyShadcnTheme(c *myui.Context) {
 	}
 
 	t := *base
-	// 留空跟随系统字体：Windows 11 为 Segoe UI Variable，Win10 自动回落 Segoe UI。
+	// 留空跟随系统字体：Windows 为 Segoe UI，macOS 为系统界面字体。
 	t.Font = ""
 	t.FontSize = 14
 	t.Radius = radiusMd

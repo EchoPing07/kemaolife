@@ -502,10 +502,10 @@ func unitOr(u string) string {
 	return u
 }
 
-// withSettingsHint 给凭据类错误补上「在托盘程序里怎么修」的指引。
+// withSettingsHint 给凭据类错误补上「在桌面端怎么修」的指引。
 //
 // 与 CLI 的 withCLIHint 对称：core / app 只报中性原因，
-// 各端各自说明修复入口（这里的入口是托盘「设置…」）。
+// 各端各自说明修复入口（桌面端入口是主窗口「设置」页）。
 func withSettingsHint(err error) error {
 	if model.CodeOf(err) != model.CodeCredentialMissing {
 		return err
@@ -514,7 +514,7 @@ func withSettingsHint(err error) error {
 		return err
 	}
 	return model.WrapError(model.CodeCredentialMissing,
-		model.MessageOf(err)+"，请在托盘菜单打开「设置…」填写", err)
+		model.MessageOf(err)+"，请在「设置」页填写", err)
 }
 
 // CampusDeps 返回校园网用例需要的端口（cmd 层手动动作直接用）。

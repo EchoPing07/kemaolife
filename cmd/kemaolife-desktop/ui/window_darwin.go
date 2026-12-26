@@ -1,0 +1,472 @@
+//go:build darwin
+
+package ui
+
+import (
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/EchoPing07/kemaolife/internal/core/model"
+	"github.com/EchoPing07/kemaolife/internal/desktop"
+	"github.com/egoist/mygo"
+	myui "github.com/egoist/mygo/ui"
+)
+
+const (
+	academicSubOverview = iota
+	academicSubGrades
+	academicSubClassroom
+	academicSubTenSkills
+)
+
+const (
+	sidebarWidthExpanded float32 = 220
+	sidebarWidthCompact  float32 = 78
+	titleBarDefaultH     float32 = 52
+)
+
+type mainWindow struct {
+	native  *mygo.Window
+	state   MainWindowState
+	handler MainWindowHandler
+	page    int
+
+	sidebarCompact   bool
+	maximized        bool
+	month            string
+	monthDirty       bool
+	settings         desktop.SettingsResult
+	settingsBase     desktop.SettingsForm
+	settingsDirty    bool
+	settingsHint     string
+	settingsScroll   myui.ScrollState
+	settingsSection  int
+	settingsJumpTo   int
+	timetableScroll  myui.ScrollState
+	electricityChart int
+	electricityHover int
+	courseDialogOpen bool
+	courseDialogDay  model.DaySchedule
+	courseDialogItem model.Entry
+
+	academicSubPage int
+	gradeTerm       string
+	gradeOnlyFailed bool
+	gradeScroll     myui.ScrollState
+	gradeDialogOpen bool
+	gradeDialogItem model.GradeItem
+
+	classroomAccountEpoch     uint64
+	classroomInitialized      bool
+	classroomCampusInit       bool
+	classroomBuildingRestored bool
+	classroomCampusID         string
+	classroomBuildingID       string
+	classroomModeIdx          int
+	classroomWeek             int
+	classroomWeekday          int
+	classroomDate             string
+	classroomSlots            map[string]bool
+	classroomKeyword          string
+	classroomScroll           myui.ScrollState
+
+	tenSkillsModule     string
+	tenSkillsKind       string
+	tenSkillsKindIdx    int
+	tenSkillsScroll     myui.ScrollState
+	tenSkillsDialogOpen bool
+	tenSkillsDialogItem model.TenSkillsItem
+
+	libraryAccountEpoch     uint64
+	libraryTabIdx           int
+	librarySearchKeyword    string
+	librarySearchField      string
+	librarySearchAvailOnly  bool
+	librarySearchBranchID   string
+	librarySearchScroll     myui.ScrollState
+	libraryLoansSubIdx      int
+	libraryHistoryKeyword   string
+	libraryLoansScroll      myui.ScrollState
+	librarySelectedShelfID  string
+	libraryShelfListScroll  myui.ScrollState
+	libraryShelfBooksScroll myui.ScrollState
+	libraryDetailOpen       bool
+	libraryDetailTitle      string
+	libraryDetailISBN       string
+	libraryDetailShelfID    string
+	libraryDetailScroll     myui.ScrollState
+	libraryShelfDialogOpen  bool
+	libraryShelfEditID      string
+	libraryShelfNameInput   string
+	libraryShelfRemarkInput string
+	libraryShelfFormErr     string
+	libraryConfirmOpen      bool
+	libraryConfirmTitle     string
+	libraryConfirmBody      string
+	libraryConfirmBtnLabel  string
+	libraryConfirmAction    func()
+}
+
+var (
+	mainMu       sync.RWMutex
+	mainWnd      *mainWindow
+	mainQuitting bool
+)
+
+// OpenMainWindow 创建或唤起唯一主窗口。owner 与 icon 由进程壳传入，窗口自行嵌入图标。
+func OpenMainWindow(owner, icon uintptr, state MainWindowState, h MainWindowHandler) (err error) {
+	_ = owner
+	_ = icon
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("创建主窗口失败: %v", r)
+		}
+	}()
+	if h.OnOpenURL == nil {
+		h.OnOpenURL = OpenExternalURL
+	}
+
+	mainMu.Lock()
+	if w := mainWnd; w != nil && w.native != nil {
+		w.handler = h
+		w.state = cloneMainState(state)
+		w.page = mainPageHome
+		w.academicSubPage = academicSubOverview
+		w.gradeDialogOpen = false
+		w.tenSkillsDialogOpen = false
+		w.closeLibraryDialogs()
+		w.syncStateForView()
+		mainMu.Unlock()
+		w.native.Update(func() {})
+		w.native.Show()
+		w.native.Focus()
+		return nil
+	}
+	mainMu.Unlock()
+
+	w := &mainWindow{
+		state:          cloneMainState(state),
+		handler:        h,
+		page:           mainPageHome,
+		month:          mainDisplayMonth(state),
+		settingsJumpTo: -1,
+	}
+	w.setSettingsForm(state.SettingsForm)
+	native := mygo.NewWindow(mygo.WindowOptions{
+		Title:           "科贸生活",
+		Width:           1180,
+		Height:          760,
+		MinWidth:        960,
+		MinHeight:       640,
+		UseContentSize:  true,
+		TitleBarStyle:   mygo.TitleBarHiddenInset,
+		TitleBarHeight:  int(titleBarDefaultH),
+		BackgroundColor: "light-dark(#f4f4f5, #09090b)",
+		Content:         myui.View(w.view),
+	})
+	w.native = native
+	_ = native.SetIcon(iconPNG)
+	native.OnMaximize(func() {
+		native.Update(func() { w.maximized = true })
+	})
+	native.OnUnmaximize(func() {
+		native.Update(func() { w.maximized = false })
+	})
+	native.OnClose(func(e *mygo.CloseEvent) {
+		mainMu.RLock()
+		quitting := mainQuitting
+		mainMu.RUnlock()
+		if !quitting {
+			e.PreventDefault()
+			native.Hide()
+		}
+	})
+	mainMu.Lock()
+	mainWnd = w
+	mainMu.Unlock()
+	return nil
+}
+
+func OpenMainPage(page int) {
+	mainMu.Lock()
+	w := mainWnd
+	mainMu.Unlock()
+	if w == nil || w.native == nil {
+		return
+	}
+	w.native.Update(func() {
+		w.navigateToPage(page)
+	})
+	w.native.Show()
+	w.native.Focus()
+}
+
+func ShowMainWindow() {
+	mainMu.Lock()
+	w := mainWnd
+	mainMu.Unlock()
+	if w != nil && w.native != nil {
+		w.native.Show()
+		w.native.Focus()
+	}
+}
+
+// UpdateMainWindow 原子替换展示快照。编辑中的设置表单不被后台状态覆盖。
+func UpdateMainWindow(state MainWindowState) {
+	mainMu.Lock()
+	w := mainWnd
+	mainMu.Unlock()
+	if w == nil || w.native == nil {
+		return
+	}
+	w.native.Update(func() {
+		if w.state.Week != state.Week {
+			w.timetableScroll.Y = 0
+		}
+		if w.state.GradesReport.Term != state.GradesReport.Term ||
+			w.state.GradesReport.OnlyFailed != state.GradesReport.OnlyFailed {
+			w.gradeScroll.Y = 0
+		}
+		if w.state.TenSkillsReport.ModuleFilter != state.TenSkillsReport.ModuleFilter ||
+			w.state.TenSkillsReport.KindFilter != state.TenSkillsReport.KindFilter {
+			w.tenSkillsScroll.Y = 0
+		}
+		w.state = cloneMainState(state)
+		w.syncStateForView()
+	})
+}
+
+func (w *mainWindow) syncStateForView() {
+	month := mainDisplayMonth(w.state)
+	if w.monthDirty && w.state.HasReport && w.state.Report.Usage != nil &&
+		strings.TrimSpace(w.state.Report.Usage.YearMonth) == strings.TrimSpace(w.month) {
+		w.monthDirty = false
+	}
+	if month != "" && !w.monthDirty {
+		w.month = month
+	}
+	if w.state.AccountEpoch != w.classroomAccountEpoch {
+		w.classroomAccountEpoch = w.state.AccountEpoch
+		w.classroomInitialized = false
+		w.classroomCampusInit = false
+		w.classroomBuildingRestored = false
+		w.classroomCampusID = ""
+		w.classroomBuildingID = ""
+		w.classroomKeyword = ""
+		w.classroomScroll.Y = 0
+		w.tenSkillsModule = ""
+		w.tenSkillsKind = ""
+		w.tenSkillsKindIdx = 0
+		w.tenSkillsDialogOpen = false
+		w.tenSkillsScroll.Y = 0
+	}
+	w.syncClassroomViewState()
+	if !w.state.HasGrades {
+		w.gradeTerm = ""
+		w.gradeOnlyFailed = false
+		w.gradeDialogOpen = false
+	}
+	if !w.state.HasTenSkills {
+		w.tenSkillsModule = ""
+		w.tenSkillsKind = ""
+		w.tenSkillsKindIdx = 0
+		w.tenSkillsDialogOpen = false
+	}
+	w.syncLibraryViewState()
+	if !w.settingsDirty && w.state.SettingsForm != w.settingsBase {
+		w.setSettingsForm(w.state.SettingsForm)
+	}
+}
+
+func (w *mainWindow) openCourseDetail(day model.DaySchedule, entry model.Entry) {
+	w.courseDialogDay = day
+	w.courseDialogItem = entry
+	w.courseDialogOpen = true
+}
+
+func (w *mainWindow) sidebarWidth() float32 {
+	if w.sidebarCompact {
+		return sidebarWidthCompact
+	}
+	return sidebarWidthExpanded
+}
+
+// view 渲染与 Windows 相同的 sidebar-07 + SidebarInset 壳层，保留 macOS 交通灯。
+func (w *mainWindow) view(c *myui.Context) {
+	applyShadcnTheme(c)
+	tk := tokens(c)
+	winW, _ := c.Size()
+
+	c.Root().Background(tk.Sidebar)
+	myui.Row(c).Fill().Background(tk.Sidebar).AlignItems(myui.Stretch).Children(func() {
+		w.paintSidebar(c)
+
+		inset := myui.Column(c).Grow(1).MinWidth(0).FillHeight().
+			Background(tk.Background).Clip()
+		if winW >= 1080 {
+			inset.Margin(8, 8, 8, 0).Radius(radiusLg).Border(1, tk.CardRing)
+			applyInsetElevation(inset, tk)
+		} else {
+			inset.BorderWidth(0, 0, 0, 1).BorderColor(tk.Border)
+		}
+
+		inset.Children(func() {
+			pageKey := w.page * 10
+			if w.page == mainPageAcademic {
+				pageKey += w.academicSubPage
+			}
+			myui.Column(c.Key(pageKey)).Fill().Transition(myui.ElementTransition{
+				Duration: 120 * time.Millisecond,
+				Enter:    &myui.Motion{Y: 4, Opacity: 0},
+			}).Children(func() {
+				switch w.page {
+				case mainPageHome:
+					w.paintHome(c)
+				case mainPageTimetable:
+					w.paintTimetable(c)
+				case mainPageAcademic:
+					w.paintAcademic(c)
+				case mainPageLibrary:
+					w.paintLibrary(c)
+				case mainPageElectricity:
+					w.paintElectricity(c)
+				case mainPageCampus:
+					w.paintCampus(c)
+				case mainPageSettings:
+					w.paintSettings(c)
+				case mainPageAbout:
+					w.paintAbout(c)
+				}
+			})
+		})
+	})
+
+	w.paintCourseDialog(c)
+	w.paintGradeDialog(c)
+	w.paintTenSkillsDialog(c)
+	w.paintLibraryDialogs(c)
+}
+
+func mainDisplayMonth(s MainWindowState) string {
+	if s.Report.Usage != nil {
+		if month := strings.TrimSpace(s.Report.Usage.YearMonth); month != "" {
+			return month
+		}
+	}
+	if len(s.TodayDate) >= 7 {
+		return s.TodayDate[:7]
+	}
+	if !s.Today.Date.IsZero() {
+		if value := s.Today.Date.String(); len(value) >= 7 {
+			return value[:7]
+		}
+	}
+	return ""
+}
+
+func cloneMainState(s MainWindowState) MainWindowState {
+	out := s
+	out.Today.Entries = append([]model.Entry(nil), s.Today.Entries...)
+	out.Days = make([]model.DaySchedule, len(s.Days))
+	for i, day := range s.Days {
+		out.Days[i] = day
+		out.Days[i].Entries = append([]model.Entry(nil), day.Entries...)
+	}
+	if s.GradesReport.Terms != nil {
+		out.GradesReport.Terms = append([]string(nil), s.GradesReport.Terms...)
+	}
+	if s.GradesReport.Items != nil {
+		out.GradesReport.Items = make([]model.GradeItem, len(s.GradesReport.Items))
+		for i, item := range s.GradesReport.Items {
+			out.GradesReport.Items[i] = item
+			if item.Score != nil {
+				v := *item.Score
+				out.GradesReport.Items[i].Score = &v
+			}
+		}
+	}
+	if s.GradesReport.TermSummaries != nil {
+		out.GradesReport.TermSummaries = append([]model.GradeTermSummary(nil), s.GradesReport.TermSummaries...)
+	}
+	if s.ClassroomMeta.Campuses != nil {
+		out.ClassroomMeta.Campuses = append([]model.ClassroomOption(nil), s.ClassroomMeta.Campuses...)
+	}
+	if s.ClassroomMeta.Slots != nil {
+		out.ClassroomMeta.Slots = append([]model.ClassroomOption(nil), s.ClassroomMeta.Slots...)
+	}
+	if s.ClassroomBuildings != nil {
+		out.ClassroomBuildings = append([]model.ClassroomOption(nil), s.ClassroomBuildings...)
+	}
+	if s.ClassroomReport.Slots != nil {
+		out.ClassroomReport.Slots = append([]model.ClassroomSlot(nil), s.ClassroomReport.Slots...)
+	}
+	if s.ClassroomReport.Items != nil {
+		out.ClassroomReport.Items = append([]model.ClassroomItem(nil), s.ClassroomReport.Items...)
+	}
+	if s.TenSkillsReport.Summary.Modules != nil {
+		out.TenSkillsReport.Summary.Modules = append([]model.TenSkillsModule(nil), s.TenSkillsReport.Summary.Modules...)
+	}
+	if s.TenSkillsReport.Warning.MissingScores != nil {
+		out.TenSkillsReport.Warning.MissingScores = append([]string(nil), s.TenSkillsReport.Warning.MissingScores...)
+	}
+	if s.TenSkillsReport.Warning.MissingRequired != nil {
+		out.TenSkillsReport.Warning.MissingRequired = append([]string(nil), s.TenSkillsReport.Warning.MissingRequired...)
+	}
+	if s.TenSkillsReport.Items != nil {
+		out.TenSkillsReport.Items = append([]model.TenSkillsItem(nil), s.TenSkillsReport.Items...)
+	}
+	if s.LibraryBranches != nil {
+		out.LibraryBranches = append([]model.LibraryBranchOption(nil), s.LibraryBranches...)
+	}
+	if s.LibraryHotKeywords != nil {
+		out.LibraryHotKeywords = append([]model.LibraryHotKeyword(nil), s.LibraryHotKeywords...)
+	}
+	if s.LibrarySearchResult.Items != nil {
+		out.LibrarySearchResult.Items = append([]model.LibraryBookSummary(nil), s.LibrarySearchResult.Items...)
+	}
+	if s.LibraryDetail.Holdings != nil {
+		out.LibraryDetail.Holdings = append([]model.LibraryHolding(nil), s.LibraryDetail.Holdings...)
+	}
+	if s.LibraryLoansReport.Loans != nil {
+		out.LibraryLoansReport.Loans = make([]model.LibraryLoan, len(s.LibraryLoansReport.Loans))
+		for i, l := range s.LibraryLoansReport.Loans {
+			out.LibraryLoansReport.Loans[i] = l
+			if l.DaysRemaining != nil {
+				v := *l.DaysRemaining
+				out.LibraryLoansReport.Loans[i].DaysRemaining = &v
+			}
+		}
+	}
+	if s.LibraryLoansReport.History != nil {
+		out.LibraryLoansReport.History = append([]model.LibraryBorrowHistoryItem(nil), s.LibraryLoansReport.History...)
+	}
+	if s.LibraryShelvesReport.Shelves != nil {
+		out.LibraryShelvesReport.Shelves = make([]model.LibraryShelf, len(s.LibraryShelvesReport.Shelves))
+		for i, sh := range s.LibraryShelvesReport.Shelves {
+			out.LibraryShelvesReport.Shelves[i] = sh
+			if sh.Items != nil {
+				out.LibraryShelvesReport.Shelves[i].Items = append([]model.LibraryShelfItem(nil), sh.Items...)
+			}
+		}
+	}
+	if s.Report.Usage != nil {
+		u := *s.Report.Usage
+		u.Days = append([]model.DayUsage(nil), s.Report.Usage.Days...)
+		out.Report.Usage = &u
+	}
+	if s.Report.Status.TodayUse != nil {
+		v := *s.Report.Status.TodayUse
+		out.Report.Status.TodayUse = &v
+	}
+	if s.Report.Status.DailyAvg != nil {
+		v := *s.Report.Status.DailyAvg
+		out.Report.Status.DailyAvg = &v
+	}
+	if s.Report.Status.EstimatedDays != nil {
+		v := *s.Report.Status.EstimatedDays
+		out.Report.Status.EstimatedDays = &v
+	}
+	return out
+}
