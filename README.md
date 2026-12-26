@@ -27,7 +27,7 @@
 |---|---|---|---|
 | **Android（项目重心）** | Kotlin / Compose 原生 App，四 tab | 人 | 课表（单页周视图 + 横向翻页 + WakeUp CSV 导出）、速览（今日概览、电费、校园网）、服务（课程成绩 / 空教室 / 十项全能 / 图书馆 / 身份码跳转）、设置；今日课程桌面小组件与身份码桌面快捷方式；缓存优先，无后台 |
 | **Windows** | `kemaolife-desktop.exe` 原生主窗口 + 托盘常驻 | 人 | 首页 / 课表 / 教务（课程成绩 / 空教室 / 十项全能）/ 图书馆（找书 / 借阅 / 书架）/ 电费 / 校园网 / 设置 / 关于八页；完整周课表、成绩、十项全能与图书馆缓存查看及独立刷新、空教室与馆藏实时查询、电费轮询（默认 4 小时）+ 阈值提醒、校园网判态与手动 / 自动认证、开机自启一次 |
-| **macOS** | 原生主窗口 + 菜单栏常驻 | 人 | 功能对齐 Windows 八页；Dock 与菜单栏同时存在；数据目录 `~/Library/Application Support/Kemaolife/`。本阶段仅本机未签名 `.app`，详见 [macOS 主窗口与菜单栏](./docs/macos.md) |
+| **macOS** | 原生主窗口 + 菜单栏常驻 | 人 | 功能与 shadcn 风格八页对齐 Windows；Dock 与菜单栏同时存在；数据目录 `~/Library/Application Support/Kemaolife/`。本阶段仅本机未签名 `.app`，详见 [macOS 主窗口与菜单栏](./docs/macos.md) |
 | **CLI**（linux / darwin） | 单二进制 `kemaolife` + 子命令 + Agent Skill | agent | 课表四维度查询、课程成绩与十项全能查询（均先刷新，断网回落旧快照）、空教室与图书馆公开馆藏实时按需查询、电费余额与每日用量一次查 |
 
 各端一律原生 UI，不引入浏览器内核。Android 不加后台服务，Windows 采用主窗口 + 托盘，macOS 采用主窗口 + 菜单栏，CLI 不做 GUI。CLI 与桌面端不共享配置与凭据存储。

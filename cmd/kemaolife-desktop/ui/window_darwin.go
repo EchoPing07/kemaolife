@@ -34,12 +34,16 @@ type mainWindow struct {
 	page    int
 
 	sidebarCompact   bool
+	maximized        bool
 	month            string
 	monthDirty       bool
 	settings         desktop.SettingsResult
 	settingsBase     desktop.SettingsForm
 	settingsDirty    bool
 	settingsHint     string
+	settingsScroll   myui.ScrollState
+	settingsSection  int
+	settingsJumpTo   int
 	timetableScroll  myui.ScrollState
 	electricityChart int
 	electricityHover int
@@ -143,8 +147,11 @@ func OpenMainWindow(owner, icon uintptr, state MainWindowState, h MainWindowHand
 	mainMu.Unlock()
 
 	w := &mainWindow{
-		state: cloneMainState(state), handler: h, page: mainPageHome,
-		month: mainDisplayMonth(state),
+		state:          cloneMainState(state),
+		handler:        h,
+		page:           mainPageHome,
+		month:          mainDisplayMonth(state),
+		settingsJumpTo: -1,
 	}
 	w.setSettingsForm(state.SettingsForm)
 	native := mygo.NewWindow(mygo.WindowOptions{
@@ -156,12 +163,17 @@ func OpenMainWindow(owner, icon uintptr, state MainWindowState, h MainWindowHand
 		UseContentSize:  true,
 		TitleBarStyle:   mygo.TitleBarHiddenInset,
 		TitleBarHeight:  int(titleBarDefaultH),
-		Vibrancy:        mygo.VibrancySidebar,
-		BackgroundColor: "light-dark(#f5f5f7, #1c1c1e)",
+		BackgroundColor: "light-dark(#f4f4f5, #09090b)",
 		Content:         myui.View(w.view),
 	})
 	w.native = native
 	_ = native.SetIcon(iconPNG)
+	native.OnMaximize(func() {
+		native.Update(func() { w.maximized = true })
+	})
+	native.OnUnmaximize(func() {
+		native.Update(func() { w.maximized = false })
+	})
 	native.OnClose(func(e *mygo.CloseEvent) {
 		mainMu.RLock()
 		quitting := mainQuitting
@@ -185,17 +197,7 @@ func OpenMainPage(page int) {
 		return
 	}
 	w.native.Update(func() {
-		w.page = page
-		if page == mainPageAcademic {
-			w.academicSubPage = academicSubOverview
-		}
-		w.courseDialogOpen = false
-		w.gradeDialogOpen = false
-		w.tenSkillsDialogOpen = false
-		w.closeLibraryDialogs()
-		if page == mainPageLibrary {
-			w.onEnterLibraryPage()
-		}
+		w.navigateToPage(page)
 	})
 	w.native.Show()
 	w.native.Focus()
@@ -291,53 +293,33 @@ func (w *mainWindow) sidebarWidth() float32 {
 	return sidebarWidthExpanded
 }
 
+// view 渲染与 Windows 相同的 sidebar-07 + SidebarInset 壳层，保留 macOS 交通灯。
 func (w *mainWindow) view(c *myui.Context) {
-	applyMainTheme(c)
-	p := mainPalette(c)
-	bar := c.TitleBar()
-	titleHeight := maxFloat(bar.Height, titleBarDefaultH)
-	if c.Vibrancy() {
-		c.Root().Background(myui.Transparent)
-	}
+	applyShadcnTheme(c)
+	tk := tokens(c)
+	winW, _ := c.Size()
 
-	root := myui.Row(c).Fill().AlignItems(myui.Stretch)
-	if !c.Vibrancy() {
-		root.Background(p.shell)
-	}
-	root.Children(func() {
-		w.paintSidebar(c, titleHeight, bar.Left)
+	c.Root().Background(tk.Sidebar)
+	myui.Row(c).Fill().Background(tk.Sidebar).AlignItems(myui.Stretch).Children(func() {
+		w.paintSidebar(c)
 
-		myui.Column(c).Grow(1).MinWidth(0).FillHeight().Clip().Background(p.shell).Children(func() {
-			myui.Row(c).Height(titleHeight).FillWidth().Padding(0, bar.Right+16, 0, 16).
-				AlignItems(myui.Center).Gap(10).DragWindow().Children(func() {
-				titleColor := c.Theme().Text
-				if !c.WindowActive() {
-					titleColor = c.Theme().TextMuted
-				}
-				if img := appTitleBarIcon(); img != nil {
-					el := myui.Image(c, img).Size(18, 18)
-					if !c.WindowActive() {
-						el.Opacity(0.65)
-					}
-				}
-				myui.Text(c, "科贸生活").FontSize(13).FontWeight(600).TextColor(titleColor)
-				myui.Spacer(c)
-				toggleTip := "隐藏边栏"
-				if w.sidebarCompact {
-					toggleTip = "显示边栏"
-				}
-				if macIconButton(c, "sidebar-toggle", mainIcons.menu, toggleTip, true).Clicked() {
-					w.sidebarCompact = !w.sidebarCompact
-				}
-			})
+		inset := myui.Column(c).Grow(1).MinWidth(0).FillHeight().
+			Background(tk.Background).Clip()
+		if winW >= 1080 {
+			inset.Margin(8, 8, 8, 0).Radius(radiusLg).Border(1, tk.CardRing)
+			applyInsetElevation(inset, tk)
+		} else {
+			inset.BorderWidth(0, 0, 0, 1).BorderColor(tk.Border)
+		}
 
+		inset.Children(func() {
 			pageKey := w.page * 10
 			if w.page == mainPageAcademic {
 				pageKey += w.academicSubPage
 			}
-			myui.Column(c.Key(pageKey)).Grow(1).Height(0).FillWidth().Transition(myui.ElementTransition{
-				Duration: 160 * time.Millisecond,
-				Enter:    &myui.Motion{Y: 6, Opacity: 0},
+			myui.Column(c.Key(pageKey)).Fill().Transition(myui.ElementTransition{
+				Duration: 120 * time.Millisecond,
+				Enter:    &myui.Motion{Y: 4, Opacity: 0},
 			}).Children(func() {
 				switch w.page {
 				case mainPageHome:
@@ -367,105 +349,6 @@ func (w *mainWindow) view(c *myui.Context) {
 	w.paintLibraryDialogs(c)
 }
 
-type navItem struct {
-	page int
-	name string
-	icon *myui.SVG
-}
-
-func (w *mainWindow) paintSidebar(c *myui.Context, titleHeight, trafficLeft float32) {
-	p := mainPalette(c)
-	primaryNav := []navItem{
-		{mainPageHome, "首页", mainIcons.home},
-		{mainPageTimetable, "课表", mainIcons.calendar},
-		{mainPageAcademic, "教务", mainIcons.app},
-		{mainPageLibrary, "图书馆", mainIcons.books},
-		{mainPageElectricity, "电费", mainIcons.electricity},
-		{mainPageCampus, "校园网", mainIcons.network},
-	}
-	footerNav := []navItem{
-		{mainPageSettings, "设置", mainIcons.settings},
-		{mainPageAbout, "关于", mainIcons.info},
-	}
-
-	padX := float32(10)
-	if w.sidebarCompact {
-		padX = 8
-	}
-	side := myui.Column(c).Width(w.sidebarWidth()).Shrink(0).FillHeight().Padding(0, padX, 12, padX).Gap(2)
-	if !c.Vibrancy() {
-		side.Background(p.cardSecondary)
-	}
-	side.Children(func() {
-		myui.Row(c).Height(titleHeight).FillWidth().Padding(0, 4, 0, maxFloat(trafficLeft, 8)).
-			AlignItems(myui.Center).DragWindow().Children(func() {})
-		for _, item := range primaryNav {
-			w.paintNavButton(c, item, p)
-		}
-		myui.Spacer(c)
-		myui.Box(c).Height(1).Background(p.hairline).Margin(8, 6)
-		for _, item := range footerNav {
-			w.paintNavButton(c, item, p)
-		}
-	})
-}
-
-func (w *mainWindow) paintNavButton(c *myui.Context, item navItem, p mainColors) {
-	t := c.Theme()
-	active := w.page == item.page
-	button := myui.ButtonBase(c.Key(item.name)).Height(32).Radius(8).
-		AlignItems(myui.Center).Label(item.name)
-	if w.sidebarCompact {
-		button.Padding(0, 8).Gap(0).Justify(myui.Center).Tooltip(item.name)
-	} else {
-		button.Padding(0, 10).Gap(10).Justify(myui.Start)
-	}
-
-	iconColor := t.TextMuted
-	textColor := t.Text
-	if active {
-		iconColor = t.Accent
-		textColor = t.Text
-		if !c.WindowActive() {
-			iconColor = t.TextMuted
-		}
-	} else if button.Hovered() {
-		iconColor = t.Text
-	}
-
-	button.Children(func() {
-		myui.Icon(c, item.icon).FontSize(16).TextColor(iconColor).Shrink(0)
-		if !w.sidebarCompact {
-			label := myui.Text(c, item.name).FontSize(13).TextColor(textColor).SingleLine()
-			if active {
-				label.FontWeight(600)
-			}
-		}
-	})
-
-	switch {
-	case button.Pressed():
-		button.Background(p.navPressed)
-	case active:
-		button.Background(p.navActive)
-	case button.Hovered():
-		button.Background(p.navHover)
-	}
-	if button.Clicked() {
-		w.page = item.page
-		if item.page == mainPageAcademic {
-			w.academicSubPage = academicSubOverview
-		}
-		w.courseDialogOpen = false
-		w.gradeDialogOpen = false
-		w.tenSkillsDialogOpen = false
-		w.closeLibraryDialogs()
-		if item.page == mainPageLibrary {
-			w.onEnterLibraryPage()
-		}
-	}
-}
-
 func mainDisplayMonth(s MainWindowState) string {
 	if s.Report.Usage != nil {
 		if month := strings.TrimSpace(s.Report.Usage.YearMonth); month != "" {
@@ -483,12 +366,6 @@ func mainDisplayMonth(s MainWindowState) string {
 	return ""
 }
 
-func maxFloat(a, b float32) float32 {
-	if a > b {
-		return a
-	}
-	return b
-}
 func cloneMainState(s MainWindowState) MainWindowState {
 	out := s
 	out.Today.Entries = append([]model.Entry(nil), s.Today.Entries...)

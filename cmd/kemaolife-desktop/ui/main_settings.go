@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows || darwin
 
 package ui
 
@@ -127,7 +127,7 @@ func (w *mainWindow) paintSettings(c *myui.Context) {
 					w.paintSettingsSection(c, 0, "通用与外观", "外观主题、开机自启与更新检查", func() {
 						uiFieldGroup(c, 12).Children(func() {
 							themeIdx := themeModeIndex(w.settings.ThemeMode)
-							uiField(c, "应用主题", "选择跟随 Windows 系统外观，或固定使用浅色 / 深色主题", func() {
+							uiField(c, "应用主题", settingsThemeDescription(), func() {
 								myui.Row(c).FillWidth().AlignItems(myui.Center).Children(func() {
 									if uiSegmented(c, "theme-mode", &themeIdx, "跟随系统", "浅色", "深色").Label("应用主题").Changed() {
 										w.settings.ThemeMode = themeModeValues[themeIdx]
@@ -137,7 +137,7 @@ func (w *mainWindow) paintSettings(c *myui.Context) {
 								})
 							})
 							settingsResponsivePair(c, twoCol, func() {
-								w.settingsSwitchRow(c, "auto-start", "开机登录时自启动一次", "仅驻留系统托盘，不保活、不注册守护服务", &w.settings.AutoStart)
+								w.settingsSwitchRow(c, "auto-start", "开机登录时自启动一次", settingsAutoStartDescription(), &w.settings.AutoStart)
 							}, func() {
 								w.settingsSwitchRow(c, "auto-update", "启动时自动检查更新", "仅查询公开 Releases 版本号，不自动下载或安装", &w.settings.AutoUpdateCheck)
 							})
