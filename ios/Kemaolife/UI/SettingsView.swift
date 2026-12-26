@@ -3,6 +3,7 @@ import UIKit
 
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
+    @AppStorage(ColorMode.storageKey) private var colorModeRaw = ColorMode.system.rawValue
 
     var body: some View {
         NavigationStack {
@@ -14,13 +15,10 @@ struct SettingsView: View {
                     NavigationLink("校园网") { CampusSettingsView() }
                 }
                 Section("个性化") {
-                    Picker("颜色模式", selection: Binding(
-                        get: { Preferences.shared.colorMode },
-                        set: { Preferences.shared.colorMode = $0 }
-                    )) {
-                        Text("系统").tag("system")
-                        Text("浅色").tag("light")
-                        Text("深色").tag("dark")
+                    Picker("颜色模式", selection: $colorModeRaw) {
+                        Text("系统").tag(ColorMode.system.rawValue)
+                        Text("浅色").tag(ColorMode.light.rawValue)
+                        Text("深色").tag(ColorMode.dark.rawValue)
                     }
                 }
                 Section("关于与支持") {
