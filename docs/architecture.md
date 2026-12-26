@@ -28,6 +28,7 @@
 │ Android：Compose（四 tab：课表 / 速览 / 服务 / 设置，缓存优先）        │
 │ iOS：SwiftUI（四 tab：课表 / 速览 / 服务 / 设置，缓存优先）            │
 │ Windows：八页主窗口 + 开机自启 + ticker + 托盘                          │
+│ macOS：八页主窗口 + 登录项 + ticker + 菜单栏                            │
 │ CLI（linux / darwin）：`kemaolife timetable` 单次进程 / stdout / 退出码│
 └───────────────────────────────┬───────────────────────────────────────┘
                                 │ 调用同一组用例
@@ -69,6 +70,7 @@
 │ internal/platform · 适配器（build tags / 注入）                         │
 │ CLI（linux / darwin）：0700 目录 / 0600 文件 / 原子写 + XDG 口径        │
 │ windows：DPAPI + Portal 认证（主窗口 / 托盘 / 通知在 cmd）             │
+│ macos 桌面：Application Support 下 0700/0600 文件 + Portal 认证        │
 │ android：快照复用私有目录文件存储，凭据加密留在 Kotlin                  │
 └────────────────────────────────────────────────────────────────────────┘
 ```
@@ -153,19 +155,21 @@ kemaolife/                         # GitHub: EchoPing07/kemaolife
 │       ├── notify_stub.go         # !windows && !android → no-op
 │       ├── campusnet_stub.go      # !windows && !android → 返回 2001（CLI 不提供校园网能力）
 │       ├── dpapi_windows.go / datadir_windows.go / autostart_windows.go
-│       ├── portal.go / portal_{windows,android,other}.go  # Portal 探测 / 登录 / 下线 / 重登
+│       ├── datadir_darwin.go / autostart_darwin.go / egress_darwin.go
+│       ├── portal.go / portal_{windows,android,darwin,other}.go  # Portal 探测 / 登录 / 下线 / 重登
 │       └── requestlog.go          # Android 请求记录（包在既有 Transport 外层，见 privacy.md §7）
 ├── cmd/
 │   ├── kemaolife/                 # CLI（linux / darwin）：单二进制 + 子命令
-│   ├── kemaolife-desktop/         # Windows：八页主窗口 + 托盘 + 自启 + ticker（GUI 子系统无控制台）
+│   ├── kemaolife-desktop/         # Windows / macOS：八页主窗口 + 常驻 + 自启 + ticker
 │   │   ├── console_windows.go     # FreeConsole 兜底
 │   │   ├── academic_controller.go # 教务子视图异步控制（课程成绩 / 空教室 / 十项全能）
-│   │   └── ui/                    # MyGo 主窗口 + Win32 托盘、菜单与通知；UI 只消费 DTO
+│   │   └── ui/                    # MyGo 主窗口；Windows 托盘 / macOS 菜单栏；UI 只消费 DTO
 │   └── kemaolife-mobile/          # Android / iOS：gomobile bind 薄门面（§6）
 ├── android/                       # Kotlin + Compose，四 tab（课表 / 速览 / 服务 / 设置）与服务二级页渲染、展示镜像与门面调用（构建见 android/README.md）
 ├── ios/                           # Swift + SwiftUI，四 tab 与 WidgetKit / NFC / 快捷指令（构建见 ios/README.md）
 ├── skills/kemaolife/SKILL.md      # agent skill
 ├── packaging/windows/             # Windows 便携包的安装 / 卸载脚本与 INSTALL.txt
+├── packaging/macos/               # macOS 本机未签名 .app 构建脚本
 ├── .github/workflows/             # ci.yml / ci-android.yml / release.yml（见 release.md）
 ├── api-docs/                      # 协议事实（唯一来源）
 └── docs/                          # 本文及其余文档

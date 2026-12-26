@@ -16,6 +16,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandVertically
@@ -37,12 +38,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,7 +56,6 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
@@ -67,8 +69,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
@@ -96,12 +96,11 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -489,7 +488,6 @@ internal fun NfcAddTagSheet(
 
                                     M3ENfcNameTextField(
                                         state = nameState,
-                                        selectedIcon = selectedIcon,
                                         errorText = nameError,
                                     )
 
@@ -690,39 +688,39 @@ internal fun NfcManageTagSheet(
                             .imePadding(),
                     ) {
                         val deleteLabel = stringResource(R.string.nfc_delete_action)
-                        M3ENfcSheetHeader(
-                            title = sheetTitle,
-                            subtitle = formatNfcSubtitle(active),
-                            icon = NfcIconCatalog.imageVectorFor(selectedIcon),
-                            badgeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            badgeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            trailing = {
-                                TooltipBox(
-                                    positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
-                                        TooltipAnchorPosition.Above,
-                                    ),
-                                    tooltip = { PlainTooltip { Text(deleteLabel) } },
-                                    state = rememberTooltipState(),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = sheetTitle,
+                                style = MaterialTheme.typography.titleLargeEmphasized,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TooltipBox(
+                                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
+                                    TooltipAnchorPosition.Above,
+                                ),
+                                tooltip = { PlainTooltip { Text(deleteLabel) } },
+                                state = rememberTooltipState(),
+                            ) {
+                                IconButton(
+                                    onClick = { confirmDelete = true },
                                 ) {
-                                    FilledTonalIconButton(
-                                        onClick = { confirmDelete = true },
-                                        shapes = IconButtonDefaults.shapes(),
-                                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                        ),
-                                    ) {
-                                        Icon(
-                                            imageVector = TabIcons.Trash,
-                                            contentDescription = deleteLabel,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = TabIcons.Trash,
+                                        contentDescription = deleteLabel,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
                                 }
-                            },
-                        )
+                            }
+                        }
 
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(12.dp))
 
                         Column(
                             modifier = Modifier
@@ -731,7 +729,12 @@ internal fun NfcManageTagSheet(
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
+                            val previewName = currentName.trim().ifEmpty {
+                                active.name.ifBlank { stringResource(R.string.nfc_shortcut_preview_title) }
+                            }
                             M3ENfcShortcutPreviewCard(
+                                displayName = previewName,
+                                subtitle = formatNfcSubtitle(active),
                                 iconKey = selectedIcon,
                                 colorStart = colorStart,
                                 colorEnd = colorEnd,
@@ -740,7 +743,6 @@ internal fun NfcManageTagSheet(
 
                             M3ENfcNameTextField(
                                 state = nameState,
-                                selectedIcon = selectedIcon,
                                 errorText = nameError,
                             )
 
@@ -1172,12 +1174,11 @@ private fun M3ENfcDetectedTargetBanner(parsed: ParsedNfcTag) {
     }
 }
 
-/** M3E 名称输入框：大圆角（`16.dp`）、实时联动场景图标弹簧切换、一键清空按钮与键盘完成收起。 */
+/** M3E 名称输入框：大圆角（`16.dp`）、无重复左侧图标、一键清空按钮与键盘完成收起。 */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun M3ENfcNameTextField(
     state: TextFieldState,
-    selectedIcon: NfcIconKey,
     errorText: String?,
 ) {
     val motionEnabled = animationsEnabled()
@@ -1197,31 +1198,6 @@ private fun M3ENfcNameTextField(
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         onKeyboardAction = { focusManager.clearFocus() },
         shape = MaterialTheme.shapes.large,
-        leadingIcon = {
-            AnimatedContent(
-                targetState = selectedIcon,
-                transitionSpec = {
-                    if (motionEnabled) {
-                        (fadeIn(fastEffectsFloat) + scaleIn(initialScale = 0.72f, animationSpec = fastSpatialFloat)) togetherWith
-                            fadeOut(fastEffectsFloat)
-                    } else {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    }
-                },
-                label = "nfcNameFieldIcon",
-            ) { currentKey ->
-                Icon(
-                    imageVector = NfcIconCatalog.imageVectorFor(currentKey),
-                    contentDescription = null,
-                    tint = if (hasError) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        },
         trailingIcon = {
             AnimatedVisibility(
                 visible = hasText,
@@ -1249,10 +1225,11 @@ private fun M3ENfcNameTextField(
 }
 
 /**
- * M3E 3×3 Connected 场景图标选择器：
- * 9 个校园场景图标按 3 行 × 3 列排布，每行采用官方 Connected `ButtonGroup` 咬合规范
- *（`ConnectedSpaceBetween = 2.dp` + 首/中/尾互补圆角，选中项独立翻转为全圆胶囊 `CircleShape` +
- * 高对比 `primary` / `onPrimary` 实心色与 `labelMediumEmphasized`），每格高度 ≥ `48.dp` 且标注 `Role.RadioButton`。
+ * M3E 单行横向滚动 Shape-Morph 场景图标选择器：
+ * 每项上下排布 `48.dp × 48.dp` 图标容器 + 下方 `labelSmall` 短名。
+ * 未选为全圆（`24.dp` 圆角）+ `surfaceContainerHigh` / `onSurfaceVariant`；
+ * 选中经 `animateDpAsState(fastSpatialSpec)` 形变为 `14.dp` 方圆 + `primaryContainer` / `onPrimaryContainer`
+ * 与 `labelSmallEmphasized`，标注 `Role.RadioButton` 并保留触觉反馈。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -1261,74 +1238,112 @@ private fun M3ENfcIconPickerSection(
     onSelect: (NfcIconKey) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
-    val rows = remember { NfcIconKey.entries.chunked(3) }
-    val itemColors = ToggleButtonDefaults.colors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        checkedContainerColor = MaterialTheme.colorScheme.primary,
-        checkedContentColor = MaterialTheme.colorScheme.onPrimary,
-    )
+    val motionEnabled = animationsEnabled()
+    val fastSpatialDp = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
+    val colorSpec = if (motionEnabled) {
+        MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    } else {
+        snap()
+    }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             text = stringResource(R.string.nfc_field_icon),
             style = MaterialTheme.typography.labelLargeEmphasized,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
+            modifier = Modifier.padding(start = 4.dp),
         )
 
-        rows.forEach { rowKeys ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-            ) {
-                rowKeys.forEachIndexed { colIndex, key ->
-                    val isSelected = key == selected
-                    val shapes = when {
-                        rowKeys.size == 1 -> ToggleButtonDefaults.shapesFor(ToggleButtonDefaults.size)
-                        colIndex == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        colIndex == rowKeys.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    }
-                    ToggleButton(
-                        checked = isSelected,
-                        onCheckedChange = { checked ->
-                            if (checked && !isSelected) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSelect(key)
-                            }
-                        },
-                        shapes = shapes,
-                        colors = itemColors,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+        LazyRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(horizontal = 2.dp),
+        ) {
+            items(items = NfcIconKey.entries, key = { it.id }) { key ->
+                val isSelected = key == selected
+                val cornerRadius by animateDpAsState(
+                    targetValue = if (isSelected) 14.dp else 24.dp,
+                    animationSpec = if (motionEnabled) fastSpatialDp else snap(),
+                    label = "nfcIconCorner",
+                )
+                val containerColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    animationSpec = colorSpec,
+                    label = "nfcIconBg",
+                )
+                val contentColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = colorSpec,
+                    label = "nfcIconFg",
+                )
+                val labelColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = colorSpec,
+                    label = "nfcIconLabel",
+                )
+                val morphShape = RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp))
+
+                Column(
+                    modifier = Modifier
+                        .width(52.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.RadioButton,
+                            onClick = {
+                                if (!isSelected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(key)
+                                }
+                            },
+                        )
+                        .padding(vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .semantics { role = Role.RadioButton },
+                            .size(48.dp)
+                            .clip(morphShape)
+                            .background(containerColor),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = NfcIconCatalog.imageVectorFor(key),
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = key.label,
-                            style = if (isSelected) {
-                                MaterialTheme.typography.labelMediumEmphasized
-                            } else {
-                                MaterialTheme.typography.labelMedium
-                            },
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
+                            tint = contentColor,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
+                    Text(
+                        text = key.label,
+                        style = if (isSelected) {
+                            MaterialTheme.typography.labelSmallEmphasized
+                        } else {
+                            MaterialTheme.typography.labelSmall
+                        },
+                        color = labelColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -1336,14 +1351,15 @@ private fun M3ENfcIconPickerSection(
 }
 
 /**
- * M3E 桌面快捷方式预览卡：
- * 外层 `extraLarge(28.dp)` + 内边距 `12.dp` → 内嵌图标严格遵循光学同心公式 `28 - 12 = 16.dp`（`large`）；
- * 换色时渐变首尾色经 `defaultEffectsSpec` 平滑融合，右侧使用圆形 `FilledTonalIconButton` + `PlainTooltip`，
- * 释放中间标题与提示文案的完整呼吸空间。
+ * M3E 居中 Hero 桌面快捷方式预览台：
+ * 外层 `extraLarge(28.dp)` + `surfaceContainerHigh`，中央 `72.dp` 圆角渐变图标（`largeIncreased(20.dp)`）
+ * 实时联动标签名称与目标摘要胶囊，右上角紧凑换色 `FilledTonalIconButton`（旋转弹簧动效 + `PlainTooltip`）。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun M3ENfcShortcutPreviewCard(
+    displayName: String,
+    subtitle: String,
     iconKey: NfcIconKey,
     colorStart: Int,
     colorEnd: Int,
@@ -1380,70 +1396,84 @@ private fun M3ENfcShortcutPreviewCard(
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
+            Column(
                 modifier = Modifier
-                    .size(56.dp)
-                    .clip(MaterialTheme.shapes.large)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(animatedStart, animatedEnd),
-                            start = Offset.Zero,
-                            end = Offset(168f, 168f),
-                        ),
-                    ),
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                AnimatedContent(
-                    targetState = iconKey,
-                    transitionSpec = {
-                        if (motionEnabled) {
-                            (fadeIn(fastEffectsFloat) + scaleIn(initialScale = 0.72f, animationSpec = fastSpatialFloat)) togetherWith
-                                fadeOut(fastEffectsFloat)
-                        } else {
-                            EnterTransition.None togetherWith ExitTransition.None
-                        }
-                    },
-                    label = "nfcPreviewIcon",
-                ) { currentKey ->
-                    Icon(
-                        imageVector = NfcIconCatalog.imageVectorFor(currentKey),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp),
-                    )
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(MaterialTheme.shapes.largeIncreased)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(animatedStart, animatedEnd),
+                                start = Offset.Zero,
+                                end = Offset.Infinite,
+                            ),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AnimatedContent(
+                        targetState = iconKey,
+                        transitionSpec = {
+                            if (motionEnabled) {
+                                (fadeIn(fastEffectsFloat) + scaleIn(initialScale = 0.72f, animationSpec = fastSpatialFloat)) togetherWith
+                                    fadeOut(fastEffectsFloat)
+                            } else {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            }
+                        },
+                        label = "nfcPreviewIcon",
+                    ) { currentKey ->
+                        Icon(
+                            imageVector = NfcIconCatalog.imageVectorFor(currentKey),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(36.dp),
+                        )
+                    }
                 }
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+                Spacer(Modifier.height(12.dp))
                 Text(
-                    text = stringResource(R.string.nfc_shortcut_preview_title),
+                    text = displayName,
                     style = MaterialTheme.typography.titleMediumEmphasized,
                     color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = stringResource(R.string.nfc_shortcut_preview_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (subtitle.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    ) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.width(8.dp))
+
             TooltipBox(
                 positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
                     TooltipAnchorPosition.Above,
                 ),
                 tooltip = { PlainTooltip { Text(rerollLabel) } },
                 state = rememberTooltipState(),
+                modifier = Modifier.align(Alignment.TopEnd),
             ) {
                 FilledTonalIconButton(
                     onClick = {
@@ -1460,7 +1490,7 @@ private fun M3ENfcShortcutPreviewCard(
                         imageVector = TabIcons.Refresh,
                         contentDescription = rerollLabel,
                         modifier = Modifier
-                            .size(20.dp)
+                            .size(18.dp)
                             .graphicsLayer { rotationZ = rerollRotation },
                     )
                 }
@@ -1475,7 +1505,11 @@ private data class NfcRawDetailItem(
     val maxLines: Int,
 )
 
-/** M3E 原始内容窄缝分组列表：整行可点按复制（触控区 ≥ 48dp），并带就地 `Copy → Check` 弹簧确认反馈。 */
+/**
+ * M3E 原始内容折叠区块（渐进披露）：
+ * 默认折叠为一行 `shapes.large(16.dp)` 的摘要行（左侧标题 + 1 行截断摘要，右侧一键复制按钮 + 旋转 180° 展开箭头）；
+ * 点击整行通过 `AnimatedVisibility` 展开完整 URI / 包名 / MIME 分组列表，每行仍可点击单独复制。
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun M3ENfcRawContentSection(
@@ -1486,13 +1520,23 @@ private fun M3ENfcRawContentSection(
     val motionEnabled = animationsEnabled()
     val fastSpatialFloat = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     val fastEffectsFloat = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    var copiedIndex by remember(record.id) { mutableIntStateOf(-1) }
+    val defaultSpatialSize = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+    val defaultEffectsFloat = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+
+    var expanded by remember(record.id) { mutableStateOf(false) }
+    var copiedKey by remember(record.id) { mutableStateOf<String?>(null) }
     var copyTick by remember(record.id) { mutableIntStateOf(0) }
 
-    LaunchedEffect(copiedIndex, copyTick) {
-        if (copiedIndex >= 0) {
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = if (motionEnabled) fastSpatialFloat else snap(),
+        label = "nfcRawExpandArrow",
+    )
+
+    LaunchedEffect(copiedKey, copyTick) {
+        if (copiedKey != null) {
             delay(1200L)
-            copiedIndex = -1
+            copiedKey = null
         }
     }
 
@@ -1527,91 +1571,166 @@ private fun M3ENfcRawContentSection(
     }
     if (items.isEmpty()) return
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = stringResource(R.string.nfc_raw_content_label),
-                style = MaterialTheme.typography.labelLargeEmphasized,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = stringResource(R.string.nfc_raw_content_hint),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    val summaryText = record.uri.ifBlank { record.mimeType.ifBlank { record.aarPackage } }
+    val isSummaryCopied = copiedKey == "summary"
 
-        Column(
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Surface(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(KitM3EGroupMetrics.SegmentedGap),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
-            items.forEachIndexed { index, item ->
-                val isCopied = copiedIndex == index
-                StyleGroupItem(
-                    position = groupPositionFor(index, items.size),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    outerCorner = KitM3EGroupMetrics.DenseOuterCorner,
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "标签原始数据",
+                        style = MaterialTheme.typography.titleSmallEmphasized,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (summaryText.isNotBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = summaryText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(4.dp))
+                IconButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        copiedIndex = index
+                        copiedKey = "summary"
                         copyTick += 1
-                        onCopy(item.value)
+                        onCopy(summaryText)
                     },
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = item.value,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = item.maxLines,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        AnimatedContent(
-                            targetState = isCopied,
-                            transitionSpec = {
-                                if (motionEnabled) {
-                                    (fadeIn(fastEffectsFloat) + scaleIn(initialScale = 0.72f, animationSpec = fastSpatialFloat)) togetherWith
-                                        fadeOut(fastEffectsFloat)
-                                } else {
-                                    EnterTransition.None togetherWith ExitTransition.None
-                                }
+                    AnimatedContent(
+                        targetState = isSummaryCopied,
+                        transitionSpec = {
+                            if (motionEnabled) {
+                                (fadeIn(fastEffectsFloat) + scaleIn(initialScale = 0.72f, animationSpec = fastSpatialFloat)) togetherWith
+                                    fadeOut(fastEffectsFloat)
+                            } else {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            }
+                        },
+                        label = "nfcRawSummaryCopyIcon",
+                    ) { copied ->
+                        Icon(
+                            imageVector = if (copied) TabIcons.Check else TabIcons.Copy,
+                            contentDescription = stringResource(R.string.nfc_copy_content),
+                            tint = if (copied) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            label = "nfcRawCopyIcon",
-                        ) { copied ->
-                            Icon(
-                                imageVector = if (copied) TabIcons.Check else TabIcons.Copy,
-                                contentDescription = stringResource(R.string.nfc_copy_content),
-                                tint = if (copied) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = TabIcons.ChevronDown,
+                    contentDescription = stringResource(
+                        if (expanded) R.string.action_collapse else R.string.action_expand,
+                    ),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer { rotationZ = arrowRotation },
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = if (motionEnabled) {
+                expandVertically(defaultSpatialSize) + fadeIn(defaultEffectsFloat)
+            } else {
+                EnterTransition.None
+            },
+            exit = if (motionEnabled) {
+                shrinkVertically(defaultSpatialSize) + fadeOut(defaultEffectsFloat)
+            } else {
+                ExitTransition.None
+            },
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(KitM3EGroupMetrics.SegmentedGap),
+            ) {
+                items.forEachIndexed { index, item ->
+                    val itemKey = "item_$index"
+                    val isCopied = copiedKey == itemKey
+                    StyleGroupItem(
+                        position = groupPositionFor(index, items.size),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        outerCorner = KitM3EGroupMetrics.DenseOuterCorner,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            copiedKey = itemKey
+                            copyTick += 1
+                            onCopy(item.value)
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = item.value,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = item.maxLines,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            AnimatedContent(
+                                targetState = isCopied,
+                                transitionSpec = {
+                                    if (motionEnabled) {
+                                        (fadeIn(fastEffectsFloat) + scaleIn(initialScale = 0.72f, animationSpec = fastSpatialFloat)) togetherWith
+                                            fadeOut(fastEffectsFloat)
+                                    } else {
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    }
                                 },
-                                modifier = Modifier.size(18.dp),
-                            )
+                                label = "nfcRawCopyIcon",
+                            ) { copied ->
+                                Icon(
+                                    imageVector = if (copied) TabIcons.Check else TabIcons.Copy,
+                                    contentDescription = stringResource(R.string.nfc_copy_content),
+                                    tint = if (copied) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 }

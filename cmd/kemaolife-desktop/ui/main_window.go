@@ -14,162 +14,6 @@ import (
 	myui "github.com/egoist/mygo/ui"
 )
 
-// MainWindowState 是主窗口的完整只读快照。UI 只消费 DTO，不查询业务接口。
-type MainWindowState struct {
-	AccountEpoch uint64
-
-	TodayDate string
-	Today     model.DaySchedule
-	HasToday  bool
-
-	Week              int
-	LastWeek          int
-	Days              []model.DaySchedule
-	TimetableSyncedAt string
-	TimetableOffline  bool
-	TimetableLoading  bool
-	TimetableError    string
-
-	GradesReport   model.GradeReport
-	HasGrades      bool
-	GradesSyncedAt string
-	GradesLoading  bool
-	GradesError    string
-
-	ClassroomMeta             model.ClassroomMeta
-	HasClassroomMeta          bool
-	ClassroomMetaLoading      bool
-	ClassroomBuildingsCampus  string
-	ClassroomBuildings        []model.ClassroomOption
-	ClassroomBuildingsLoading bool
-	ClassroomDefaults         desktop.ClassroomDefaults
-	ClassroomSavedCampusID    string
-	ClassroomSavedBuildingID  string
-	ClassroomReport           model.ClassroomReport
-	HasClassroomReport        bool
-	ClassroomQueryLoading     bool
-	ClassroomError            string
-
-	TenSkillsReport   model.TenSkillsReport
-	HasTenSkills      bool
-	TenSkillsSyncedAt string
-	TenSkillsLoading  bool
-	TenSkillsError    string
-
-	LibraryAccountEpoch  uint64
-	LibraryConfigured    bool
-	LibraryBranches      []model.LibraryBranchOption
-	LibraryHotKeywords   []model.LibraryHotKeyword
-	LibraryHotLoading    bool
-	LibrarySearchResult  model.LibrarySearchResult
-	HasLibrarySearch     bool
-	LibrarySearchLoading bool
-	LibrarySearchError   string
-	LibraryDetailRefcode string
-	LibraryDetail        model.LibraryBookDetail
-	HasLibraryDetail     bool
-	LibraryDetailLoading bool
-	LibraryDetailError   string
-	LibraryLoansReport   model.LibraryLoansReport
-	HasLibraryLoans      bool
-	LibraryShelvesReport model.LibraryShelvesReport
-	HasLibraryShelves    bool
-	LibrarySyncedAt      string
-	LibrarySyncLoading   bool
-	LibrarySyncError     string
-	LibraryActionLoading bool
-	LibraryActionMessage string
-	LibraryActionError   string
-	LibraryProbeLoading  bool
-	LibraryProbeOK       bool
-	LibraryProbeHint     string
-	LibraryCoverVersion  uint64
-
-	Report             model.ElectricityReport
-	HasReport          bool
-	ElectricityLoading bool
-	ElectricityError   string
-
-	Campus            model.CampusStatus
-	CampusLoading     bool
-	CampusError       string
-	CampusAutoSkipped bool
-	AutoMode          bool
-	Version           string
-	SettingsForm      desktop.SettingsForm
-	SettingsHint      string
-	UpdateChecking    bool
-	UpdateHint        string
-	Refreshing        bool
-}
-
-// LibrarySearchRequest 是「找书」页签回传给控制器的检索参数。
-type LibrarySearchRequest struct {
-	Keyword       string
-	Field         string
-	AvailableOnly bool
-	BranchID      string
-	Page          int
-}
-
-// MainWindowHandler 是 main 注入的命令出口。网络动作由控制器在后台执行。
-type MainWindowHandler struct {
-	OnRefreshAll              func()
-	OnTimetableWeek           func(int)
-	OnTimetableRefresh        func()
-	OnGradesEnter             func(term string, onlyFailed bool)
-	OnGradesRefresh           func(term string, onlyFailed bool)
-	OnGradesFilter            func(term string, onlyFailed bool)
-	OnClassroomEnter          func()
-	OnClassroomRefreshMeta    func(campusID string)
-	OnClassroomCampusChange   func(campusID string)
-	OnClassroomBuildingChange func(campusID, buildingID string)
-	OnClassroomQuery          func(model.ClassroomQuery)
-	OnTenSkillsEnter          func(module, kind string)
-	OnTenSkillsRefresh        func(module, kind string)
-	OnTenSkillsFilter         func(module, kind string)
-	OnLibraryEnter            func()
-	OnLibrarySearch           func(LibrarySearchRequest)
-	OnLibraryDetail           func(refcode, isbn string)
-	OnLibraryAccountTabEnter  func()
-	OnLibraryRefresh          func()
-	OnLibraryRenew            func(renewRefcode string)
-	OnLibraryCreateShelf      func(name, remark string)
-	OnLibraryUpdateShelf      func(shelfID, name, remark string)
-	OnLibraryDeleteShelf      func(shelfID string)
-	OnLibraryAddShelfBook     func(shelfID, bookRefcode string)
-	OnLibraryRemoveShelfBook  func(shelfID, itemID string)
-	OnLibraryClearActionMsg   func()
-	OnLibraryProbe            func(user, password string)
-	LookupLibraryCover        func(isbn string) (*myui.Bitmap, bool)
-	OnElectricityMonth        func(string)
-	OnElectricityPoll         func()
-	OnCampusAction            func(string)
-	// 返回值依次是页内提示、保存后的生效表单和是否已落盘。
-	OnSaveSettings func(desktop.SettingsResult) (string, desktop.SettingsForm, bool)
-	OnCheckUpdate  func()
-	OnOpenURL      func(string)
-}
-
-const (
-	mainPageHome = iota
-	mainPageTimetable
-	mainPageAcademic
-	mainPageLibrary
-	mainPageElectricity
-	mainPageCampus
-	mainPageSettings
-	mainPageAbout
-)
-
-const (
-	MainPageHome     = mainPageHome
-	MainPageAcademic = mainPageAcademic
-	MainPageLibrary  = mainPageLibrary
-	MainPageSettings = mainPageSettings
-	MainPageAbout    = mainPageAbout
-)
-
 const (
 	academicSubOverview = iota
 	academicSubGrades
@@ -190,12 +34,16 @@ type mainWindow struct {
 	page    int
 
 	sidebarCompact   bool
+	maximized        bool
 	month            string
 	monthDirty       bool
 	settings         desktop.SettingsResult
 	settingsBase     desktop.SettingsForm
 	settingsDirty    bool
 	settingsHint     string
+	settingsScroll   myui.ScrollState
+	settingsSection  int
+	settingsJumpTo   int
 	timetableScroll  myui.ScrollState
 	electricityChart int
 	electricityHover int
@@ -307,25 +155,34 @@ func OpenMainWindow(owner, icon uintptr, state MainWindowState, h MainWindowHand
 	mainMu.Unlock()
 
 	w := &mainWindow{
-		state: cloneMainState(state), handler: h, page: mainPageHome,
-		month: mainDisplayMonth(state),
+		state:          cloneMainState(state),
+		handler:        h,
+		page:           mainPageHome,
+		month:          mainDisplayMonth(state),
+		settingsJumpTo: -1,
 	}
 	w.setSettingsForm(state.SettingsForm)
 	native := mygo.NewWindow(mygo.WindowOptions{
-		Title:           "科贸生活",
-		Width:           1180,
-		Height:          760,
-		MinWidth:        960,
-		MinHeight:       640,
-		UseContentSize:  true,
-		TitleBarStyle:   mygo.TitleBarHidden,
-		TitleBarHeight:  int(titleBarDefaultH),
-		Vibrancy:        mygo.VibrancyMica,
-		BackgroundColor: "light-dark(#f3f3f3, #202020)",
-		Content:         myui.View(w.view),
+		Title:             "科贸生活",
+		Width:             1180,
+		Height:            760,
+		MinWidth:          960,
+		MinHeight:         640,
+		UseContentSize:    true,
+		TitleBarStyle:     mygo.TitleBarHidden,
+		TitleBarHeight:    int(titleBarDefaultH),
+		HideWindowButtons: true,
+		BackgroundColor:   "light-dark(#f4f4f5, #09090b)",
+		Content:           myui.View(w.view),
 	})
 	w.native = native
 	_ = native.SetIcon(iconPNG)
+	native.OnMaximize(func() {
+		native.Update(func() { w.maximized = true })
+	})
+	native.OnUnmaximize(func() {
+		native.Update(func() { w.maximized = false })
+	})
 	native.OnClose(func(e *mygo.CloseEvent) {
 		mainMu.RLock()
 		quitting := mainQuitting
@@ -349,17 +206,7 @@ func OpenMainPage(page int) {
 		return
 	}
 	w.native.Update(func() {
-		w.page = page
-		if page == mainPageAcademic {
-			w.academicSubPage = academicSubOverview
-		}
-		w.courseDialogOpen = false
-		w.gradeDialogOpen = false
-		w.tenSkillsDialogOpen = false
-		w.closeLibraryDialogs()
-		if page == mainPageLibrary {
-			w.onEnterLibraryPage()
-		}
+		w.navigateToPage(page)
 	})
 	w.native.Show()
 	w.native.Focus()
@@ -560,81 +407,54 @@ func (w *mainWindow) sidebarWidth() float32 {
 	return sidebarWidthExpanded
 }
 
+// view 渲染 sidebar-07 + SidebarInset 壳层：
+// 无旧版通栏标题栏；≥1080px 右侧主区带 Margin(6,6,6,0) + Radius(10) + 1px Border，
+// <1080px 退化为 flush 左边线，把可视面积让给内容。
 func (w *mainWindow) view(c *myui.Context) {
-	applyMainTheme(c)
-	p := mainPalette(c)
-	bar := c.TitleBar()
-	titleHeight := maxFloat(bar.Height, titleBarDefaultH)
-	if c.Vibrancy() {
-		c.Root().Background(myui.Transparent)
-	}
+	applyShadcnTheme(c)
+	tk := tokens(c)
+	winW, _ := c.Size()
 
-	root := myui.Column(c).Fill()
-	if !c.Vibrancy() {
-		root.Background(p.shell)
-	}
-	root.Children(func() {
-		// Win11 透明标题栏：最左放置导航折叠按钮（不拦截拖拽），右侧整段承载 DragWindow。
-		myui.Row(c).Height(titleHeight).Padding(0, bar.Right+12, 0, 12).AlignItems(myui.Center).Gap(6).Children(func() {
-			toggleTip := "折叠导航栏"
-			if w.sidebarCompact {
-				toggleTip = "展开导航栏"
-			}
-			if fluentIconButton(c, "sidebar-toggle", mainIcons.menu, toggleTip, true).Clicked() {
-				w.sidebarCompact = !w.sidebarCompact
-			}
-			myui.Row(c).Grow(1).FillHeight().AlignItems(myui.Center).Gap(8).DragWindow().Children(func() {
-				titleColor := c.Theme().Text
-				if !c.WindowActive() {
-					titleColor = c.Theme().TextMuted
-				}
-				if img := appTitleBarIcon(); img != nil {
-					el := myui.Image(c, img).Size(18, 18)
-					if !c.WindowActive() {
-						el.Opacity(0.65)
-					}
-				} else {
-					iconColor := tAccent(c)
-					if !c.WindowActive() {
-						iconColor = c.Theme().TextMuted
-					}
-					myui.Icon(c, mainIcons.app).FontSize(16).TextColor(iconColor)
-				}
-				myui.Text(c, "科贸生活").FontSize(12).FontWeight(500).TextColor(titleColor)
-			})
-		})
+	c.Root().Background(tk.Sidebar)
+	myui.Row(c).Fill().Background(tk.Sidebar).AlignItems(myui.Stretch).Children(func() {
+		w.paintSidebar(c)
 
-		myui.Row(c).Grow(1).Height(0).AlignItems(myui.Stretch).Children(func() {
-			w.paintSidebar(c)
-			// 整窗通铺纯净 Mica 淡色调，内容区不加多余灰底套娃，白/深灰卡片直接浮在 Mica 上。
-			myui.Column(c).Grow(1).MinWidth(0).FillHeight().Clip().Children(func() {
-				pageKey := w.page * 10
-				if w.page == mainPageAcademic {
-					pageKey += w.academicSubPage
+		inset := myui.Column(c).Grow(1).MinWidth(0).FillHeight().
+			Background(tk.Background).Clip()
+		if winW >= 1080 {
+			inset.Margin(8, 8, 8, 0).Radius(radiusLg).Border(1, tk.CardRing)
+			applyInsetElevation(inset, tk)
+		} else {
+			inset.BorderWidth(0, 0, 0, 1).BorderColor(tk.Border)
+		}
+
+		inset.Children(func() {
+			pageKey := w.page * 10
+			if w.page == mainPageAcademic {
+				pageKey += w.academicSubPage
+			}
+			myui.Column(c.Key(pageKey)).Fill().Transition(myui.ElementTransition{
+				Duration: 120 * time.Millisecond,
+				Enter:    &myui.Motion{Y: 4, Opacity: 0},
+			}).Children(func() {
+				switch w.page {
+				case mainPageHome:
+					w.paintHome(c)
+				case mainPageTimetable:
+					w.paintTimetable(c)
+				case mainPageAcademic:
+					w.paintAcademic(c)
+				case mainPageLibrary:
+					w.paintLibrary(c)
+				case mainPageElectricity:
+					w.paintElectricity(c)
+				case mainPageCampus:
+					w.paintCampus(c)
+				case mainPageSettings:
+					w.paintSettings(c)
+				case mainPageAbout:
+					w.paintAbout(c)
 				}
-				myui.Column(c.Key(pageKey)).Fill().Transition(myui.ElementTransition{
-					Duration: 160 * time.Millisecond,
-					Enter:    &myui.Motion{Y: 8, Opacity: 0},
-				}).Children(func() {
-					switch w.page {
-					case mainPageHome:
-						w.paintHome(c)
-					case mainPageTimetable:
-						w.paintTimetable(c)
-					case mainPageAcademic:
-						w.paintAcademic(c)
-					case mainPageLibrary:
-						w.paintLibrary(c)
-					case mainPageElectricity:
-						w.paintElectricity(c)
-					case mainPageCampus:
-						w.paintCampus(c)
-					case mainPageSettings:
-						w.paintSettings(c)
-					case mainPageAbout:
-						w.paintAbout(c)
-					}
-				})
 			})
 		})
 	})
@@ -643,109 +463,6 @@ func (w *mainWindow) view(c *myui.Context) {
 	w.paintGradeDialog(c)
 	w.paintTenSkillsDialog(c)
 	w.paintLibraryDialogs(c)
-}
-
-type navItem struct {
-	page int
-	name string
-	icon *myui.SVG
-}
-
-func (w *mainWindow) paintSidebar(c *myui.Context) {
-	p := mainPalette(c)
-	primaryNav := []navItem{
-		{mainPageHome, "首页", mainIcons.home},
-		{mainPageTimetable, "课表", mainIcons.calendar},
-		{mainPageAcademic, "教务", mainIcons.app},
-		{mainPageLibrary, "图书馆", mainIcons.books},
-		{mainPageElectricity, "电费", mainIcons.electricity},
-		{mainPageCampus, "校园网", mainIcons.network},
-	}
-	footerNav := []navItem{
-		{mainPageSettings, "设置", mainIcons.settings},
-		{mainPageAbout, "关于", mainIcons.info},
-	}
-
-	padX := float32(10)
-	if w.sidebarCompact {
-		padX = 8
-	}
-	myui.Column(c).Width(w.sidebarWidth()).Shrink(0).FillHeight().Padding(4, padX, 14, padX).Gap(3).Children(func() {
-		for _, item := range primaryNav {
-			w.paintNavButton(c, item, p)
-		}
-		myui.Spacer(c)
-		myui.Box(c).Height(1).Background(p.hairline).Margin(6, 6)
-		for _, item := range footerNav {
-			w.paintNavButton(c, item, p)
-		}
-	})
-}
-
-func (w *mainWindow) paintNavButton(c *myui.Context, item navItem, p mainColors) {
-	t := c.Theme()
-	active := w.page == item.page
-	button := myui.ButtonBase(c.Key(item.name)).Height(38).Radius(4).
-		AlignItems(myui.Center).Label(item.name)
-	if w.sidebarCompact {
-		button.Padding(0, 6, 0, 2).Gap(4).Justify(myui.Center).Tooltip(item.name)
-	} else {
-		button.Padding(0, 12, 0, 4).Gap(10).Justify(myui.Start)
-	}
-
-	indicatorColor := myui.Transparent
-	iconColor := t.TextMuted
-	textColor := t.Text
-	if active {
-		indicatorColor = t.Accent
-		iconColor = t.Text
-		if !c.WindowActive() {
-			indicatorColor = t.TextMuted
-			iconColor = t.TextMuted
-		}
-	} else if button.Hovered() {
-		iconColor = t.Text
-	}
-
-	button.Children(func() {
-		// Win11 NavigationView 标志性的 3px 圆角选中指示条，切页时纵向滑移。
-		ind := myui.Box(c).Width(3).Height(16).Radius(2).Background(indicatorColor).Shrink(0)
-		if active {
-			ind.Transition(myui.ElementTransition{
-				Match:    "nav-indicator",
-				Duration: 180 * time.Millisecond,
-			})
-		}
-		myui.Icon(c, item.icon).FontSize(16).TextColor(iconColor).Shrink(0)
-		if !w.sidebarCompact {
-			label := myui.Text(c, item.name).FontSize(14).TextColor(textColor).SingleLine()
-			if active {
-				label.FontWeight(600)
-			}
-		}
-	})
-
-	switch {
-	case button.Pressed():
-		button.Background(p.navPressed)
-	case active:
-		button.Background(p.navActive)
-	case button.Hovered():
-		button.Background(p.navHover)
-	}
-	if button.Clicked() {
-		w.page = item.page
-		if item.page == mainPageAcademic {
-			w.academicSubPage = academicSubOverview
-		}
-		w.courseDialogOpen = false
-		w.gradeDialogOpen = false
-		w.tenSkillsDialogOpen = false
-		w.closeLibraryDialogs()
-		if item.page == mainPageLibrary {
-			w.onEnterLibraryPage()
-		}
-	}
 }
 
 func mainDisplayMonth(s MainWindowState) string {
@@ -763,11 +480,4 @@ func mainDisplayMonth(s MainWindowState) string {
 		}
 	}
 	return ""
-}
-
-func maxFloat(a, b float32) float32 {
-	if a > b {
-		return a
-	}
-	return b
 }

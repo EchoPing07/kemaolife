@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows || darwin
 
 package ui
 
@@ -6,6 +6,20 @@ import (
 	"github.com/EchoPing07/kemaolife/internal/desktop"
 	"github.com/egoist/mygo"
 	myui "github.com/egoist/mygo/ui"
+)
+
+// shadcn/ui (Luma / Rhea 柔和圆润桌面风格) 圆角与控件高度尺度。
+const (
+	radiusXs   float32 = 6
+	radiusSm   float32 = 10
+	radiusMd   float32 = 14
+	radiusLg   float32 = 18
+	radiusXl   float32 = 24
+	radiusFull float32 = 999
+
+	controlHSm float32 = 30
+	controlHMd float32 = 34
+	controlHLg float32 = 38
 )
 
 // ApplyThemeMode 将设置中的外观主题（system / light / dark）同步到 MyGo 全局主题源。
@@ -20,234 +34,281 @@ func ApplyThemeMode(mode string) {
 	}
 }
 
-type mainColors struct {
-	shell         myui.Color
-	layer         myui.Color
-	layerStroke   myui.Color
-	card          myui.Color
-	cardSecondary myui.Color
-	cardSubtle    myui.Color
-	cardHover     myui.Color
-	cardBorder    myui.Color
-	cardHighlight myui.Color
-	cardShadow    myui.Color
-
-	controlBg           myui.Color
-	controlHover        myui.Color
-	controlPressed      myui.Color
-	controlBorderTop    myui.Color
-	controlBorderBottom myui.Color
-
-	inputBg         myui.Color
-	inputHover      myui.Color
-	inputFocus      myui.Color
-	inputBorder     myui.Color
-	inputBottomRest myui.Color
-
-	accentHover        myui.Color
-	accentPressed      myui.Color
-	accentBorderTop    myui.Color
-	accentBorderBottom myui.Color
-
-	hairline      myui.Color
-	navHover      myui.Color
-	navActive     myui.Color
-	navPressed    myui.Color
-	accentSoft    myui.Color
-	accentBorder  myui.Color
-	successSoft   myui.Color
-	successBorder myui.Color
-	warningSoft   myui.Color
-	warningBorder myui.Color
-	dangerSoft    myui.Color
-	dangerBorder  myui.Color
-	backdrop      myui.Color
-	dialogFooter  myui.Color
+// uiTokens 为 shadcn/ui (Luma / Neutral) 实色柔和语义令牌集合。
+type uiTokens struct {
+	Background            myui.Color
+	Sidebar               myui.Color
+	Card                  myui.Color
+	CardRing              myui.Color
+	CardTopHighlight      myui.Color
+	Popover               myui.Color
+	TableHeader           myui.Color
+	TableRowHover         myui.Color
+	Primary               myui.Color
+	PrimaryHover          myui.Color
+	PrimaryPressed        myui.Color
+	PrimaryForeground     myui.Color
+	Secondary             myui.Color
+	SecondaryHover        myui.Color
+	SecondaryPressed      myui.Color
+	SecondaryForeground   myui.Color
+	Muted                 myui.Color
+	MutedForeground       myui.Color
+	Accent                myui.Color
+	AccentPressed         myui.Color
+	AccentForeground      myui.Color
+	Foreground            myui.Color
+	Border                myui.Color
+	BorderStrong          myui.Color
+	Input                 myui.Color
+	InputBg               myui.Color
+	InputHoverBg          myui.Color
+	Ring                  myui.Color
+	Destructive           myui.Color
+	DestructiveHover      myui.Color
+	DestructiveForeground myui.Color
+	DestructiveSoft       myui.Color
+	DestructiveBorder     myui.Color
+	Success               myui.Color
+	SuccessSoft           myui.Color
+	SuccessBorder         myui.Color
+	Warning               myui.Color
+	WarningSoft           myui.Color
+	WarningBorder         myui.Color
+	Backdrop              myui.Color
+	Shadow2xs             myui.Color
+	ShadowXs              myui.Color
+	ShadowSoft            myui.Color
+	OverlayShadow         myui.Color
+	ChartPrimary          myui.Color
+	ChartSecondary        myui.Color
+	ChartGrid             myui.Color
+	Dark                  bool
 }
 
-func applyMainTheme(c *myui.Context) {
+var shadcnLightTokens = uiTokens{
+	Background:            myui.Hex("#fbfbfc"),
+	Sidebar:               myui.Hex("#f4f4f5"),
+	Card:                  myui.Hex("#ffffff"),
+	CardRing:              myui.RGBA(9, 9, 11, 0.07),
+	CardTopHighlight:      myui.RGBA(255, 255, 255, 0.80),
+	Popover:               myui.Hex("#ffffff"),
+	TableHeader:           myui.Hex("#f7f7f8"),
+	TableRowHover:         myui.RGBA(9, 9, 11, 0.03),
+	Primary:               myui.Hex("#18181b"),
+	PrimaryHover:          myui.Hex("#27272a"),
+	PrimaryPressed:        myui.Hex("#09090b"),
+	PrimaryForeground:     myui.Hex("#fafafa"),
+	Secondary:             myui.Hex("#f1f1f4"),
+	SecondaryHover:        myui.Hex("#e6e6eb"),
+	SecondaryPressed:      myui.Hex("#dadce2"),
+	SecondaryForeground:   myui.Hex("#18181b"),
+	Muted:                 myui.Hex("#f2f2f5"),
+	MutedForeground:       myui.Hex("#71717a"),
+	Accent:                myui.RGBA(9, 9, 11, 0.055),
+	AccentPressed:         myui.RGBA(9, 9, 11, 0.095),
+	AccentForeground:      myui.Hex("#18181b"),
+	Foreground:            myui.Hex("#09090b"),
+	Border:                myui.RGBA(9, 9, 11, 0.08),
+	BorderStrong:          myui.RGBA(9, 9, 11, 0.16),
+	Input:                 myui.RGBA(9, 9, 11, 0.10),
+	InputBg:               myui.RGBA(9, 9, 11, 0.045),
+	InputHoverBg:          myui.RGBA(9, 9, 11, 0.068),
+	Ring:                  myui.Hex("#18181b"),
+	Destructive:           myui.Hex("#dc2626"),
+	DestructiveHover:      myui.Hex("#b91c1c"),
+	DestructiveForeground: myui.Hex("#fafafa"),
+	DestructiveSoft:       myui.RGBA(220, 38, 38, 0.09),
+	DestructiveBorder:     myui.RGBA(220, 38, 38, 0.20),
+	Success:               myui.Hex("#15803d"),
+	SuccessSoft:           myui.RGBA(21, 128, 61, 0.10),
+	SuccessBorder:         myui.RGBA(21, 128, 61, 0.22),
+	Warning:               myui.Hex("#b45309"),
+	WarningSoft:           myui.RGBA(180, 83, 9, 0.10),
+	WarningBorder:         myui.RGBA(180, 83, 9, 0.22),
+	Backdrop:              myui.RGBA(9, 9, 11, 0.42),
+	Shadow2xs:             myui.RGBA(9, 9, 11, 0.035),
+	ShadowXs:              myui.RGBA(9, 9, 11, 0.055),
+	ShadowSoft:            myui.RGBA(9, 9, 11, 0.05),
+	OverlayShadow:         myui.RGBA(9, 9, 11, 0.14),
+	ChartPrimary:          myui.Hex("#18181b"),
+	ChartSecondary:        myui.Hex("#71717a"),
+	ChartGrid:             myui.RGBA(9, 9, 11, 0.055),
+	Dark:                  false,
+}
+
+var shadcnDarkTokens = uiTokens{
+	Background:            myui.Hex("#111114"),
+	Sidebar:               myui.Hex("#09090b"),
+	Card:                  myui.Hex("#18181c"),
+	CardRing:              myui.RGBA(255, 255, 255, 0.085),
+	CardTopHighlight:      myui.RGBA(255, 255, 255, 0.06),
+	Popover:               myui.Hex("#1e1e23"),
+	TableHeader:           myui.Hex("#141418"),
+	TableRowHover:         myui.RGBA(255, 255, 255, 0.04),
+	Primary:               myui.Hex("#fafafa"),
+	PrimaryHover:          myui.Hex("#e4e4e7"),
+	PrimaryPressed:        myui.Hex("#d4d4d8"),
+	PrimaryForeground:     myui.Hex("#18181b"),
+	Secondary:             myui.Hex("#26262b"),
+	SecondaryHover:        myui.Hex("#323238"),
+	SecondaryPressed:      myui.Hex("#3f3f46"),
+	SecondaryForeground:   myui.Hex("#fafafa"),
+	Muted:                 myui.Hex("#202025"),
+	MutedForeground:       myui.Hex("#a1a1aa"),
+	Accent:                myui.RGBA(255, 255, 255, 0.075),
+	AccentPressed:         myui.RGBA(255, 255, 255, 0.12),
+	AccentForeground:      myui.Hex("#fafafa"),
+	Foreground:            myui.Hex("#fafafa"),
+	Border:                myui.RGBA(255, 255, 255, 0.085),
+	BorderStrong:          myui.RGBA(255, 255, 255, 0.16),
+	Input:                 myui.RGBA(255, 255, 255, 0.11),
+	InputBg:               myui.RGBA(255, 255, 255, 0.075),
+	InputHoverBg:          myui.RGBA(255, 255, 255, 0.105),
+	Ring:                  myui.Hex("#d4d4d8"),
+	Destructive:           myui.Hex("#ef4444"),
+	DestructiveHover:      myui.Hex("#dc2626"),
+	DestructiveForeground: myui.Hex("#fafafa"),
+	DestructiveSoft:       myui.RGBA(239, 68, 68, 0.15),
+	DestructiveBorder:     myui.RGBA(239, 68, 68, 0.30),
+	Success:               myui.Hex("#4ade80"),
+	SuccessSoft:           myui.RGBA(74, 222, 128, 0.13),
+	SuccessBorder:         myui.RGBA(74, 222, 128, 0.26),
+	Warning:               myui.Hex("#fbbf24"),
+	WarningSoft:           myui.RGBA(251, 191, 36, 0.13),
+	WarningBorder:         myui.RGBA(251, 191, 36, 0.26),
+	Backdrop:              myui.RGBA(0, 0, 0, 0.66),
+	Shadow2xs:             myui.RGBA(0, 0, 0, 0.24),
+	ShadowXs:              myui.RGBA(0, 0, 0, 0.32),
+	ShadowSoft:            myui.RGBA(0, 0, 0, 0.40),
+	OverlayShadow:         myui.RGBA(0, 0, 0, 0.56),
+	ChartPrimary:          myui.Hex("#fafafa"),
+	ChartSecondary:        myui.Hex("#a1a1aa"),
+	ChartGrid:             myui.RGBA(255, 255, 255, 0.06),
+	Dark:                  true,
+}
+
+func tokens(c *myui.Context) uiTokens {
+	if c.Theme().Dark {
+		return shadcnDarkTokens
+	}
+	return shadcnLightTokens
+}
+
+// applyCardElevation 为卡片、表格与模块容器赋予 Luma 双层柔和浮起阴影与深色顶部微高光。
+func applyCardElevation(el myui.Element, tk uiTokens) myui.Element {
+	if tk.Dark {
+		return el.
+			Shadow(0, 4, 14, -2, tk.ShadowSoft).
+			InsetShadow(0, 1, 0, 0, tk.CardTopHighlight)
+	}
+	return el.
+		Shadow(0, 1, 2, 0, tk.Shadow2xs).
+		Shadow(0, 4, 14, -4, tk.ShadowSoft)
+}
+
+// applyInsetElevation 为右侧悬浮 SidebarInset 画布赋予柔和层次阴影。
+func applyInsetElevation(el myui.Element, tk uiTokens) myui.Element {
+	if tk.Dark {
+		return el.
+			Shadow(0, 8, 24, -4, tk.ShadowSoft).
+			InsetShadow(0, 1, 0, 0, tk.CardTopHighlight)
+	}
+	return el.
+		Shadow(0, 1, 3, 0, tk.Shadow2xs).
+		Shadow(0, 10, 28, -6, tk.ShadowSoft)
+}
+
+// applyControlElevation 为轮廓按钮、激活页签胶囊与侧栏选中项赋予轻巧立体感。
+func applyControlElevation(el myui.Element, tk uiTokens) myui.Element {
+	if tk.Dark {
+		return el.
+			Shadow(0, 1, 3, 0, tk.ShadowXs).
+			InsetShadow(0, 1, 0, 0, tk.CardTopHighlight)
+	}
+	return el.
+		Shadow(0, 1, 2, 0, tk.ShadowXs).
+		Shadow(0, 2, 6, -2, tk.Shadow2xs)
+}
+
+// applyOverlayElevation 为 Popover、下拉菜单与弹窗赋予通透的深层浮空阴影。
+func applyOverlayElevation(el myui.Element, tk uiTokens) myui.Element {
+	if tk.Dark {
+		return el.
+			Shadow(0, 14, 38, -4, tk.OverlayShadow).
+			InsetShadow(0, 1, 0, 0, myui.RGBA(255, 255, 255, 0.08))
+	}
+	return el.
+		Shadow(0, 4, 12, -2, myui.RGBA(9, 9, 11, 0.07)).
+		Shadow(0, 18, 42, -6, tk.OverlayShadow)
+}
+
+func applyShadcnTheme(c *myui.Context) {
 	base := c.Theme()
-	accent := c.Preferences().Accent
-	if accent.A == 0 {
-		if base.Dark {
-			accent = myui.Hex("#60cdff")
-		} else {
-			accent = myui.Hex("#0067c0")
-		}
+	tk := shadcnLightTokens
+	if base.Dark {
+		tk = shadcnDarkTokens
 	}
 
-	t := *base.WithAccent(accent)
-	// 留空跟随系统默认字体：Windows 11 为 Segoe UI Variable，Win10 自动回落 Segoe UI。
+	t := *base
+	// 留空跟随系统字体：Windows 为 Segoe UI，macOS 为系统界面字体。
 	t.Font = ""
 	t.FontSize = 14
-	// Fluent 2 控件层圆角 4px，容器/卡片层显式使用 8px。
-	t.Radius = 4
+	t.Radius = radiusMd
 	t.Spacing = 4
-	t.InactiveAccent = t.Accent
 
-	p := buildMainPalette(t.Dark, t.Accent, c.Vibrancy())
-	t.Background = p.shell
-	if t.Dark {
-		t.Surface = myui.Hex("#2d2d2d")
-		t.SurfaceHover = myui.Hex("#363636")
-		t.SurfacePressed = myui.Hex("#262626")
-		t.Border = myui.RGBA(255, 255, 255, 0.095)
-		t.Text = myui.Hex("#f3f3f3")
-		t.TextMuted = myui.Hex("#9e9e9e")
-		t.Success = myui.Hex("#6ccb5f")
-		t.Warning = myui.Hex("#fce100")
-		t.Danger = myui.Hex("#ff99a4")
+	t.Background = tk.Background
+	t.Surface = tk.Card
+	t.SurfaceHover = tk.Accent
+	t.SurfacePressed = tk.AccentPressed
+	t.Border = tk.Border
+	t.Text = tk.Foreground
+	t.TextMuted = tk.MutedForeground
+	t.Accent = tk.Primary
+	t.AccentHover = tk.PrimaryHover
+	t.AccentPressed = tk.PrimaryPressed
+	t.AccentText = tk.PrimaryForeground
+	t.InactiveAccent = tk.Primary
+	t.Success = tk.Success
+	t.Warning = tk.Warning
+	t.Danger = tk.Destructive
+
+	if tk.Dark {
 		t.ScrollbarStyle = myui.ScrollbarStyle{
 			TrackWidth: 10,
-			ThumbWidth: 3,
+			ThumbWidth: 4,
 			Radius:     2,
 			MinLength:  28,
-			Thumb:      myui.RGBA(255, 255, 255, 0.24),
-			Hover:      myui.RGBA(255, 255, 255, 0.42),
-			Active:     myui.RGBA(255, 255, 255, 0.56),
+			Thumb:      myui.RGBA(250, 250, 250, 0.16),
+			Hover:      myui.RGBA(250, 250, 250, 0.28),
+			Active:     myui.RGBA(250, 250, 250, 0.42),
 		}
 	} else {
-		t.Surface = myui.Hex("#ffffff")
-		t.SurfaceHover = myui.Hex("#f7f7f7")
-		t.SurfacePressed = myui.Hex("#efefef")
-		t.Border = myui.RGBA(0, 0, 0, 0.085)
-		t.Text = myui.Hex("#1a1a1a")
-		t.TextMuted = myui.Hex("#616161")
-		t.Success = myui.Hex("#0f7b0f")
-		t.Warning = myui.Hex("#9d5d00")
-		t.Danger = myui.Hex("#c42b1c")
 		t.ScrollbarStyle = myui.ScrollbarStyle{
 			TrackWidth: 10,
-			ThumbWidth: 3,
+			ThumbWidth: 4,
 			Radius:     2,
 			MinLength:  28,
-			Thumb:      myui.RGBA(0, 0, 0, 0.22),
-			Hover:      myui.RGBA(0, 0, 0, 0.40),
-			Active:     myui.RGBA(0, 0, 0, 0.54),
+			Thumb:      myui.RGBA(9, 9, 11, 0.14),
+			Hover:      myui.RGBA(9, 9, 11, 0.26),
+			Active:     myui.RGBA(9, 9, 11, 0.40),
 		}
 	}
+
 	c.SetTheme(&t)
 }
-
-func mainPalette(c *myui.Context) mainColors {
-	t := c.Theme()
-	return buildMainPalette(t.Dark, t.Accent, c.Vibrancy())
-}
-
-func buildMainPalette(dark bool, accent myui.Color, vibrancy bool) mainColors {
-	if dark {
-		layer := myui.Hex("#202020")
-		card := myui.Hex("#2b2b2b")
-		cardSecondary := myui.Hex("#252525")
-		if vibrancy {
-			layer = myui.Transparent
-			card = myui.RGBA(255, 255, 255, 0.055)
-			cardSecondary = myui.RGBA(255, 255, 255, 0.03)
-		}
-		return mainColors{
-			shell:               myui.Hex("#202020"),
-			layer:               layer,
-			layerStroke:         myui.RGBA(255, 255, 255, 0.065),
-			card:                card,
-			cardSecondary:       cardSecondary,
-			cardSubtle:          myui.RGBA(255, 255, 255, 0.04),
-			cardHover:           myui.RGBA(255, 255, 255, 0.08),
-			cardBorder:          myui.RGBA(255, 255, 255, 0.085),
-			cardHighlight:       myui.RGBA(255, 255, 255, 0.085),
-			cardShadow:          myui.RGBA(0, 0, 0, 0.18),
-			controlBg:           myui.RGBA(255, 255, 255, 0.055),
-			controlHover:        myui.RGBA(255, 255, 255, 0.082),
-			controlPressed:      myui.RGBA(255, 255, 255, 0.04),
-			controlBorderTop:    myui.RGBA(255, 255, 255, 0.095),
-			controlBorderBottom: myui.RGBA(255, 255, 255, 0.065),
-			inputBg:             myui.RGBA(255, 255, 255, 0.055),
-			inputHover:          myui.RGBA(255, 255, 255, 0.078),
-			inputFocus:          myui.RGBA(30, 30, 30, 0.82),
-			inputBorder:         myui.RGBA(255, 255, 255, 0.08),
-			inputBottomRest:     myui.RGBA(255, 255, 255, 0.54),
-			accentHover:         accent.Mix(myui.RGB(0, 0, 0), 0.08),
-			accentPressed:       accent.Mix(myui.RGB(0, 0, 0), 0.16),
-			accentBorderTop:     myui.RGBA(255, 255, 255, 0.14),
-			accentBorderBottom:  myui.RGBA(0, 0, 0, 0.20),
-			hairline:            myui.RGBA(255, 255, 255, 0.075),
-			navHover:            myui.RGBA(255, 255, 255, 0.05),
-			navActive:           myui.RGBA(255, 255, 255, 0.072),
-			navPressed:          myui.RGBA(255, 255, 255, 0.035),
-			accentSoft:          accent.Alpha(0.12),
-			accentBorder:        accent.Alpha(0.28),
-			successSoft:         myui.RGBA(108, 203, 95, 0.14),
-			successBorder:       myui.RGBA(108, 203, 95, 0.30),
-			warningSoft:         myui.RGBA(252, 225, 0, 0.12),
-			warningBorder:       myui.RGBA(252, 225, 0, 0.28),
-			dangerSoft:          myui.RGBA(255, 153, 164, 0.12),
-			dangerBorder:        myui.RGBA(255, 153, 164, 0.26),
-			backdrop:            myui.RGBA(0, 0, 0, 0.50),
-			dialogFooter:        myui.Hex("#202020"),
-		}
-	}
-
-	layer := myui.Hex("#f3f3f3")
-	card := myui.Hex("#ffffff")
-	cardSecondary := myui.Hex("#fafafa")
-	if vibrancy {
-		layer = myui.Transparent
-		card = myui.RGBA(255, 255, 255, 0.78)
-		cardSecondary = myui.RGBA(255, 255, 255, 0.50)
-	}
-	return mainColors{
-		shell:               myui.Hex("#f3f3f3"),
-		layer:               layer,
-		layerStroke:         myui.RGBA(0, 0, 0, 0.06),
-		card:                card,
-		cardSecondary:       cardSecondary,
-		cardSubtle:          myui.RGBA(0, 0, 0, 0.03),
-		cardHover:           myui.RGBA(255, 255, 255, 0.92),
-		cardBorder:          myui.RGBA(0, 0, 0, 0.085),
-		cardHighlight:       myui.RGBA(255, 255, 255, 0.90),
-		cardShadow:          myui.RGBA(0, 0, 0, 0.025),
-		controlBg:           myui.RGBA(255, 255, 255, 0.78),
-		controlHover:        myui.RGBA(255, 255, 255, 0.94),
-		controlPressed:      myui.RGBA(245, 245, 245, 0.76),
-		controlBorderTop:    myui.RGBA(0, 0, 0, 0.065),
-		controlBorderBottom: myui.RGBA(0, 0, 0, 0.15),
-		inputBg:             myui.RGBA(255, 255, 255, 0.76),
-		inputHover:          myui.RGBA(255, 255, 255, 0.90),
-		inputFocus:          myui.Hex("#ffffff"),
-		inputBorder:         myui.RGBA(0, 0, 0, 0.075),
-		inputBottomRest:     myui.RGBA(0, 0, 0, 0.45),
-		accentHover:         accent.Mix(myui.RGB(255, 255, 255), 0.08),
-		accentPressed:       accent.Mix(myui.RGB(0, 0, 0), 0.10),
-		accentBorderTop:     myui.RGBA(255, 255, 255, 0.16),
-		accentBorderBottom:  myui.RGBA(0, 0, 0, 0.36),
-		hairline:            myui.RGBA(0, 0, 0, 0.07),
-		navHover:            myui.RGBA(0, 0, 0, 0.035),
-		navActive:           myui.RGBA(0, 0, 0, 0.052),
-		navPressed:          myui.RGBA(0, 0, 0, 0.025),
-		accentSoft:          accent.Alpha(0.08),
-		accentBorder:        accent.Alpha(0.22),
-		successSoft:         myui.Hex("#dff6dd"),
-		successBorder:       myui.RGBA(15, 123, 15, 0.22),
-		warningSoft:         myui.Hex("#fff4ce"),
-		warningBorder:       myui.RGBA(157, 93, 0, 0.24),
-		dangerSoft:          myui.Hex("#fde7e9"),
-		dangerBorder:        myui.RGBA(196, 43, 28, 0.22),
-		backdrop:            myui.RGBA(0, 0, 0, 0.32),
-		dialogFooter:        myui.Hex("#f3f3f3"),
-	}
-}
-
-func tAccent(c *myui.Context) myui.Color { return c.Theme().Accent }
 
 type mainIconSet struct {
 	app, home, calendar, calendarEvent, electricity, network, settings *myui.SVG
 	refresh, left, right, arrowLeft, chevronRight, close               *myui.SVG
 	alert, info, clock, pin, user, update                              *myui.SVG
-	menu, palette, key, building, layout                               *myui.SVG
-	shield, cable, power, bell, timer, moonClock                       *myui.SVG
+	menu, panelLeft, sun, moon, monitor, palette, key, building        *myui.SVG
+	layout, shield, cable, power, bell, timer, moonClock               *myui.SVG
 	bookOpen, check, externalLink, github, usersGroup                  *myui.SVG
 	scale, tag, chartBar, chartLine, award, filter                     *myui.SVG
 	chevronDown, search, trophy, alertTriangle                         *myui.SVG
 	books, bookmark, plus, edit, trash, linkCheck                      *myui.SVG
+	winMinimize, winMaximize, winRestore                               *myui.SVG
 }
 
 // 全部图标取自 Tabler Icons outline v3.35.0（24×24 viewBox，统一 1.5px 线条）。
@@ -272,6 +333,10 @@ var mainIcons = mainIconSet{
 	user:          mainIcon(`<path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0"/><path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2"/>`),
 	update:        mainIcon(`<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/>`),
 	menu:          mainIcon(`<path d="M4 6l16 0"/><path d="M4 12l16 0"/><path d="M4 18l16 0"/>`),
+	panelLeft:     mainIcon(`<path d="M4 4m0 2a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z"/><path d="M9 4v16"/>`),
+	sun:           mainIcon(`<path d="M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/><path d="M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7"/>`),
+	moon:          mainIcon(`<path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z"/>`),
+	monitor:       mainIcon(`<path d="M3 5a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-10z"/><path d="M7 20h10"/><path d="M9 16v4"/><path d="M15 16v4"/>`),
 	palette:       mainIcon(`<path d="M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25"/><path d="M8.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M12.5 7.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M16.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>`),
 	key:           mainIcon(`<path d="M16.555 3.843l3.602 3.602a2.877 2.877 0 0 1 0 4.069l-2.643 2.643a2.877 2.877 0 0 1 -4.069 0l-.301 -.301l-6.558 6.558a2 2 0 0 1 -1.239 .578l-.175 .008h-1.172a1 1 0 0 1 -.993 -.883l-.007 -.117v-1.172a2 2 0 0 1 .467 -1.284l.119 -.13l.414 -.414h2v-2h2v-2l2.144 -2.144l-.301 -.301a2.877 2.877 0 0 1 0 -4.069l2.643 -2.643a2.877 2.877 0 0 1 4.069 0z"/><path d="M15 9h.01"/>`),
 	building:      mainIcon(`<path d="M3 21l18 0"/><path d="M9 8l1 0"/><path d="M9 12l1 0"/><path d="M9 16l1 0"/><path d="M14 8l1 0"/><path d="M14 12l1 0"/><path d="M14 16l1 0"/><path d="M5 21v-16a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v16"/>`),
@@ -303,6 +368,9 @@ var mainIcons = mainIconSet{
 	edit:          mainIcon(`<path d="M7 7h-1a2 2 0 0 0 -2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2 -2v-1"/><path d="M20.385 6.585a2.1 2.1 0 0 0 -2.97 -2.97l-8.415 8.385v3h3l8.385 -8.415z"/><path d="M16 5l3 3"/>`),
 	trash:         mainIcon(`<path d="M4 7l16 0"/><path d="M10 11l0 6"/><path d="M14 11l0 6"/><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12"/><path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3"/>`),
 	linkCheck:     mainIcon(`<path d="M9 15l6 -6"/><path d="M11 6l.463 -.536a5 5 0 0 1 7.071 7.072l-.534 .464"/><path d="M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463"/>`),
+	winMinimize:   mainIcon(`<path d="M5 12h14"/>`),
+	winMaximize:   mainIcon(`<rect x="5" y="5" width="14" height="14" rx="2.5"/>`),
+	winRestore:    mainIcon(`<rect x="5" y="8" width="11" height="11" rx="2"/><path d="M9 8V6.5A1.5 1.5 0 0 1 10.5 5H17.5A1.5 1.5 0 0 1 19 6.5V13.5A1.5 1.5 0 0 1 17.5 15H16"/>`),
 }
 
 func mainIcon(shapes string) *myui.SVG {

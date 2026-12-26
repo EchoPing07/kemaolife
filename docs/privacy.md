@@ -28,6 +28,7 @@
 |---|---|
 | CLI（linux / darwin） | 目录 `0700` / 文件 `0600`，原子写，XDG 路径优先 |
 | Windows 桌面 | 用户级 DPAPI 加密 |
+| macOS 桌面 | 目录 `0700` / 文件 `0600`，原子写，数据目录 `~/Library/Application Support/Kemaolife/`；不使用 Keychain，不与 CLI 共享配置 |
 | Android | Keystore 加密，凭据解密后只存在于 Go 进程内存 |
 | iOS | Keychain 加密，凭据解密后只存在于 Go 进程内存 |
 

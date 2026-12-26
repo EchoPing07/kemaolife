@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows || darwin
 
 package ui
 
@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/EchoPing07/kemaolife/internal/core/model"
 	coreTimetable "github.com/EchoPing07/kemaolife/internal/core/timetable"
@@ -14,8 +13,7 @@ import (
 )
 
 func (w *mainWindow) paintTimetable(c *myui.Context) {
-	t := c.Theme()
-	p := mainPalette(c)
+	tk := tokens(c)
 	week := "本周"
 	if w.state.Week > 0 {
 		week = "第 " + strconv.Itoa(w.state.Week) + " 周"
@@ -23,51 +21,71 @@ func (w *mainWindow) paintTimetable(c *myui.Context) {
 			week += " / 共 " + strconv.Itoa(w.state.LastWeek) + " 周"
 		}
 	}
-	if w.state.TimetableSyncedAt != "" {
-		week += " · 同步于 " + w.state.TimetableSyncedAt
-	}
-	if w.state.TimetableOffline {
-		week += " · 离线数据"
-	}
-	myui.Column(c).Fill().Padding(22, 28, 16, 28).Gap(14).Children(func() {
-		pageHeader(c, "课表", week, func() {
+
+	myui.Column(c).Fill().Children(func() {
+		w.paintInsetHeader(c, []BreadcrumbItem{
+			{Label: "概览"},
+			{Label: "课表"},
+		}, func() {
 			busy := w.state.TimetableLoading || w.state.Refreshing
-			myui.Row(c).AlignItems(myui.Center).Gap(2).Padding(2).Radius(6).
-				Background(p.cardSubtle).Border(1, p.hairline).Children(func() {
-				if fluentIconButton(c, "week-prev", mainIcons.left, "上一周", true).
+			myui.Text(c, week).FontSize(12).FontWeight(500).TextColor(tk.MutedForeground).
+				SingleLine().Shrink(0).FontFeatures("tnum")
+			myui.Row(c).AlignItems(myui.Center).Gap(2).Padding(2).Radius(radiusFull).
+				Background(tk.Muted).Shrink(0).Children(func() {
+				if uiIconButton(c, "week-prev", mainIcons.left, "上一周", BtnGhost, SizeSm).
 					Disabled(w.state.Week <= 1 || busy).Clicked() {
 					w.selectWeek(w.state.Week - 1)
 				}
-				if fluentSubtleButton(c, "week-current", "当周").Disabled(busy).Clicked() {
+				if uiButton(c, "week-current", "当周", ButtonOpts{
+					Variant:  BtnGhost,
+					Size:     SizeSm,
+					Disabled: busy,
+				}).Clicked() {
 					w.selectWeek(0)
 				}
-				if fluentIconButton(c, "week-next", mainIcons.right, "下一周", true).
+				if uiIconButton(c, "week-next", mainIcons.right, "下一周", BtnGhost, SizeSm).
 					Disabled(busy || (w.state.LastWeek > 0 && w.state.Week >= w.state.LastWeek)).Clicked() {
 					w.selectWeek(w.state.Week + 1)
 				}
 			})
-			if fluentPrimaryButton(c, "week-refresh", "").Disabled(busy).
-				Children(func() {
-					myui.Icon(c, mainIcons.refresh).FontSize(14)
-					myui.Text(c, "刷新课表").FontSize(13).FontWeight(500)
-				}).Clicked() && w.handler.OnTimetableRefresh != nil {
+			if uiButton(c, "week-refresh", "刷新课表", ButtonOpts{
+				Variant:  BtnPrimary,
+				Size:     SizeSm,
+				Icon:     mainIcons.refresh,
+				Disabled: busy,
+				Loading:  busy,
+			}).Clicked() && w.handler.OnTimetableRefresh != nil {
 				w.handler.OnTimetableRefresh()
 			}
 		})
-		mainLoading(c, w.state.TimetableLoading, "正在读取或同步课表…")
-		mainError(c, w.state.TimetableError)
-		if len(w.state.Days) == 0 {
-			mainCard(c).Grow(1).Children(func() {
-				myui.Spacer(c)
-				if !w.state.TimetableLoading {
-					mainEmpty(c, "暂无课表", "点击「刷新课表」同步；已有快照时切周不会联网")
-				}
-				myui.Spacer(c)
+
+		myui.Column(c).Grow(1).Height(0).FillWidth().Padding(14, 20, 12, 20).Gap(10).Children(func() {
+			uiLoadingBanner(c, w.state.TimetableLoading, "正在读取或同步课表…")
+			uiErrorBanner(c, w.state.TimetableError)
+
+			if len(w.state.Days) == 0 {
+				uiCard(c).Grow(1).FillWidth().Center().Children(func() {
+					if !w.state.TimetableLoading {
+						uiEmptyState(c, mainIcons.calendar, "暂无课表", "点击「刷新课表」同步；已有快照时切周不会联网", nil)
+					}
+				})
+				return
+			}
+
+			w.timetableGrid(c)
+
+			footerParts := []string{"切周只读本地快照", "点击课程查看完整信息"}
+			if w.state.TimetableSyncedAt != "" {
+				footerParts = append(footerParts, "同步于 "+w.state.TimetableSyncedAt)
+			}
+			if w.state.TimetableOffline {
+				footerParts = append(footerParts, "离线数据")
+			}
+			myui.Row(c).Shrink(0).FillWidth().Wrap().Gap(8).AlignItems(myui.Center).Children(func() {
+				myui.Text(c, strings.Join(footerParts, " · ")).
+					FontSize(11).TextColor(tk.MutedForeground).FontFeatures("tnum")
 			})
-			return
-		}
-		w.timetableGrid(c)
-		myui.Text(c, "切周只读本地快照 · 点击课程查看完整信息").FontSize(11).TextColor(t.TextMuted)
+		})
 	})
 }
 
@@ -155,53 +173,98 @@ func (w *mainWindow) courseBlocks() []mainCourseBlock {
 }
 
 func (w *mainWindow) timetableGrid(c *myui.Context) {
-	p := mainPalette(c)
-	t := c.Theme()
+	tk := tokens(c)
 	windowW, windowH := c.Size()
 	sidebarW := w.sidebarWidth()
-	const pagePadX = 56
-	titleH := titleBarDefaultH
-	gridW := maxFloat(680, windowW-sidebarW-pagePadX-2)
-	gridH := maxFloat(430, windowH-titleH-148)
-	const headerH, timeW = 54, 44
-	rowH := (gridH - headerH) / 12
-	dayW := (gridW - timeW) / 7
+	availW := windowW - sidebarW - 44
+	if windowW >= 1080 {
+		availW -= 10
+	}
+	availH := windowH - 48 - 72
 
-	myui.Column(c).Grow(1).Radius(8).Background(p.card).Border(1, p.cardBorder).
-		Shadow(0, 1, 3, 0, p.cardShadow).Clip().Children(func() {
-		myui.ScrollBoth(c).Grow(1).TrackScroll(&w.timetableScroll).Children(func() {
-			myui.Box(c).Width(gridW).Height(gridH).Children(func() {
+	blocks := w.courseBlocks()
+	var dayMaxCols [7]int
+	for i := range dayMaxCols {
+		dayMaxCols[i] = 1
+	}
+	for _, b := range blocks {
+		if b.day >= 0 && b.day < 7 && b.columns > dayMaxCols[b.day] {
+			dayMaxCols[b.day] = b.columns
+		}
+	}
+
+	const (
+		headerH      float32 = 56
+		timeW        float32 = 48
+		minDayW      float32 = 118
+		minOverlapCW float32 = 96
+		minSlotH     float32 = 46
+	)
+
+	// 根治 P0：保证每天最小宽度 >=118px，重叠并发列每列 >=96px，超宽时由 ScrollBoth 横向滚动承接。
+	var dayW [7]float32
+	minTotalW := timeW
+	for i := 0; i < 7; i++ {
+		dayW[i] = maxFloat(minDayW, float32(dayMaxCols[i])*minOverlapCW)
+		minTotalW += dayW[i]
+	}
+	if availW > minTotalW {
+		extra := (availW - minTotalW) / 7
+		for i := 0; i < 7; i++ {
+			dayW[i] += extra
+		}
+	}
+	var dayX [7]float32
+	gridW := timeW
+	for i := 0; i < 7; i++ {
+		dayX[i] = gridW
+		gridW += dayW[i]
+	}
+
+	slotH := maxFloat(minSlotH, (availH-headerH)/12)
+	gridH := headerH + slotH*12
+
+	// 单一 rounded-lg 柔框网格容器，无多余套娃卡。
+	gridBox := myui.Box(c).Grow(1).Height(0).FillWidth().Radius(radiusLg).Border(1, tk.CardRing).
+		Background(tk.Card).Clip()
+	applyCardElevation(gridBox, tk)
+	gridBox.Children(func() {
+		myui.ScrollBoth(c.Key("timetable-grid-scroll")).Fill().TrackScroll(&w.timetableScroll).Children(func() {
+			myui.Box(c).Width(gridW).Height(gridH).Background(tk.Card).Children(func() {
 				// 顶部表头底色条。
-				myui.Box(c).Absolute().Left(0).Top(0).Width(gridW).Height(headerH).Background(p.cardSecondary)
+				myui.Box(c).Absolute().Left(0).Top(0).Width(gridW).Height(headerH).Background(tk.TableHeader)
 
-				// 今天列的极淡底色贯穿全部节次，跨周查看时也能快速定位。
+				// 今天列使用一条连续的极浅柔和底色贯穿表头与节次区，避免生硬切块。
+				todayTint := myui.RGBA(9, 9, 11, 0.022)
+				if tk.Dark {
+					todayTint = myui.RGBA(255, 255, 255, 0.028)
+				}
 				for i := 0; i < 7 && i < len(w.state.Days); i++ {
 					if !w.state.Days[i].Date.IsZero() && w.state.Days[i].Date.String() == w.state.TodayDate {
-						myui.Box(c).Absolute().Left(timeW + float32(i)*dayW).Top(headerH).
-							Width(dayW).Height(gridH - headerH).Background(p.accentSoft.Alpha(0.45))
+						myui.Box(c).Absolute().Left(dayX[i]).Top(0).
+							Width(dayW[i]).Height(gridH).Background(todayTint)
 					}
 				}
 
-				// 轻盈水平辅助线与极淡纵向分隔。
-				myui.Box(c).Absolute().Left(0).Top(headerH).Width(gridW).Height(1).Background(p.hairline)
+				// 水平与纵向 1px hairline 网格线。
+				myui.Box(c).Absolute().Left(0).Top(headerH).Width(gridW).Height(1).Background(tk.Border)
 				for period := 0; period < 12; period++ {
-					y := headerH + float32(period)*rowH
-					myui.Text(c, strconv.Itoa(period+1)).Absolute().Left(0).Top(y + rowH/2 - 8).
-						Width(timeW).TextAlign(myui.Center).FontSize(11).TextColor(t.TextMuted).FontFeatures("tnum")
+					y := headerH + float32(period)*slotH
+					myui.Text(c, strconv.Itoa(period+1)).Absolute().Left(0).Top(y + slotH/2 - 8).
+						Width(timeW).TextAlign(myui.Center).FontSize(11).TextColor(tk.MutedForeground).FontFeatures("tnum")
 					if period > 0 {
-						lineColor := p.hairline.Alpha(0.75)
+						lineColor := tk.Border.Alpha(0.7)
 						if period == 4 || period == 8 {
-							lineColor = p.cardBorder
+							lineColor = tk.BorderStrong
 						}
 						myui.Box(c).Absolute().Left(timeW).Top(y).Width(gridW - timeW).Height(1).Background(lineColor)
 					}
 				}
 				for i := 0; i < 7; i++ {
-					x := timeW + float32(i)*dayW
-					myui.Box(c).Absolute().Left(x).Top(headerH).Width(1).Height(gridH - headerH).Background(p.hairline.Alpha(0.55))
+					myui.Box(c).Absolute().Left(dayX[i]).Top(headerH).Width(1).Height(gridH - headerH).Background(tk.Border.Alpha(0.7))
 				}
-				myui.Text(c, "节次").Absolute().Left(0).Top(19).Width(timeW).TextAlign(myui.Center).
-					FontSize(11).TextColor(t.TextMuted)
+				myui.Text(c, "节次").Absolute().Left(0).Top(20).Width(timeW).TextAlign(myui.Center).
+					FontSize(11).TextColor(tk.MutedForeground)
 
 				weekdays := []string{"一", "二", "三", "四", "五", "六", "日"}
 				for i := 0; i < 7; i++ {
@@ -210,105 +273,126 @@ func (w *mainWindow) timetableGrid(c *myui.Context) {
 						day = w.state.Days[i]
 					}
 					today := !day.Date.IsZero() && day.Date.String() == w.state.TodayDate
-					x := timeW + float32(i)*dayW
+					x := dayX[i]
+					dw := dayW[i]
 					date := day.Date.String()
 					if len(date) >= 10 {
 						date = date[5:]
 					}
-					if today {
-						myui.Box(c).Absolute().Left(x).Top(0).Width(dayW).Height(headerH).Background(p.accentSoft)
-						myui.Box(c).Absolute().Left(x + 12).Top(headerH - 2).Width(dayW - 24).Height(2).
-							Radius(1).Background(t.Accent)
-					}
-					weekdayColor := t.Text
-					dateColor := t.TextMuted
-					if today {
-						weekdayColor = t.Accent
-						dateColor = t.Accent
-					}
-					myui.Text(c, "周"+mainTextOr(day.WeekdayCn, "—")).Absolute().Left(x + 10).Top(9).
-						Width(dayW - 20).FontSize(12).FontWeight(600).TextColor(weekdayColor)
-					myui.Text(c, date).Absolute().Left(x + 10).Top(28).Width(dayW - 20).
-						FontSize(11).TextColor(dateColor).FontFeatures("tnum")
+					weekdayLabel := "周" + mainTextOr(day.WeekdayCn, "—")
+
+					myui.Column(c).Absolute().Left(x).Top(0).Width(dw).Height(headerH).
+						AlignItems(myui.Center).Justify(myui.Center).Gap(3).Children(func() {
+						weekdayColor := tk.MutedForeground
+						weekdayWeight := 500
+						if today {
+							weekdayColor = tk.Foreground
+							weekdayWeight = 600
+						}
+						myui.Text(c, weekdayLabel).FontSize(11).FontWeight(weekdayWeight).
+							TextColor(weekdayColor).SingleLine()
+
+						if date == "" {
+							return
+						}
+						if today {
+							pill := myui.Row(c).Height(22).Padding(0, 10).Radius(radiusFull).
+								Background(tk.Primary).Center().Shrink(0)
+							if !tk.Dark {
+								pill.Shadow(0, 1, 3, 0, myui.RGBA(9, 9, 11, 0.16))
+							}
+							pill.Children(func() {
+								myui.Text(c, date).FontSize(11).FontWeight(600).
+									TextColor(tk.PrimaryForeground).FontFeatures("tnum").SingleLine()
+							})
+						} else {
+							myui.Row(c).Height(22).Center().Shrink(0).Children(func() {
+								myui.Text(c, date).FontSize(12).FontWeight(500).
+									TextColor(tk.Foreground).FontFeatures("tnum").SingleLine()
+							})
+						}
+					})
 				}
 
 				displayOpt := w.timetableDisplay()
-				for blockIndex, block := range w.courseBlocks() {
+				for blockIndex, block := range blocks {
 					block := block
-					columnW := dayW / float32(block.columns)
-					x := timeW + float32(block.day)*dayW + float32(block.column)*columnW + 4
-					y := headerH + float32(block.from-1)*rowH + 3
-					width := columnW - 8
-					height := float32(block.to-block.from+1)*rowH - 6
+					columnW := dayW[block.day] / float32(block.columns)
+					x := dayX[block.day] + float32(block.column)*columnW + 3
+					y := headerH + float32(block.from-1)*slotH + 3
+					width := columnW - 6
+					height := float32(block.to-block.from+1)*slotH - 6
 					spanRows := block.to - block.from + 1
-					cc := courseColorFor(block.entry.Name, t.Dark)
+					cc := courseColorFor(block.entry.Name, tk.Dark)
 					detail := mainDetailText(w.state.Days[block.day], block.entry)
 					shownLocation := mainEntryLocation(block.entry, displayOpt)
 					teacher := strings.TrimSpace(block.entry.Teacher)
-					padV := float32(6)
+					padV := float32(5)
 					if spanRows < 2 {
-						padV = 4
+						padV = 3
 					}
 					course := myui.ButtonBase(c.Key(struct{ day, from, column, index int }{
 						block.day, block.from, block.column, blockIndex,
 					})).Absolute().
 						Left(x).Top(y).Width(width).Height(height).Column().
 						AlignItems(myui.Start).Justify(myui.Start).
-						Padding(padV, 7, padV, 9).Gap(2).Radius(6).
+						Padding(padV, 8, padV, 12).Gap(2).Radius(radiusSm).
 						Border(1, cc.border).
 						Clip().Label(detail).Tooltip(detail)
 					if course.Hovered() {
-						course.Background(cc.hover).Shadow(0, 2, 6, 0, p.cardShadow)
+						course.Background(cc.hover).BorderColor(tk.BorderStrong)
 					} else {
 						course.Background(cc.fill)
 					}
 					accentStrip := cc.accent
 					course.DrawOver(func(pt *myui.Painter, r myui.Rect) {
-						pt.FillRadii(myui.Rect{X: r.X, Y: r.Y, W: 2, H: r.H}, [4]float32{6, 0, 0, 6}, accentStrip)
+						barH := maxFloat(8, r.H-12)
+						pt.Fill(myui.Rect{X: r.X + 4, Y: r.Y + 6, W: 3, H: barH}, accentStrip, 1.5)
 					})
+					innerH := height - padV*2
 					course.Children(func() {
-						nameText := myui.Text(c, mainTextOr(block.entry.Name, "未命名课程")).FontSize(12).FontWeight(600).
-							TextColor(cc.text)
-						if displayOpt.hideOverflow {
+						nameText := myui.Text(c, mainTextOr(block.entry.Name, "未命名课程")).
+							FontSize(12).FontWeight(600).TextColor(cc.text)
+						if displayOpt.hideOverflow || innerH < 72 {
+							maxNameLines := 2
 							switch {
-							case spanRows < 2:
-								nameText.MaxLines(1)
-							case spanRows >= 4:
-								nameText.MaxLines(4)
-							default:
-								nameText.MaxLines(2)
+							case spanRows < 2 || innerH < 52:
+								maxNameLines = 1
+							case spanRows >= 4 && innerH >= 140:
+								maxNameLines = 4
+							case spanRows >= 3 && innerH >= 100:
+								maxNameLines = 3
 							}
+							nameText.MaxLines(maxNameLines).Ellipsis("…")
 						}
 						if spanRows < 2 {
-							metaText := myui.Text(c, mainCompactCourseMeta(block.entry, shownLocation, teacher)).FontSize(10).
-								TextColor(cc.text.Alpha(0.76)).FontFeatures("tnum")
-							if displayOpt.hideOverflow {
-								metaText.MaxLines(1)
-							}
+							metaText := myui.Text(c, mainCompactCourseMeta(block.entry, shownLocation, teacher)).
+								FontSize(10).TextColor(cc.text.Alpha(0.76)).FontFeatures("tnum")
+							metaText.MaxLines(1).Ellipsis("…")
 							return
 						}
 						metaLine := mainTextOr(block.entry.Periods, "—") + " 节"
 						if teacher != "" {
 							metaLine += " · " + teacher
 						}
-						metaText := myui.Text(c, metaLine).FontSize(10).
-							TextColor(cc.text.Alpha(0.76)).FontFeatures("tnum")
-						if displayOpt.hideOverflow {
-							if spanRows >= 4 {
-								metaText.MaxLines(2)
-							} else {
-								metaText.MaxLines(1)
+						metaText := myui.Text(c, metaLine).
+							FontSize(10).TextColor(cc.text.Alpha(0.76)).FontFeatures("tnum")
+						if displayOpt.hideOverflow || innerH < 96 {
+							metaLines := 1
+							if spanRows >= 4 && innerH >= 140 {
+								metaLines = 2
 							}
+							metaText.MaxLines(metaLines).Ellipsis("…")
 						}
 						if shownLocation != "" {
-							locText := myui.Text(c, shownLocation).FontSize(10).
-								TextColor(cc.text.Alpha(0.72))
-							if displayOpt.hideOverflow {
-								if spanRows >= 4 {
-									locText.MaxLines(2)
-								} else {
-									locText.MaxLines(1)
+							locText := myui.Text(c, shownLocation).
+								FontSize(10).TextColor(cc.text.Alpha(0.72))
+							if displayOpt.hideOverflow || innerH < 96 {
+								locLines := 1
+								if spanRows >= 4 && innerH >= 140 {
+									locLines = 2
 								}
+								locText.MaxLines(locLines).Ellipsis("…")
 							}
 						}
 					})
@@ -325,63 +409,41 @@ func (w *mainWindow) paintCourseDialog(c *myui.Context) {
 	if !w.courseDialogOpen {
 		return
 	}
-	p := mainPalette(c)
-	t := c.Theme()
 	entry := w.courseDialogItem
 	day := w.courseDialogDay
 
-	myui.DialogBase(c.Key("course-detail-dialog"), &w.courseDialogOpen, func(backdrop, panel myui.Element) {
-		backdrop.Background(p.backdrop)
-		panel.Width(440).Radius(8).Background(p.card).
-			Border(1, p.cardBorder).Shadow(0, 16, 40, 0, myui.RGBA(0, 0, 0, 0.26)).Clip().
-			Transition(myui.ElementTransition{
-				Duration: 150 * time.Millisecond,
-				Enter:    &myui.Motion{Scale: 0.96, Opacity: 0},
-			}).Children(func() {
-			myui.Column(c).Padding(22, 24).Gap(16).Children(func() {
-				myui.Row(c).AlignItems(myui.Center).Gap(10).Children(func() {
-					myui.Text(c, mainTextOr(entry.Name, "未命名课程")).FontSize(18).FontWeight(600).Grow(1)
-					mainBadge(c, "第 "+mainTextOr(entry.Periods, "—")+" 节", t.TextMuted, p.cardSubtle, false)
-					if fluentIconButton(c, "course-dialog-x", mainIcons.close, "关闭弹窗", true).Clicked() {
-						w.courseDialogOpen = false
-					}
-				})
+	pairs := make([][2]string, 0, 6)
+	if !day.Date.IsZero() {
+		pairs = append(pairs, [2]string{"日期", day.Date.String() + "  星期" + mainTextOr(day.WeekdayCn, "—")})
+	}
+	pairs = append(pairs, [2]string{"节次", "第 " + mainTextOr(entry.Periods, "—") + " 节"})
+	if entry.Time != "" {
+		pairs = append(pairs, [2]string{"时间", entry.Time})
+	}
+	if entry.WeeksText != "" {
+		pairs = append(pairs, [2]string{"周次", entry.WeeksText})
+	}
+	pairs = append(pairs,
+		[2]string{"教师", mainTextOr(entry.Teacher, "—")},
+		[2]string{"地点", mainTextOr(entry.Location, "—")},
+	)
 
-				myui.Column(c).Padding(12, 14).Gap(10).Radius(6).Background(p.cardSecondary).
-					Border(1, p.hairline).Children(func() {
-					if !day.Date.IsZero() {
-						courseMetaRow(c, mainIcons.calendar, "日期", day.Date.String()+"  星期"+mainTextOr(day.WeekdayCn, "—"))
-					}
-					courseMetaRow(c, mainIcons.clock, "节次", "第 "+mainTextOr(entry.Periods, "—")+" 节")
+	uiDialog(c, &w.courseDialogOpen, DialogSpec{
+		Key:         "course-detail-dialog",
+		Title:       mainTextOr(entry.Name, "未命名课程"),
+		Description: "第 " + mainTextOr(entry.Periods, "—") + " 节",
+		Width:       440,
+		Body: func() {
+			myui.Column(c).FillWidth().Gap(12).Children(func() {
+				myui.Row(c).AlignItems(myui.Center).Wrap().Gap(8).Children(func() {
+					uiBadge(c, "第 "+mainTextOr(entry.Periods, "—")+" 节", ToneDefault)
 					if entry.Time != "" {
-						courseMetaRow(c, mainIcons.timer, "时间", entry.Time)
+						uiBadge(c, entry.Time, ToneOutline)
 					}
-					if entry.WeeksText != "" {
-						courseMetaRow(c, mainIcons.bookOpen, "周次", entry.WeeksText)
-					}
-					courseMetaRow(c, mainIcons.user, "教师", mainTextOr(entry.Teacher, "—"))
-					courseMetaRow(c, mainIcons.pin, "地点", mainTextOr(entry.Location, "—"))
 				})
+				uiDetailMetaGrid(c, pairs)
 			})
-
-			myui.Row(c).Padding(14, 24).Justify(myui.End).Background(p.dialogFooter).
-				BorderWidth(1, 0, 0, 0).BorderColor(p.hairline).Children(func() {
-				if fluentPrimaryButton(c, "course-dialog-close", "关闭").Clicked() {
-					w.courseDialogOpen = false
-				}
-			})
-		})
-	})
-}
-
-func courseMetaRow(c *myui.Context, icon *myui.SVG, label, value string) {
-	t := c.Theme()
-	myui.Row(c).AlignItems(myui.Start).Gap(10).Children(func() {
-		if icon != nil {
-			myui.Icon(c, icon).FontSize(14).TextColor(t.TextMuted).Margin(2, 0, 0, 0).Shrink(0)
-		}
-		myui.Text(c, label).Width(42).Shrink(0).FontSize(12).TextColor(t.TextMuted)
-		myui.Text(c, value).FontSize(13).TextColor(t.Text).Selectable().Grow(1).FontFeatures("tnum")
+		},
 	})
 }
 

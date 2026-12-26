@@ -42,6 +42,7 @@ import com.github.echoping07.kemaolife.data.THEME_COLOR_CUSTOM
 import com.github.echoping07.kemaolife.data.TenSkillsCache
 import com.github.echoping07.kemaolife.data.TenSkillsReport
 import com.github.echoping07.kemaolife.data.BottomBarStyle
+import com.github.echoping07.kemaolife.data.ThemePaletteStyle
 import com.github.echoping07.kemaolife.data.ThemePreferences
 import com.github.echoping07.kemaolife.data.ThemeSettings
 import com.github.echoping07.kemaolife.data.UiStyle
@@ -3014,6 +3015,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setUiStyle(value: UiStyle) = updateThemeSettings { it.copy(uiStyle = value) }
 
+    fun setPaletteStyle(value: ThemePaletteStyle) = updateThemeSettings { it.copy(paletteStyle = value) }
+
     fun setFloatingBottomBar(value: Boolean) = updateThemeSettings { it.copy(floatingBottomBar = value) }
 
     fun setMiuixBlurEnabled(value: Boolean) = updateThemeSettings { it.copy(miuixBlurEnabled = value) }
@@ -3318,6 +3321,7 @@ data class AppState(
     val dynamicColor: Boolean get() = theme.dynamicColor
     val amoled: Boolean get() = theme.amoled
     val uiStyle: UiStyle get() = theme.uiStyle
+    val paletteStyle: ThemePaletteStyle get() = theme.paletteStyle
     val bottomBarStyle: BottomBarStyle get() = theme.bottomBarStyle
     val floatingBottomBar: Boolean get() = theme.floatingBottomBar
     val miuixBlurEnabled: Boolean get() = theme.miuixBlurEnabled

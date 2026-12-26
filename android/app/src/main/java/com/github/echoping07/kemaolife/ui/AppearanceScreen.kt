@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.echoping07.kemaolife.data.THEME_COLOR_CUSTOM
+import com.github.echoping07.kemaolife.data.ThemePaletteStyle
 import com.github.echoping07.kemaolife.data.UiStyle
 import com.github.echoping07.kemaolife.data.formatThemeColorHex
 import com.github.echoping07.kemaolife.data.isDarkTheme
@@ -68,6 +69,20 @@ private val UiStyleSegmentLabels = listOf(
     AppearanceText.UiStyleMiuix,
 )
 
+private val PaletteStyleOptions = listOf(
+    ThemePaletteStyle.TONAL_SPOT,
+    ThemePaletteStyle.EXPRESSIVE,
+    ThemePaletteStyle.VIBRANT,
+    ThemePaletteStyle.NEUTRAL,
+)
+
+private val PaletteStyleSegmentLabels = listOf(
+    AppearanceText.PaletteStyleTonalSpot,
+    AppearanceText.PaletteStyleExpressive,
+    AppearanceText.PaletteStyleVibrant,
+    AppearanceText.PaletteStyleNeutral,
+)
+
 /**
  * 外观设置页内容（滚动与折叠顶栏由外层 `StyleCollapsingScaffold` 统一承载）：
  * - 分组 1「风格与导航」：界面风格（底栏风格随界面风格联动）、悬浮底栏、底栏文字标签、条件显示的顶底栏模糊；
@@ -91,6 +106,7 @@ internal fun AppearanceScreen(state: AppState, viewModel: AppViewModel) {
     CustomColorSheet(
         show = showCustomColorSheet,
         initialColor = state.customThemeColor,
+        paletteStyle = state.paletteStyle,
         dark = dark,
         amoled = state.amoled,
         dynamicColorActive = dynamicActive,
@@ -199,7 +215,25 @@ internal fun AppearanceScreen(state: AppState, viewModel: AppViewModel) {
         // ---- 分组 3：主题色 ----
         StyleSectionHeader(title = AppearanceText.ThemeColors)
         StyleGroupCard {
-            StyleGroupItem(position = GroupPosition.FIRST, modifier = Modifier.fillMaxWidth()) {
+            val showPaletteStyle = state.uiStyle == UiStyle.M3E
+            if (showPaletteStyle) {
+                val selectedPaletteIndex = PaletteStyleOptions.indexOf(state.paletteStyle).coerceAtLeast(0)
+                AppearanceSegmentedItem(
+                    title = AppearanceText.PaletteStyleTitle,
+                    summary = null,
+                    options = PaletteStyleSegmentLabels,
+                    selectedIndex = selectedPaletteIndex,
+                    onSelectedIndexChange = { index ->
+                        PaletteStyleOptions.getOrNull(index)?.let(viewModel::setPaletteStyle)
+                    },
+                    position = GroupPosition.FIRST,
+                )
+            }
+
+            StyleGroupItem(
+                position = if (showPaletteStyle) GroupPosition.MIDDLE else GroupPosition.FIRST,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 val horizontalPadding = if (uiStyle == UiStyle.MIUIX) 16.dp else 20.dp
                 Column(modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 18.dp)) {
                     val summaryText = if (dynamicActive) {
@@ -231,6 +265,7 @@ internal fun AppearanceScreen(state: AppState, viewModel: AppViewModel) {
                             rowThemes.forEach { theme ->
                                 ThemeDonutWheel(
                                     theme = theme,
+                                    paletteStyle = state.paletteStyle,
                                     selected = activeTheme == theme.name,
                                     dark = dark,
                                     modifier = Modifier.weight(1f),
@@ -244,8 +279,12 @@ internal fun AppearanceScreen(state: AppState, viewModel: AppViewModel) {
             }
 
             val customHex = formatThemeColorHex(state.customThemeColor)
-            val customPreviewScheme = remember(state.customThemeColor, dark) {
-                customColorScheme(state.customThemeColor, dark)
+            val customPreviewScheme = remember(state.customThemeColor, state.paletteStyle, dark) {
+                customColorScheme(
+                    seedArgb = state.customThemeColor,
+                    dark = dark,
+                    paletteStyle = state.paletteStyle,
+                )
             }
             val customSummary = when {
                 customSelected && dynamicActive -> AppearanceText.customThemePendingSummary(customHex)
@@ -275,7 +314,7 @@ internal fun AppearanceScreen(state: AppState, viewModel: AppViewModel) {
 @Composable
 private fun AppearanceSegmentedItem(
     title: String,
-    summary: String,
+    summary: String?,
     options: List<String>,
     selectedIndex: Int,
     onSelectedIndexChange: (Int) -> Unit,
@@ -293,12 +332,14 @@ private fun AppearanceSegmentedItem(
                     style = MiuixTheme.textStyles.headline1,
                     color = MiuixTheme.colorScheme.onBackground,
                 )
-                MiuixText(
-                    text = summary,
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
+                if (!summary.isNullOrEmpty()) {
+                    MiuixText(
+                        text = summary,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 StyleSegmentedControl(
                     options = options,
@@ -321,12 +362,14 @@ private fun AppearanceSegmentedItem(
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Text(
-                        text = summary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 3.dp),
-                    )
+                    if (!summary.isNullOrEmpty()) {
+                        Text(
+                            text = summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    }
                     Spacer(Modifier.height(12.dp))
                     StyleSegmentedControl(
                         options = options,
@@ -397,7 +440,7 @@ internal fun ThemePaletteDonut(
             drawCircle(color = scheme.primary, radius = innerRadius * 0.88f)
         }
         if (selected) {
-            val tint = if (dark) Color(0xFF17191C) else Color.White
+            val tint = scheme.onPrimary
             when (uiStyle) {
                 UiStyle.MIUIX -> MiuixIcon(
                     imageVector = TabIcons.Check,
@@ -421,13 +464,16 @@ internal fun ThemePaletteDonut(
 @Composable
 private fun ThemeDonutWheel(
     theme: AppThemeColor,
+    paletteStyle: ThemePaletteStyle,
     selected: Boolean,
     dark: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uiStyle = LocalUiStyle.current
-    val preview = remember(theme, dark) { theme.previewColorScheme(dark) }
+    val preview = remember(theme, paletteStyle, dark) {
+        theme.previewColorScheme(dark = dark, paletteStyle = paletteStyle)
+    }
     val motionEnabled = animationsEnabled()
 
     when (uiStyle) {
