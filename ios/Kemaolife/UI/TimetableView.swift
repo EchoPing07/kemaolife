@@ -7,6 +7,7 @@ private enum TimetableMetrics {
     static let weekStripHeight: CGFloat = 52
     static let gutterWidth: CGFloat = 26
     static let gridEndPadding: CGFloat = 8
+    static let tabBarClearance: CGFloat = 96
     static let weekdays = ["一", "二", "三", "四", "五", "六", "日"]
 }
 
@@ -43,12 +44,14 @@ struct TimetableView: View {
                         }
                     }
                     .tabViewStyle(.page(indexDisplayMode: .never))
+                    .ignoresSafeArea(edges: .bottom)
                 } else {
                     ContentUnavailableView("还没有课表", systemImage: "calendar", description: Text("到设置里填写教务账号后刷新一次。"))
                 }
             }
             .background(Color(.systemBackground))
             .toolbar(.hidden, for: .navigationBar)
+            .ignoresSafeArea(edges: .bottom)
             .sheet(item: $selected) { entry in
                 CourseDetailSheet(entry: entry)
             }
@@ -282,8 +285,9 @@ struct WeekGrid: View {
                 }
             }
             .padding(.trailing, TimetableMetrics.gridEndPadding)
-            .padding(.bottom, 72)
+            .padding(.bottom, TimetableMetrics.tabBarClearance)
         }
+        .ignoresSafeArea(edges: .bottom)
     }
 }
 
