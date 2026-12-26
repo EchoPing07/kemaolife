@@ -101,7 +101,7 @@ Kotlin + Compose 原生 App，给人「随手看」：四个 tab（**课表 / �
 - **外观**：
   - **风格与导航**：「界面风格」（`MD3 Expressive` / `Miuix`，默认 `MD3 Expressive`），底栏风格自动随界面风格切换，不可单独设置；「悬浮底栏」（默认开启悬浮胶囊，关闭切回贴底导航）；「底栏文字标签」默认开启，关闭切为纯图标形态并保留无障碍标签；「顶底栏模糊」默认开启（仅在界面风格选用 Miuix 时显示），仅在支持 `RuntimeShader` 的 Android 13+ 生效，Android 7–12 保持可见置灰并自动降级为不透明表面。
   - **显示与色彩**：Android 12+ 莫奈动态取色默认开启，不支持的设备沿用预设主题；AMOLED 开关可随时设置，纯黑背景只在深色界面生效（Miuix 与 MD3E 均同步覆写纯黑与深色容器阶梯）；系统状态栏与导航栏图标随解析后的实际深浅色实时同步。
-  - **主题色**：预设取 AOSP ThemePicker 的 8 个基础色，同时支持「自定义主题色」（底部选色弹层支持 HSV 色板、色相滑条、推荐色与 `#RRGGBB` / `#RGB` 输入，应用时如莫奈动态取色处于开启状态则自动关闭使其立即生效）。偏好本机持久化，历史废弃键（如 `continuous_corners`、`bottom_bar_ui_style`）静默忽略，不做旧偏好迁移。
+  - **主题色**：MD3 Expressive 风格支持选择「配色风格」（`标准` `Tonal Spot` 默认 / `灵动` `Expressive` / `鲜活` `Vibrant` / `柔和` `Neutral`），统一由官方 Material Color Utilities（HCT + 2025 规范）作用于莫奈取色、8 组预设主题色（默认蓝色；单色始终走纯黑白灰 `Monochrome`）与「自定义主题色」；MD3E 浅色采用纯白悬浮分组卡 + 浅淡主题色画布，深色采用带微弱主题色温的深色表面阶梯（AMOLED 模式压至纯黑画布）。「自定义主题色」底部选色弹层支持 HSV 色板、色相滑条、推荐色与 `#RRGGBB` / `#RGB` 输入，应用时如莫奈动态取色处于开启状态则自动关闭使其立即生效。偏好本机持久化，历史废弃键（如 `continuous_corners`、`bottom_bar_ui_style`）静默忽略，不做旧偏好迁移。
 - **日志**：请求记录开关默认关闭，下方列出已记录的请求，点条目看完整详情，右上角支持经系统文件选择器（SAF）将当前全部请求打包保存为 zip 压缩包或清空。记录只存 Go 进程内存、按原始字节保留报文，隐私边界见 [privacy.md §7](privacy.md)。
 - **交流**：点击走 QQ 官方「一键加群」发起加群申请（`mqqopensdkapi://bizAgent/qm/qr?url=<percent-encoded 内层 url>`，内层为官方生成的 `http://qm.qq.com/cgi-bin/qm/qr?...&k=<key>`，原样保留官方参数）；QQ 未安装或无接收者时回落 README 同一加群短链，均失败才本机提示。群号与 key 都是公开分发信息，链接不拼任何本机数据；key 按群生成，换群必须改常量并发版。
 - **分享**：经系统分享面板发送固定三行纯文本（`KeMao Life · 科贸生活` / `官网：https://echoping07.github.io/kemaolife/` / `项目地址：https://github.com/EchoPing07/kemaolife`），不含任何查询结果 / 凭据 / 日志 / 接入详情，不联网。

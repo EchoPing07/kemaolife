@@ -38,7 +38,12 @@ internal object AppearanceText {
     const val AmoledInactiveSummary = "可随时开启，纯黑背景仅在深色界面生效"
 
     const val ThemeColors = "主题色"
-    const val PresetThemesSummary = "AOSP 基础色，点选后立即应用"
+    const val PaletteStyleTitle = "配色风格"
+    const val PaletteStyleExpressive = "灵动"
+    const val PaletteStyleTonalSpot = "标准"
+    const val PaletteStyleVibrant = "鲜活"
+    const val PaletteStyleNeutral = "柔和"
+    const val PresetThemesSummary = "点选后立即应用；单色预设始终保持纯黑白灰"
     const val PresetThemesDynamicSummary = "莫奈取色已开启；所选主题色将在关闭取色后应用"
 
     const val CustomThemeColor = "自定义主题色"

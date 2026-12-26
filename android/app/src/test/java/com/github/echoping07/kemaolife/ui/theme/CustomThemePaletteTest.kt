@@ -6,9 +6,12 @@ import com.github.echoping07.kemaolife.data.THEME_COLOR_CUSTOM
 import com.github.echoping07.kemaolife.data.THEME_MODE_DARK
 import com.github.echoping07.kemaolife.data.THEME_MODE_LIGHT
 import com.github.echoping07.kemaolife.data.THEME_MODE_SYSTEM
+import com.github.echoping07.kemaolife.data.ThemePaletteStyle
 import com.github.echoping07.kemaolife.data.ThemeSettings
 import com.github.echoping07.kemaolife.data.UiStyle
+import com.materialkolor.hct.Hct
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,7 +44,7 @@ class CustomThemePaletteTest {
     }
 
     @Test
-    fun generatedPalettesMeetReadableContrastAcrossExtremeSeeds() {
+    fun generatedPalettesMeetReadableContrastAcrossExtremeSeedsAndStyles() {
         val seeds =
             listOf(
                 0xFFFFFF00.toInt(), // 纯黄（高明度难色）
@@ -55,120 +58,235 @@ class CustomThemePaletteTest {
                 0xFFFFFFFF.toInt(), // 纯白
                 0xFF808080.toInt(), // 中灰
             )
-        seeds.forEach { seed ->
-            val light = CustomThemePalette.generate(seed, dark = false)
-            assertTrue(
-                "light primary/onPrimary contrast for ${seed.toHex()}",
-                CustomThemePalette.contrastRatio(light.primary, light.onPrimary) >= 4.5,
-            )
-            assertTrue(
-                "light primaryContainer/onPrimaryContainer contrast for ${seed.toHex()}",
-                CustomThemePalette.contrastRatio(light.primaryContainer, light.onPrimaryContainer) >= 7.0,
-            )
-            assertTrue(
-                "light secondary/onSecondary contrast for ${seed.toHex()}",
-                CustomThemePalette.contrastRatio(light.secondary, light.onSecondary) >= 4.5,
-            )
-            assertTrue(
-                "light tertiary/onTertiary contrast for ${seed.toHex()}",
-                CustomThemePalette.contrastRatio(light.tertiary, light.onTertiary) >= 4.5,
-            )
-
-            val dark = CustomThemePalette.generate(seed, dark = true)
-            assertTrue(
-                "dark primary/onPrimary contrast for ${seed.toHex()}",
-                CustomThemePalette.contrastRatio(dark.primary, dark.onPrimary) >= 4.5,
-            )
-            assertTrue(
-                "dark primaryContainer/onPrimaryContainer contrast for ${seed.toHex()}",
-                CustomThemePalette.contrastRatio(dark.primaryContainer, dark.onPrimaryContainer) >= 4.5,
-            )
-            assertTrue(
-                "dark primary visible on dark surface for ${seed.toHex()}",
-                CustomThemePalette.contrastRatio(dark.primary, 0xFF0F1113.toInt()) >= 7.0,
-            )
+        for (style in ThemePaletteStyle.entries) {
+            for (seed in seeds) {
+                for (dark in listOf(false, true)) {
+                    val scheme = CustomThemePalette.buildColorScheme(
+                        seedArgb = seed,
+                        paletteStyle = style,
+                        dark = dark,
+                    )
+                    val tag = "seed=${seed.toHex()} style=$style dark=$dark"
+                    assertTrue(
+                        "primary/onPrimary contrast ($tag)",
+                        CustomThemePalette.contrastRatio(scheme.primary.toArgb(), scheme.onPrimary.toArgb()) >= 4.5,
+                    )
+                    assertTrue(
+                        "primaryContainer/onPrimaryContainer contrast ($tag)",
+                        CustomThemePalette.contrastRatio(
+                            scheme.primaryContainer.toArgb(),
+                            scheme.onPrimaryContainer.toArgb(),
+                        ) >= 4.5,
+                    )
+                    assertTrue(
+                        "secondary/onSecondary contrast ($tag)",
+                        CustomThemePalette.contrastRatio(
+                            scheme.secondary.toArgb(),
+                            scheme.onSecondary.toArgb(),
+                        ) >= 4.5,
+                    )
+                    assertTrue(
+                        "secondaryContainer/onSecondaryContainer contrast ($tag)",
+                        CustomThemePalette.contrastRatio(
+                            scheme.secondaryContainer.toArgb(),
+                            scheme.onSecondaryContainer.toArgb(),
+                        ) >= 4.5,
+                    )
+                    assertTrue(
+                        "tertiary/onTertiary contrast ($tag)",
+                        CustomThemePalette.contrastRatio(scheme.tertiary.toArgb(), scheme.onTertiary.toArgb()) >= 4.5,
+                    )
+                    assertTrue(
+                        "tertiaryContainer/onTertiaryContainer contrast ($tag)",
+                        CustomThemePalette.contrastRatio(
+                            scheme.tertiaryContainer.toArgb(),
+                            scheme.onTertiaryContainer.toArgb(),
+                        ) >= 4.5,
+                    )
+                    assertTrue(
+                        "surface/onSurface contrast ($tag)",
+                        CustomThemePalette.contrastRatio(scheme.surface.toArgb(), scheme.onSurface.toArgb()) >= 7.0,
+                    )
+                }
+            }
         }
+    }
+
+    @Test
+    fun monochromaticPresetStaysTrulyAchromaticAcrossAllStylesAndModes() {
+        for (style in ThemePaletteStyle.entries) {
+            for (dark in listOf(false, true)) {
+                val scheme = AppThemeColor.MONOCHROMATIC.previewColorScheme(
+                    dark = dark,
+                    paletteStyle = style,
+                )
+                val roles = listOf(
+                    scheme.primary,
+                    scheme.primaryContainer,
+                    scheme.secondary,
+                    scheme.secondaryContainer,
+                    scheme.tertiary,
+                    scheme.tertiaryContainer,
+                    scheme.surface,
+                    scheme.surfaceContainer,
+                    scheme.surfaceContainerHigh,
+                    scheme.primaryFixed,
+                    scheme.inversePrimary,
+                )
+                roles.forEach { color ->
+                    val argb = color.toArgb()
+                    val sat = CustomThemePalette.rgbToHsl(argb).saturation
+                    assertTrue(
+                        "monochromatic role should be pure gray (style=$style dark=$dark got=${argb.toHex()} sat=$sat)",
+                        sat < 0.02f,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun allEightPresetsPopulateAllRolesWithoutLeakingDefaultPurple() {
+        val defaultLightPrimary = 0xFF6750A4.toInt()
+        val defaultDarkPrimary = 0xFFD0BCFF.toInt()
+        val nonPurplePresets = AppThemeColor.entries.filter { it != AppThemeColor.PURPLE }
+        for (preset in nonPurplePresets) {
+            for (style in ThemePaletteStyle.entries) {
+                for (dark in listOf(false, true)) {
+                    val scheme = preset.previewColorScheme(dark = dark, paletteStyle = style)
+                    assertNotEquals(
+                        "surfaceTint leaked default light purple ($preset/$style/dark=$dark)",
+                        defaultLightPrimary,
+                        scheme.surfaceTint.toArgb(),
+                    )
+                    assertNotEquals(
+                        "surfaceTint leaked default dark purple ($preset/$style/dark=$dark)",
+                        defaultDarkPrimary,
+                        scheme.surfaceTint.toArgb(),
+                    )
+                    assertNotEquals(
+                        "inversePrimary leaked default purple ($preset/$style/dark=$dark)",
+                        defaultLightPrimary,
+                        scheme.inversePrimary.toArgb(),
+                    )
+                    assertNotEquals(
+                        "inversePrimary leaked default dark purple ($preset/$style/dark=$dark)",
+                        defaultDarkPrimary,
+                        scheme.inversePrimary.toArgb(),
+                    )
+                    assertNotEquals(
+                        "primaryFixedDim leaked default purple ($preset/$style/dark=$dark)",
+                        defaultDarkPrimary,
+                        scheme.primaryFixedDim.toArgb(),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun lightModeKeepsFloatingWhiteCardsOnFaintTintedSurfaceLadder() {
+        for (style in ThemePaletteStyle.entries) {
+            for (preset in AppThemeColor.entries) {
+                val scheme = preset.previewColorScheme(dark = false, paletteStyle = style)
+                assertEquals("card container must stay pure white ($preset/$style)", Color.White, scheme.surfaceContainerLow)
+                assertEquals(Color.White, scheme.surfaceContainerLowest)
+
+                val pageTone = tone(scheme.surface.toArgb())
+                val containerTone = tone(scheme.surfaceContainer.toArgb())
+                val highTone = tone(scheme.surfaceContainerHigh.toArgb())
+                val highestTone = tone(scheme.surfaceContainerHighest.toArgb())
+                assertEquals("page canvas tone ($preset/$style)", 96f, pageTone, 1.0f)
+                assertTrue(
+                    "surface ($pageTone) > surfaceContainer ($containerTone) ($preset/$style)",
+                    pageTone > containerTone,
+                )
+                assertTrue(
+                    "surfaceContainer ($containerTone) > high ($highTone) ($preset/$style)",
+                    containerTone > highTone,
+                )
+                assertTrue(
+                    "high ($highTone) > highest ($highestTone) ($preset/$style)",
+                    highTone > highestTone,
+                )
+
+                val pageArgb = scheme.surface.toArgb()
+                if (preset == AppThemeColor.MONOCHROMATIC) {
+                    val sat = CustomThemePalette.rgbToHsl(pageArgb).saturation
+                    assertTrue("monochromatic surface should be pure gray (got sat=$sat ${pageArgb.toHex()})", sat < 0.02f)
+                } else {
+                    // 官方 HCT 浅淡主题色底：色度严格控制在柔和区间，既有呼吸感又绝不发浓发累。
+                    val pageChroma = Hct.fromInt(pageArgb).chroma
+                    assertTrue(
+                        "surface chroma should stay subtle for $preset/$style (got $pageChroma ${pageArgb.toHex()})",
+                        pageChroma in 0.5..11.0,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun paletteStylesProduceDistinctSchemesForChromaticPreset() {
+        val schemes = ThemePaletteStyle.entries.map { style ->
+            AppThemeColor.BLUE.previewColorScheme(dark = false, paletteStyle = style)
+        }
+        assertEquals(
+            "all four palette styles should generate distinct schemes",
+            ThemePaletteStyle.entries.size,
+            schemes.toSet().size,
+        )
+        // Neutral 风格背景色度应明显低于 Vibrant / Expressive。
+        val neutralChroma = Hct.fromInt(
+            AppThemeColor.BLUE.previewColorScheme(dark = false, paletteStyle = ThemePaletteStyle.NEUTRAL).surface.toArgb(),
+        ).chroma
+        val expressiveChroma = Hct.fromInt(
+            AppThemeColor.BLUE.previewColorScheme(dark = false, paletteStyle = ThemePaletteStyle.EXPRESSIVE).surface.toArgb(),
+        ).chroma
+        assertTrue(
+            "neutral surface chroma ($neutralChroma) should stay subtler than expressive ($expressiveChroma)",
+            neutralChroma < expressiveChroma,
+        )
+    }
+
+    @Test
+    fun amoledDarkModeUsesPureBlackCanvasWithElevatedCards() {
+        val scheme = AppThemeColor.BLUE.previewColorScheme(
+            dark = true,
+            paletteStyle = ThemePaletteStyle.EXPRESSIVE,
+            amoled = true,
+        )
+        assertEquals(Color.Black, scheme.background)
+        assertEquals(Color.Black, scheme.surface)
+        assertEquals(Color.Black, scheme.surfaceContainerLowest)
+        assertTrue(
+            "amoled card should sit above pure black surface",
+            tone(scheme.surfaceContainerLow.toArgb()) > tone(scheme.surface.toArgb()),
+        )
+        assertTrue(
+            "amoled container ladder should be ascending",
+            tone(scheme.surfaceContainer.toArgb()) > tone(scheme.surfaceContainerLow.toArgb()) &&
+                tone(scheme.surfaceContainerHigh.toArgb()) > tone(scheme.surfaceContainer.toArgb()) &&
+                tone(scheme.surfaceContainerHighest.toArgb()) > tone(scheme.surfaceContainerHigh.toArgb()),
+        )
     }
 
     @Test
     fun chromaticSeedPreservesHueAndAchromaticSeedStaysNeutral() {
-        val tealLight = CustomThemePalette.generate(0xFF26A69A.toInt(), dark = false)
-        val seedHue = CustomThemePalette.rgbToHsl(0xFF26A69A.toInt()).hue
-        val primaryHue = CustomThemePalette.rgbToHsl(tealLight.primary).hue
-        assertTrue("hue drift too large: $seedHue vs $primaryHue", hueDistance(seedHue, primaryHue) < 8f)
+        val tealLight = CustomThemePalette.generate(
+            0xFF26A69A.toInt(),
+            dark = false,
+            paletteStyle = ThemePaletteStyle.TONAL_SPOT,
+        )
+        val seedHue = Hct.fromInt(0xFF26A69A.toInt()).hue
+        val primaryHue = Hct.fromInt(tealLight.primary).hue
+        assertTrue("hue drift too large: $seedHue vs $primaryHue", hueDistance(seedHue.toFloat(), primaryHue.toFloat()) < 15f)
 
         val grayLight = CustomThemePalette.generate(0xFF777777.toInt(), dark = false)
-        val grayPrimaryHsl = CustomThemePalette.rgbToHsl(grayLight.primary)
-        assertTrue("gray seed should produce neutral primary", grayPrimaryHsl.saturation < 0.05f)
-    }
-
-    @Test
-    fun lightPageSurfaceKeepsWhiteCardDistinct() {
-        val brightCard = CustomThemePalette.colorAtTone(0f, 0f, LightSurfaceBrightTone)
-        listOf(0xFF26A69A.toInt(), 0xFFFFFF00.toInt(), 0xFF0000FF.toInt(), 0xFF000000.toInt()).forEach { seed ->
-            val palette = CustomThemePalette.generate(seed, dark = false)
-            val cardRatio = CustomThemePalette.contrastRatio(brightCard, palette.surfacePage)
-            // 画布 = 97（#F6F6F6），纯白卡 = 100（#FFFFFF），底栏 = 94（#EEEEEE）。
-            assertTrue("white card should stand out from page surface (got $cardRatio)", cardRatio in 1.06..1.12)
-            assertTrue(
-                "navigation container should sit cleanly below page surface",
-                CustomThemePalette.contrastRatio(palette.surfacePage, palette.surfaceContainer) >= 1.05,
-            )
-        }
-    }
-
-    @Test
-    fun lightSurfaceLadderKeepsPillBelowBars() {
-        // 纯无彩清透阶梯：page(97) > surfaceContainer(94) > high(92) > highest(90) > pill(88) > selectedText(40)。
-        listOf(0xFFD98F93.toInt(), 0xFF8FCE71.toInt(), 0xFF71A9DB.toInt()).forEach { seed ->
-            val palette = CustomThemePalette.generate(seed, dark = false)
-            val pageTone = tone(palette.surfacePage)
-            val containerTone = tone(palette.surfaceContainer)
-            val highTone = tone(palette.surfaceHigh)
-            val pillTone = tone(palette.secondaryContainer)
-            val selectedTextTone = tone(palette.secondary)
-            assertTrue("page ($pageTone) must be brighter than container ($containerTone)", pageTone > containerTone)
-            assertTrue(
-                "container ($containerTone) must be brighter than high ($highTone)",
-                containerTone > highTone,
-            )
-            assertTrue("high ($highTone) must be brighter than pill ($pillTone)", highTone > pillTone)
-            assertTrue("selected text ($selectedTextTone) must stay below pill ($pillTone)", selectedTextTone < pillTone)
-            assertTrue(
-                "selected label must stay readable on the pill",
-                CustomThemePalette.contrastRatio(palette.secondary, palette.secondaryContainer) >= 4.5,
-            )
-        }
-    }
-
-    @Test
-    fun lightSurfacesStayPureAchromaticAcrossSeeds() {
-        listOf(
-            0xFFD98F93.toInt(),
-            0xFFD99A56.toInt(),
-            0xFF8FCE71.toInt(),
-            0xFF71A9DB.toInt(),
-        ).forEach { seed ->
-            val palette = CustomThemePalette.generate(seed, dark = false)
-            listOf(
-                palette.surfacePage,
-                palette.surfaceContainer,
-                palette.surfaceHigh,
-                palette.surfaceHighest,
-            ).forEach { argb ->
-                val hsl = CustomThemePalette.rgbToHsl(argb)
-                assertEquals(
-                    "surface should be pure achromatic for ${seed.toHex()} (got ${argb.toHex()})",
-                    0f,
-                    hsl.saturation,
-                    0f,
-                )
-            }
-            assertEquals(97f, tone(palette.surfacePage), 0.6f)
-            assertEquals(94f, tone(palette.surfaceContainer), 0.6f)
-            assertEquals(92f, tone(palette.surfaceHigh), 0.6f)
-            assertEquals(90f, tone(palette.surfaceHighest), 0.6f)
-        }
+        assertTrue(
+            "gray seed should produce neutral primary (got ${grayLight.primary.toHex()})",
+            CustomThemePalette.rgbToHsl(grayLight.primary).saturation < 0.02f,
+        )
     }
 
     @Test
@@ -211,7 +329,7 @@ class CustomThemePaletteTest {
     }
 
     @Test
-    fun miuixMonochromaticUsesStaticModeWithoutYellowSeed() {
+    fun miuixMonochromaticUsesStaticModeWithoutColoredKey() {
         val lightSpec =
             resolveMiuixThemeSpec(
                 ThemeSettings(themeColor = "MONOCHROMATIC", themeMode = THEME_MODE_LIGHT, dynamicColor = false),

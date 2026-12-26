@@ -74,6 +74,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.github.echoping07.kemaolife.data.DEFAULT_PALETTE_STYLE
+import com.github.echoping07.kemaolife.data.ThemePaletteStyle
 import com.github.echoping07.kemaolife.data.UiStyle
 import com.github.echoping07.kemaolife.data.formatThemeColorHex
 import com.github.echoping07.kemaolife.data.normalizeCustomThemeColor
@@ -164,6 +166,7 @@ private val HexInputTransformation = InputTransformation {
 internal fun CustomColorSheet(
     show: Boolean,
     initialColor: Int,
+    paletteStyle: ThemePaletteStyle = DEFAULT_PALETTE_STYLE,
     dark: Boolean,
     amoled: Boolean,
     dynamicColorActive: Boolean,
@@ -264,8 +267,13 @@ internal fun CustomColorSheet(
         }
     }
 
-    val previewScheme = remember(selectedArgb, dark, amoled) {
-        customColorScheme(selectedArgb, dark = dark, amoled = amoled)
+    val previewScheme = remember(selectedArgb, paletteStyle, dark, amoled) {
+        customColorScheme(
+            seedArgb = selectedArgb,
+            dark = dark,
+            paletteStyle = paletteStyle,
+            amoled = amoled,
+        )
     }
 
     val guardedDismissFinished: () -> Unit = {

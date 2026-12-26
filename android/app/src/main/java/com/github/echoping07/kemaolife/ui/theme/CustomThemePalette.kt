@@ -1,6 +1,19 @@
 package com.github.echoping07.kemaolife.ui.theme
 
+import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.graphics.Color
+import com.github.echoping07.kemaolife.data.DEFAULT_PALETTE_STYLE
+import com.github.echoping07.kemaolife.data.ThemePaletteStyle
 import com.github.echoping07.kemaolife.data.normalizeCustomThemeColor
+import com.materialkolor.dynamiccolor.ColorSpec
+import com.materialkolor.dynamiccolor.DynamicScheme
+import com.materialkolor.hct.Hct
+import com.materialkolor.palettes.TonalPalette
+import com.materialkolor.scheme.SchemeExpressive
+import com.materialkolor.scheme.SchemeMonochrome
+import com.materialkolor.scheme.SchemeNeutral
+import com.materialkolor.scheme.SchemeTonalSpot
+import com.materialkolor.scheme.SchemeVibrant
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -18,11 +31,7 @@ internal data class HsvColor(
 )
 
 /**
- * 自定义主题色派生出的色板（纯 ARGB Int，不依赖 Android framework 以便 JVM 单测覆盖）。
- *
- * 与 8 个 AOSP 预设保持同一套页面明暗层级：浅色页面底色固定 HSL 明度 0.91，
- * 白卡（pure white）作为唯一亮面；各强调色角色按 CIE L* 相对亮度（Tone）二分求解，
- * 保证任意色相（含高明度黄 / 绿与极暗蓝 / 紫）在浅色与深色下都满足可读对比度。
+ * 种子色经官方 HCT 算法派生出的核心色板（纯 ARGB Int，不依赖 Android framework 以便 JVM 单测覆盖）。
  */
 internal data class CustomPaletteColors(
     val primary: Int,
@@ -44,12 +53,7 @@ internal data class CustomPaletteColors(
 )
 
 /**
- * 浅色表面与强调色的 tone 阶梯（纯无彩 `saturation = 0`，清透浅灰底 + 纯白卡片）。
- *
- * - 卡片 / 分组 / 弹层：`surfaceBright = surfaceContainerLow = 100`（纯白 `#FFFFFF`，相对页面约 1.08:1）；
- * - 画布 / 顶栏初始态：`background = surface = 97`（`#F6F6F6`，清透浅灰不发闷）；
- * - 底栏 / 顶栏滚动态：`surfaceContainer = 94`（`#EEEEEE`）；
- * - 次级内嵌胶囊与药丸：`surfaceContainerHigh(92) > surfaceContainerHighest(90) > secondaryContainer(88)`。
+ * Miuix 浅色纯无彩表面色阶（保留给 Miuix 侧使用，MD3E 走 HCT 中性表面）。
  */
 internal const val LightSurfaceBrightTone = 100f
 internal const val LightSurfacePageTone = 97f
@@ -57,13 +61,21 @@ internal const val LightSurfaceContainerTone = 94f
 internal const val LightSurfaceHighTone = 92f
 internal const val LightSurfaceHighestTone = 90f
 
-/** 纯无彩灰白表面：饱和度置 0，完全去除色相偏向。 */
+/** 纯无彩灰白表面：饱和度置 0，仅用于 Miuix 浅色清透覆写。 */
 internal const val NeutralSurfaceSaturation = 0f
 
-/** 浅色药丸（`secondaryContainer`）：tone 88，在底栏（94）上对比清晰，高于选中文字 40。 */
-internal const val LightAccentContainerTone = 88f
-internal const val LightAccentTone = 40f
-internal const val LightOnAccentTone = 10f
+/**
+ * MD3E 浅色页面画布 tone（取自官方 HCT `neutralPalette`）：
+ * 纯白悬浮卡片（`surfaceContainerLow = 100`）落在浅淡主题色画布（`96`）之上，
+ * 下方顺接底栏 / 顶栏滚动态（`94`）与内嵌次级容器（`92 / 90`），既清透耐看又保留主题氛围。
+ */
+internal const val LightM3ECanvasTone = 96
+
+/**
+ * 大面积页面表面的中性色色度上限：保留各风格官方 `neutralPalette.hue` 与所有强调色 100% 的
+ * SPEC_2025 表现力输出，仅避免 Expressive/Vibrant 在 SPEC_2025 下将全屏底色推高到 16~18 色度导致久看眼累。
+ */
+private const val MaxM3ESurfaceNeutralChroma = 8.0
 
 internal object CustomThemePalette {
     fun rgbToHsl(argb: Int): HslColor {
@@ -155,7 +167,7 @@ internal object CustomThemePalette {
 
     /**
      * 固定色相与饱和度，通过二分搜索 HSL 明度使输出命中目标 Tone 的相对亮度。
-     * 相对亮度对 HSL lightness 严格单调递增，16 次迭代即可稳定收敛到 8-bit 精度。
+     * 保留给 Miuix 纯无彩浅色表面常量计算。
      */
     fun colorAtTone(
         hue: Float,
@@ -175,73 +187,190 @@ internal object CustomThemePalette {
         return hslToRgb(hue, saturation, (low + high) * 0.5f)
     }
 
-    /** 从任意用户种子色派生完整的 M3 强调色与浅色页面表面色阶。 */
+    /**
+     * 基于官方 Material Color Utilities（HCT + M3E 2025 规范）构造完整 [DynamicScheme]。
+     *
+     * 近无彩种子（纯黑 / 纯白 / 灰）与显式单色预设统一走 `SchemeMonochrome`，
+     * 避免低色度色相噪声在 Expressive / Vibrant 变体中被放大成意外彩色。
+     */
+    internal fun buildDynamicScheme(
+        seedArgb: Int,
+        paletteStyle: ThemePaletteStyle = DEFAULT_PALETTE_STYLE,
+        dark: Boolean,
+        forceMonochrome: Boolean = false,
+    ): DynamicScheme {
+        val normalized = normalizeCustomThemeColor(seedArgb)
+        val hct = Hct.fromInt(normalized)
+        val useMonochrome = forceMonochrome || hct.chroma < 4.0 || hct.tone < 3.0 || hct.tone > 97.0
+        if (useMonochrome) {
+            return SchemeMonochrome(
+                sourceColorHct = hct,
+                isDark = dark,
+                contrastLevel = 0.0,
+                specVersion = ColorSpec.SpecVersion.SPEC_2025,
+            )
+        }
+        return when (paletteStyle) {
+            ThemePaletteStyle.EXPRESSIVE -> SchemeExpressive(
+                sourceColorHct = hct,
+                isDark = dark,
+                contrastLevel = 0.0,
+                specVersion = ColorSpec.SpecVersion.SPEC_2025,
+            )
+
+            ThemePaletteStyle.TONAL_SPOT -> SchemeTonalSpot(
+                sourceColorHct = hct,
+                isDark = dark,
+                contrastLevel = 0.0,
+                specVersion = ColorSpec.SpecVersion.SPEC_2025,
+            )
+
+            ThemePaletteStyle.VIBRANT -> SchemeVibrant(
+                sourceColorHct = hct,
+                isDark = dark,
+                contrastLevel = 0.0,
+                specVersion = ColorSpec.SpecVersion.SPEC_2025,
+            )
+
+            ThemePaletteStyle.NEUTRAL -> SchemeNeutral(
+                sourceColorHct = hct,
+                isDark = dark,
+                contrastLevel = 0.0,
+                specVersion = ColorSpec.SpecVersion.SPEC_2025,
+            )
+        }
+    }
+
+    /**
+     * 将官方 HCT [DynamicScheme] 映射为全部 48 个 MD3 Expressive [ColorScheme] 角色：
+     * - 浅色：采用 Android 16 Expressive 悬浮白卡层级——画布取 `neutralPalette.tone(96)`（浅淡主题色），
+     *   卡片 / 弹层（`surfaceContainerLow` / `surfaceContainerLowest`）为纯白 `#FFFFFF`，
+     *   底栏 / 顶栏滚动态（`surfaceContainer`）与内嵌次级容器（`High` / `Highest`）严格遵循官方阶梯；
+     * - 深色：完全使用官方带微弱色温的深色表面阶梯；AMOLED 开启时将主画布压至纯黑并保留清晰的暗色容器阶梯。
+     */
+    internal fun buildColorScheme(
+        seedArgb: Int,
+        paletteStyle: ThemePaletteStyle = DEFAULT_PALETTE_STYLE,
+        dark: Boolean,
+        amoled: Boolean = false,
+        forceMonochrome: Boolean = false,
+    ): ColorScheme {
+        val scheme = buildDynamicScheme(
+            seedArgb = seedArgb,
+            paletteStyle = paletteStyle,
+            dark = dark,
+            forceMonochrome = forceMonochrome,
+        )
+        val surfaceNeutral = subtleSurfaceNeutralPalette(scheme)
+        val lightCanvas = Color(surfaceNeutral.tone(LightM3ECanvasTone))
+        val base =
+            ColorScheme(
+                primary = Color(scheme.primary),
+                onPrimary = Color(scheme.onPrimary),
+                primaryContainer = Color(scheme.primaryContainer),
+                onPrimaryContainer = Color(scheme.onPrimaryContainer),
+                inversePrimary = Color(scheme.inversePrimary),
+                secondary = Color(scheme.secondary),
+                onSecondary = Color(scheme.onSecondary),
+                secondaryContainer = Color(scheme.secondaryContainer),
+                onSecondaryContainer = Color(scheme.onSecondaryContainer),
+                tertiary = Color(scheme.tertiary),
+                onTertiary = Color(scheme.onTertiary),
+                tertiaryContainer = Color(scheme.tertiaryContainer),
+                onTertiaryContainer = Color(scheme.onTertiaryContainer),
+                background = if (dark) Color(surfaceNeutral.tone(6)) else lightCanvas,
+                onBackground = Color(scheme.onBackground),
+                surface = if (dark) Color(surfaceNeutral.tone(6)) else lightCanvas,
+                onSurface = Color(scheme.onSurface),
+                surfaceVariant = Color(scheme.surfaceVariant),
+                onSurfaceVariant = Color(scheme.onSurfaceVariant),
+                surfaceTint = Color(scheme.surfaceTint),
+                inverseSurface = Color(scheme.inverseSurface),
+                inverseOnSurface = Color(scheme.inverseOnSurface),
+                error = Color(scheme.error),
+                onError = Color(scheme.onError),
+                errorContainer = Color(scheme.errorContainer),
+                onErrorContainer = Color(scheme.onErrorContainer),
+                outline = Color(scheme.outline),
+                outlineVariant = Color(scheme.outlineVariant),
+                scrim = Color(scheme.scrim),
+                surfaceBright = if (dark) Color(surfaceNeutral.tone(24)) else Color.White,
+                surfaceDim = Color(surfaceNeutral.tone(if (dark) 6 else 87)),
+                surfaceContainer = Color(surfaceNeutral.tone(if (dark) 12 else 94)),
+                surfaceContainerHigh = Color(surfaceNeutral.tone(if (dark) 17 else 92)),
+                surfaceContainerHighest = Color(surfaceNeutral.tone(if (dark) 22 else 90)),
+                surfaceContainerLow = if (dark) Color(surfaceNeutral.tone(10)) else Color.White,
+                surfaceContainerLowest = if (dark) Color(surfaceNeutral.tone(4)) else Color.White,
+                primaryFixed = Color(scheme.primaryFixed),
+                primaryFixedDim = Color(scheme.primaryFixedDim),
+                onPrimaryFixed = Color(scheme.onPrimaryFixed),
+                onPrimaryFixedVariant = Color(scheme.onPrimaryFixedVariant),
+                secondaryFixed = Color(scheme.secondaryFixed),
+                secondaryFixedDim = Color(scheme.secondaryFixedDim),
+                onSecondaryFixed = Color(scheme.onSecondaryFixed),
+                onSecondaryFixedVariant = Color(scheme.onSecondaryFixedVariant),
+                tertiaryFixed = Color(scheme.tertiaryFixed),
+                tertiaryFixedDim = Color(scheme.tertiaryFixedDim),
+                onTertiaryFixed = Color(scheme.onTertiaryFixed),
+                onTertiaryFixedVariant = Color(scheme.onTertiaryFixedVariant),
+            )
+        return if (dark && amoled) {
+            base.copy(
+                background = Color.Black,
+                surface = Color.Black,
+                surfaceDim = Color.Black,
+                surfaceContainerLowest = Color.Black,
+                surfaceContainerLow = Color(surfaceNeutral.tone(6)),
+                surfaceContainer = Color(surfaceNeutral.tone(10)),
+                surfaceContainerHigh = Color(surfaceNeutral.tone(15)),
+                surfaceContainerHighest = Color(surfaceNeutral.tone(20)),
+            )
+        } else {
+            base
+        }
+    }
+
+    private fun subtleSurfaceNeutralPalette(scheme: DynamicScheme): TonalPalette {
+        val neutral = scheme.neutralPalette
+        return if (neutral.chroma > MaxM3ESurfaceNeutralChroma) {
+            TonalPalette.fromHueAndChroma(neutral.hue, MaxM3ESurfaceNeutralChroma)
+        } else {
+            neutral
+        }
+    }
+
+    /** 从任意用户种子色派生核心色板（供纯 JVM 单测校验对比度、色阶与风格差异）。 */
     fun generate(
         seedArgb: Int,
         dark: Boolean,
+        paletteStyle: ThemePaletteStyle = DEFAULT_PALETTE_STYLE,
+        forceMonochrome: Boolean = false,
     ): CustomPaletteColors {
-        val normalized = normalizeCustomThemeColor(seedArgb)
-        val hsl = rgbToHsl(normalized)
-        // 近灰 / 极黑 / 极白缺乏稳定色相，回落单色中性策略。
-        val isAchromatic = hsl.saturation < 0.04f || hsl.lightness < 0.03f || hsl.lightness > 0.97f
-
-        val primaryHue = if (isAchromatic) 210f else hsl.hue
-        val primarySat = if (isAchromatic) 0f else hsl.saturation.coerceIn(0.18f, 0.88f)
-        val secondaryHue = primaryHue
-        val secondarySat = if (isAchromatic) 0f else (hsl.saturation * 0.36f).coerceIn(0.10f, 0.34f)
-        val tertiaryHue = if (isAchromatic) 210f else (hsl.hue + 60f) % 360f
-        val tertiarySat = if (isAchromatic) 0f else (hsl.saturation * 0.56f).coerceIn(0.18f, 0.56f)
-
-        return if (dark) {
-            val primaryToneSat = (primarySat * 0.85f).coerceAtMost(0.78f)
-            val tertiaryToneSat = (tertiarySat * 0.85f).coerceAtMost(0.70f)
-            CustomPaletteColors(
-                primary = colorAtTone(primaryHue, primaryToneSat, 80f),
-                onPrimary = colorAtTone(primaryHue, primarySat, 20f),
-                primaryContainer = colorAtTone(primaryHue, primarySat, 30f),
-                onPrimaryContainer = colorAtTone(primaryHue, (primarySat * 0.75f).coerceAtMost(0.65f), 90f),
-                secondary = colorAtTone(secondaryHue, secondarySat, 80f),
-                onSecondary = colorAtTone(secondaryHue, secondarySat, 20f),
-                secondaryContainer = colorAtTone(secondaryHue, secondarySat, 30f),
-                onSecondaryContainer = colorAtTone(secondaryHue, secondarySat, 90f),
-                tertiary = colorAtTone(tertiaryHue, tertiaryToneSat, 80f),
-                onTertiary = colorAtTone(tertiaryHue, tertiarySat, 20f),
-                tertiaryContainer = colorAtTone(tertiaryHue, tertiarySat, 30f),
-                onTertiaryContainer = colorAtTone(tertiaryHue, (tertiarySat * 0.75f).coerceAtMost(0.60f), 90f),
-                // 深色主题使用固定暗灰表面阶，跳过浅色表面 HSL 计算。
-                surfacePage = 0xFF0F1113.toInt(),
-                surfaceContainer = 0xFF202327.toInt(),
-                surfaceHigh = 0xFF282C30.toInt(),
-                surfaceHighest = 0xFF32363B.toInt(),
-            )
-        } else {
-            // 表面色阶走 CIE L* tone 且饱和度置 0，全色相共享同一套清透纯无彩浅灰底 + 纯白卡阶梯（画布 97，底栏 94，卡片 100）。
-            val surfacePage = colorAtTone(0f, NeutralSurfaceSaturation, LightSurfacePageTone)
-            val surfaceContainer = colorAtTone(0f, NeutralSurfaceSaturation, LightSurfaceContainerTone)
-            val surfaceHigh = colorAtTone(0f, NeutralSurfaceSaturation, LightSurfaceHighTone)
-            val surfaceHighest = colorAtTone(0f, NeutralSurfaceSaturation, LightSurfaceHighestTone)
-            val containerSat = (primarySat * 0.78f).coerceAtMost(0.66f)
-            val tertiaryContainerSat = (tertiarySat * 0.78f).coerceAtMost(0.60f)
-            CustomPaletteColors(
-                primary = colorAtTone(primaryHue, primarySat, LightAccentTone),
-                onPrimary = 0xFFFFFFFF.toInt(),
-                primaryContainer = colorAtTone(primaryHue, containerSat, 90f),
-                onPrimaryContainer = colorAtTone(primaryHue, primarySat, LightOnAccentTone),
-                secondary = colorAtTone(secondaryHue, secondarySat, LightAccentTone),
-                onSecondary = 0xFFFFFFFF.toInt(),
-                // 药丸（secondaryContainer）比底栏低一档，选中文字 tone 40 才够 4.5:1。
-                secondaryContainer = colorAtTone(secondaryHue, secondarySat, LightAccentContainerTone),
-                onSecondaryContainer = colorAtTone(secondaryHue, secondarySat, LightOnAccentTone),
-                tertiary = colorAtTone(tertiaryHue, tertiarySat, LightAccentTone),
-                onTertiary = 0xFFFFFFFF.toInt(),
-                tertiaryContainer = colorAtTone(tertiaryHue, tertiaryContainerSat, 90f),
-                onTertiaryContainer = colorAtTone(tertiaryHue, tertiarySat, LightOnAccentTone),
-                surfacePage = surfacePage,
-                surfaceContainer = surfaceContainer,
-                surfaceHigh = surfaceHigh,
-                surfaceHighest = surfaceHighest,
-            )
-        }
+        val scheme = buildDynamicScheme(
+            seedArgb = seedArgb,
+            paletteStyle = paletteStyle,
+            dark = dark,
+            forceMonochrome = forceMonochrome,
+        )
+        val surfaceNeutral = subtleSurfaceNeutralPalette(scheme)
+        return CustomPaletteColors(
+            primary = scheme.primary,
+            onPrimary = scheme.onPrimary,
+            primaryContainer = scheme.primaryContainer,
+            onPrimaryContainer = scheme.onPrimaryContainer,
+            secondary = scheme.secondary,
+            onSecondary = scheme.onSecondary,
+            secondaryContainer = scheme.secondaryContainer,
+            onSecondaryContainer = scheme.onSecondaryContainer,
+            tertiary = scheme.tertiary,
+            onTertiary = scheme.onTertiary,
+            tertiaryContainer = scheme.tertiaryContainer,
+            onTertiaryContainer = scheme.onTertiaryContainer,
+            surfacePage = surfaceNeutral.tone(if (dark) 6 else LightM3ECanvasTone),
+            surfaceContainer = surfaceNeutral.tone(if (dark) 12 else 94),
+            surfaceHigh = surfaceNeutral.tone(if (dark) 17 else 92),
+            surfaceHighest = surfaceNeutral.tone(if (dark) 22 else 90),
+        )
     }
 
     private fun computeHue(

@@ -5,7 +5,7 @@ import java.util.Locale
 const val THEME_MODE_SYSTEM = "SYSTEM"
 const val THEME_MODE_LIGHT = "LIGHT"
 const val THEME_MODE_DARK = "DARK"
-const val DEFAULT_THEME_COLOR = "MONOCHROMATIC"
+const val DEFAULT_THEME_COLOR = "BLUE"
 const val THEME_COLOR_CUSTOM = "CUSTOM"
 
 /** 自定义主题色的默认种子色（青绿），与 8 个 AOSP 预设区分明显；始终为不透明 ARGB。 */
@@ -18,6 +18,14 @@ const val DEFAULT_DYNAMIC_COLOR = true
 enum class UiStyle {
     MIUIX,
     M3E,
+}
+
+/** MD3 Expressive 调色风格（映射到官方 Material Color Utilities HCT 变体）。 */
+enum class ThemePaletteStyle {
+    EXPRESSIVE,
+    TONAL_SPOT,
+    VIBRANT,
+    NEUTRAL,
 }
 
 /**
@@ -35,6 +43,9 @@ enum class BottomBarStyle {
 
 /** 全局界面风格的唯一默认来源：新装默认 MD3 Expressive。 */
 val DEFAULT_UI_STYLE: UiStyle = UiStyle.M3E
+
+/** MD3 Expressive 调色风格的唯一默认来源：默认标准（Tonal Spot）风格。 */
+val DEFAULT_PALETTE_STYLE: ThemePaletteStyle = ThemePaletteStyle.TONAL_SPOT
 
 /** 悬浮底栏的唯一默认来源：默认开启，可在「设置 → 外观」切回贴底导航栏。 */
 const val DEFAULT_FLOATING_BOTTOM_BAR = true
@@ -55,6 +66,7 @@ data class ThemeSettings(
     val dynamicColor: Boolean = DEFAULT_DYNAMIC_COLOR,
     val amoled: Boolean = false,
     val uiStyle: UiStyle = DEFAULT_UI_STYLE,
+    val paletteStyle: ThemePaletteStyle = DEFAULT_PALETTE_STYLE,
     val floatingBottomBar: Boolean = DEFAULT_FLOATING_BOTTOM_BAR,
     val miuixBlurEnabled: Boolean = DEFAULT_MIUIX_BLUR_ENABLED,
     val showBottomBarLabels: Boolean = DEFAULT_SHOW_BOTTOM_BAR_LABELS,
@@ -108,6 +120,15 @@ fun normalizeUiStyle(value: String?): UiStyle = when (value?.trim()?.uppercase()
     UiStyle.M3E.name -> UiStyle.M3E
     UiStyle.MIUIX.name -> UiStyle.MIUIX
     else -> DEFAULT_UI_STYLE
+}
+
+/** 损坏或未知的调色风格回落默认值（TONAL_SPOT），保证旧数据与未来版本安全降级。 */
+fun normalizePaletteStyle(value: String?): ThemePaletteStyle = when (value?.trim()?.uppercase()) {
+    ThemePaletteStyle.EXPRESSIVE.name -> ThemePaletteStyle.EXPRESSIVE
+    ThemePaletteStyle.TONAL_SPOT.name -> ThemePaletteStyle.TONAL_SPOT
+    ThemePaletteStyle.VIBRANT.name -> ThemePaletteStyle.VIBRANT
+    ThemePaletteStyle.NEUTRAL.name -> ThemePaletteStyle.NEUTRAL
+    else -> DEFAULT_PALETTE_STYLE
 }
 
 /** 将界面风格与「悬浮底栏开关」映射为统一的底栏枚举。 */
