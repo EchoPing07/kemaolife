@@ -1,5 +1,6 @@
 package com.github.echoping07.kemaolife.ui
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -12,10 +13,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,9 +31,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -39,14 +48,15 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold as M3Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ToggleButtonSize
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
@@ -56,6 +66,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,6 +80,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -77,7 +89,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.GradeItem
 import com.github.echoping07.kemaolife.data.GradeReport
@@ -1215,6 +1229,10 @@ private fun GradesMiuixDetailGroup(
 // MD3 Expressive 侧实现
 // ---------------------------------------------------------------------------
 
+private val GradesM3EGaugeSize = 132.dp
+private val GradesM3EGaugeStroke = 12.dp
+private val GradesM3EBentoGap = 4.dp
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun GradesM3EScreen(
@@ -1235,9 +1253,27 @@ private fun GradesM3EScreen(
     onDismissOverlay: () -> Unit,
     onDetailCleared: () -> Unit,
 ) {
-    val listState = rememberLazyListState()
+    val overviewListState = rememberLazyListState()
+    val detailListState = rememberLazyListState()
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
+    val coroutineScope = rememberCoroutineScope()
+    val motionEnabled = animationsEnabled()
+    val pagerSpatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val title = stringResource(R.string.academic_grades_title)
+    val layoutDirection = LocalLayoutDirection.current
+
+    val animateToPage: (Int) -> Unit = { target ->
+        if (pagerState.currentPage != target || pagerState.targetPage != target) {
+            coroutineScope.launch {
+                if (motionEnabled) {
+                    pagerState.animateScrollToPage(target, animationSpec = pagerSpatialSpec)
+                } else {
+                    pagerState.scrollToPage(target)
+                }
+            }
+        }
+    }
 
     M3Scaffold(
         modifier = Modifier
@@ -1245,7 +1281,7 @@ private fun GradesM3EScreen(
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            LargeFlexibleTopAppBar(
+            MediumFlexibleTopAppBar(
                 title = {
                     Text(
                         text = title,
@@ -1291,44 +1327,43 @@ private fun GradesM3EScreen(
             )
         },
     ) { innerPadding ->
-        val listContentPadding = rememberDynamicContentPadding(
-            innerPadding = innerPadding,
-            extraStart = 16.dp,
-            extraTop = 8.dp,
-            extraEnd = 16.dp,
-            extraBottom = 24.dp,
-        )
+        when {
+            report == null && (state.gradesSyncing || state.gradesLoading) -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    StyleLoadingIndicator(inlineButton = false)
+                }
+            }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = KitMaxContentWidth)
-                    .styleVerticalScrollBar(scrollState = listState, trackPadding = listContentPadding)
-                    .consumeWindowInsets(innerPadding),
-                contentPadding = listContentPadding,
-            ) {
-                when {
-                    report == null && (state.gradesSyncing || state.gradesLoading) -> {
-                        item(key = "loading", contentType = "loading") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 48.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                StyleLoadingIndicator(inlineButton = false)
-                            }
-                        }
-                    }
-
-                    report == null -> {
+            report == null -> {
+                val emptyPadding = rememberDynamicContentPadding(
+                    innerPadding = innerPadding,
+                    extraStart = 16.dp,
+                    extraTop = 8.dp,
+                    extraEnd = 16.dp,
+                    extraBottom = 24.dp,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surface),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    LazyColumn(
+                        state = overviewListState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = KitMaxContentWidth)
+                            .styleVerticalScrollBar(scrollState = overviewListState, trackPadding = emptyPadding)
+                            .consumeWindowInsets(innerPadding),
+                        contentPadding = emptyPadding,
+                    ) {
                         item(key = "empty_cache", contentType = "empty_cache") {
                             GradesM3EEmptyGuideCard(
                                 missingCredentials = missingCredentials,
@@ -1338,61 +1373,78 @@ private fun GradesM3EScreen(
                             )
                         }
                     }
+                }
+            }
 
-                    else -> {
-                        item(key = "hero", contentType = "hero") {
-                            GradesM3EHeroCard(
-                                summary = report.summary,
-                                gaugeEntered = gaugeEntered,
-                            )
-                        }
+            else -> {
+                val pageBottomPadding = innerPadding.calculateBottomPadding()
+                val pageContentPadding = remember(pageBottomPadding) {
+                    PaddingValues(
+                        start = 16.dp,
+                        top = 4.dp,
+                        end = 16.dp,
+                        bottom = 24.dp + pageBottomPadding,
+                    )
+                }
 
-                        item(key = "filters", contentType = "filters") {
-                            GradesM3EFilterSection(
-                                selectedTerm = state.gradesTerm,
-                                passFilter = state.gradesPassFilter,
-                                onSelectPassFilter = viewModel::setGradesPassFilter,
-                                onOpenTermPicker = onOpenTermPicker,
-                                modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
-                            )
-                        }
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(
+                            start = innerPadding.calculateStartPadding(layoutDirection),
+                            top = innerPadding.calculateTopPadding(),
+                            end = innerPadding.calculateEndPadding(layoutDirection),
+                        )
+                        .consumeWindowInsets(innerPadding),
+                ) {
+                    // 固定在顶栏正下方的「总览 / 详细」切换器，不随下方列表滚动。
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        GradesM3EPageSwitcher(
+                            selectedPage = pagerState.targetPage,
+                            onSelectPage = animateToPage,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = KitMaxContentWidth)
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
 
-                        if (groups.isEmpty()) {
-                            item(key = "empty_filtered", contentType = "empty_filtered") {
-                                GradesM3EEmptyFilteredCard(
-                                    modifier = Modifier.padding(top = 10.dp),
-                                )
-                            }
-                        } else {
-                            groups.forEachIndexed { groupIndex, group ->
-                                item(key = "term_${group.term}_$groupIndex", contentType = "term_header") {
-                                    GradesM3ETermHeader(
-                                        term = group.term,
-                                        courseCount = group.courseCount,
-                                        credits = group.credits,
-                                        modifier = Modifier.padding(
-                                            top = if (groupIndex == 0) 10.dp else 18.dp,
-                                            bottom = 8.dp,
-                                        ),
-                                    )
-                                }
-
-                                itemsIndexed(
-                                    items = group.items,
-                                    key = { index, item ->
-                                        "$groupIndex|${item.term}|${item.courseCode}|${item.courseName}|${item.examNature}|$index"
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) { page ->
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            when (page) {
+                                0 -> GradesM3EOverviewPage(
+                                    report = report,
+                                    gaugeEntered = gaugeEntered,
+                                    listState = overviewListState,
+                                    contentPadding = pageContentPadding,
+                                    onTermClick = { term ->
+                                        viewModel.selectGradesTerm(term)
+                                        animateToPage(1)
                                     },
-                                    contentType = { _, _ -> "grade_item" },
-                                ) { index, item ->
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        if (index > 0) Spacer(Modifier.height(KitM3EGroupMetrics.SegmentedGap))
-                                        GradesM3EItemRow(
-                                            item = item,
-                                            position = groupPositionFor(index, group.items.size),
-                                            onClick = { onOpenDetail(item) },
-                                        )
-                                    }
-                                }
+                                )
+
+                                else -> GradesM3EDetailPage(
+                                    selectedTerm = state.gradesTerm,
+                                    passFilter = state.gradesPassFilter,
+                                    groups = groups,
+                                    listState = detailListState,
+                                    contentPadding = pageContentPadding,
+                                    onSelectPassFilter = viewModel::setGradesPassFilter,
+                                    onOpenTermPicker = onOpenTermPicker,
+                                    onOpenDetail = onOpenDetail,
+                                )
                             }
                         }
                     }
@@ -1424,6 +1476,217 @@ private fun GradesM3EScreen(
                 onDetailCleared()
             },
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun GradesM3EPageSwitcher(
+    selectedPage: Int,
+    onSelectPage: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pages = listOf("总览", "详细")
+    val activePage = selectedPage.coerceIn(0, pages.lastIndex)
+    val motionEnabled = animationsEnabled()
+    val colorSpec = if (motionEnabled) {
+        MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    } else {
+        snap()
+    }
+
+    Row(
+        modifier = modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        pages.forEachIndexed { index, label ->
+            val checked = index == activePage
+            val shapes = if (index == 0) {
+                ButtonGroupDefaults.connectedLeadingButtonShapes()
+            } else {
+                ButtonGroupDefaults.connectedTrailingButtonShapes()
+            }
+            val containerColor by animateColorAsState(
+                targetValue = if (checked) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                animationSpec = colorSpec,
+                label = "gradesPageSwitcherContainer",
+            )
+            val contentColor by animateColorAsState(
+                targetValue = if (checked) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                animationSpec = colorSpec,
+                label = "gradesPageSwitcherContent",
+            )
+            ToggleButton(
+                checked = checked,
+                onCheckedChange = { isChecked ->
+                    if (isChecked) onSelectPage(index)
+                },
+                buttonSize = ToggleButtonSize.Small,
+                shapes = shapes,
+                colors = ToggleButtonDefaults.colors(
+                    containerColor = containerColor,
+                    contentColor = contentColor,
+                    checkedContainerColor = containerColor,
+                    checkedContentColor = contentColor,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { role = Role.RadioButton },
+            ) {
+                Text(
+                    text = label,
+                    style = if (checked) {
+                        MaterialTheme.typography.labelLargeEmphasized
+                    } else {
+                        MaterialTheme.typography.labelLarge
+                    },
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun GradesM3EOverviewPage(
+    report: GradeReport,
+    gaugeEntered: Boolean,
+    listState: LazyListState,
+    contentPadding: PaddingValues,
+    onTermClick: (String) -> Unit,
+) {
+    val termSummaries = report.termSummaries
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = KitMaxContentWidth)
+            .styleVerticalScrollBar(scrollState = listState, trackPadding = contentPadding),
+        contentPadding = contentPadding,
+    ) {
+        item(key = "hero", contentType = "hero") {
+            GradesM3EHeroCard(
+                summary = report.summary,
+                gaugeEntered = gaugeEntered,
+            )
+        }
+
+        item(key = "bento_metrics", contentType = "bento_metrics") {
+            GradesM3EBentoMetricsGrid(
+                summary = report.summary,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+
+        // 学期分布严格消费 Go 侧 report.termSummaries，不在 Kotlin 侧重算学分与门数（AGENTS A3）。
+        if (termSummaries.isNotEmpty()) {
+            item(key = "term_dist_header", contentType = "section_header") {
+                Text(
+                    text = "学期分布",
+                    style = MaterialTheme.typography.labelLargeEmphasized,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp),
+                )
+            }
+
+            itemsIndexed(
+                items = termSummaries,
+                key = { index, summary -> "term_dist_${summary.term}_$index" },
+                contentType = { _, _ -> "term_dist_item" },
+            ) { index, summary ->
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (index > 0) Spacer(Modifier.height(KitM3EGroupMetrics.SegmentedGap))
+                    GradesM3ETermSummaryRow(
+                        summary = summary,
+                        position = groupPositionFor(index, termSummaries.size),
+                        onClick = { onTermClick(summary.term) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GradesM3EDetailPage(
+    selectedTerm: String,
+    passFilter: GradePassFilter,
+    groups: List<GradeTermGroup>,
+    listState: LazyListState,
+    contentPadding: PaddingValues,
+    onSelectPassFilter: (GradePassFilter) -> Unit,
+    onOpenTermPicker: () -> Unit,
+    onOpenDetail: (GradeItem) -> Unit,
+) {
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = KitMaxContentWidth)
+            .styleVerticalScrollBar(scrollState = listState, trackPadding = contentPadding),
+        contentPadding = contentPadding,
+    ) {
+        item(key = "filters", contentType = "filters") {
+            GradesM3EFilterSection(
+                selectedTerm = selectedTerm,
+                passFilter = passFilter,
+                onSelectPassFilter = onSelectPassFilter,
+                onOpenTermPicker = onOpenTermPicker,
+                modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+            )
+        }
+
+        if (groups.isEmpty()) {
+            item(key = "empty_filtered", contentType = "empty_filtered") {
+                GradesM3EEmptyFilteredCard(
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
+        } else {
+            groups.forEachIndexed { groupIndex, group ->
+                item(key = "term_${group.term}_$groupIndex", contentType = "term_header") {
+                    GradesM3ETermHeader(
+                        term = group.term,
+                        courseCount = group.courseCount,
+                        credits = group.credits,
+                        modifier = Modifier.padding(
+                            top = if (groupIndex == 0) 10.dp else 18.dp,
+                            bottom = 8.dp,
+                        ),
+                    )
+                }
+
+                itemsIndexed(
+                    items = group.items,
+                    key = { index, item ->
+                        "$groupIndex|${item.term}|${item.courseCode}|${item.courseName}|${item.examNature}|$index"
+                    },
+                    contentType = { _, _ -> "grade_item" },
+                ) { index, item ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (index > 0) Spacer(Modifier.height(KitM3EGroupMetrics.SegmentedGap))
+                        GradesM3EItemRow(
+                            item = item,
+                            position = groupPositionFor(index, group.items.size),
+                            onClick = { onOpenDetail(item) },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1575,9 +1838,9 @@ private fun GradesM3EEmptyFilteredCard(modifier: Modifier = Modifier) {
 }
 
 /**
- * MD3E Hero 汇总卡（`32.dp` `extraLargeIncreased` `primaryContainer`）：
- * 左侧简洁高可读 240° 粗描边圆头静态弧形仪表（不套持续波浪动效）+ `displaySmallEmphasized` GPA + `statsAt`；
- * 右侧 2×2 同心 `16.dp`（`32 - 16`）指标块。
+ * MD3E Hero GPA 主卡（`32.dp` `extraLargeIncreased` `primaryContainer`）：
+ * 左侧 132dp 静态 240° 圆头 GPA 弧形仪表（保留满刻度与无障碍合并语义）；
+ * 右侧舒展展示标题、统计时间胶囊与可选说明，不再内塞 2×2 指标格。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -1590,134 +1853,255 @@ private fun GradesM3EHeroCard(
         color = MaterialTheme.colorScheme.primaryContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    GradesStaticGpaGauge(
-                        gpa = summary.gpa,
-                        entered = gaugeEntered,
-                        trackColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                        progressColor = MaterialTheme.colorScheme.primary,
-                        centerContent = {
-                            Text(
-                                text = formatGpa(summary.gpa),
-                                style = MaterialTheme.typography.displaySmallEmphasized,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                maxLines = 1,
-                            )
-                            Text(
-                                text = stringResource(R.string.grades_gpa_short),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                                maxLines = 1,
-                            )
-                        },
+            GradesStaticGpaGauge(
+                gpa = summary.gpa,
+                entered = gaugeEntered,
+                trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
+                progressColor = MaterialTheme.colorScheme.primary,
+                gaugeSize = GradesM3EGaugeSize,
+                strokeWidth = GradesM3EGaugeStroke,
+                centerContent = {
+                    Text(
+                        text = formatGpa(summary.gpa),
+                        style = MaterialTheme.typography.displaySmallEmphasized,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
                     )
-                    if (summary.statsAt.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.grades_gpa_short),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                        maxLines = 1,
+                    )
+                },
+            )
+
+            Spacer(Modifier.width(20.dp))
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "平均绩点 · 5.0 制",
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                if (summary.statsAt.isNotBlank()) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.10f),
+                    ) {
                         Text(
                             text = stringResource(R.string.grades_stats_at, summary.statsAt),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f),
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.width(GradesGaugeSize),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
                     }
                 }
 
-                Spacer(Modifier.width(14.dp))
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        GradesM3EMetricTile(
-                            label = stringResource(R.string.grades_avg_score_label),
-                            value = formatGpa(summary.avgScore),
-                            modifier = Modifier.weight(1f),
-                        )
-                        GradesM3EMetricTile(
-                            label = "加权平均",
-                            value = formatGpa(summary.weightedAvg),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        GradesM3EMetricTile(
-                            label = stringResource(R.string.grades_total_credits_label),
-                            value = formatNumber(summary.totalCredits),
-                            modifier = Modifier.weight(1f),
-                        )
-                        GradesM3EMetricTile(
-                            label = stringResource(R.string.grades_course_count_label),
-                            value = summary.courseCount.toString(),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                if (summary.gpaNote.isNotBlank()) {
+                    Text(
+                        text = summary.gpaNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
+        }
+    }
+}
 
-            if (summary.gpaNote.isNotBlank()) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = summary.gpaNote,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
-                )
-            }
+/**
+ * 2×2 Bento 指标拼块（`4.dp` 窄缝，外角 `28.dp` / 内角 `8.dp`）：
+ * 上排成绩指标使用 `secondaryContainer` 强调，下排修读量指标使用 `surfaceContainerLow` 承托主次。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun GradesM3EBentoMetricsGrid(
+    summary: GradeSummary,
+    modifier: Modifier = Modifier,
+) {
+    val outer = KitM3EGroupMetrics.OuterCorner
+    val inner = KitM3EGroupMetrics.InnerCorner
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(GradesM3EBentoGap),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(GradesM3EBentoGap),
+        ) {
+            GradesM3EBentoTile(
+                label = "加权平均",
+                value = formatGpa(summary.weightedAvg),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                shape = RoundedCornerShape(
+                    topStart = outer,
+                    topEnd = inner,
+                    bottomEnd = inner,
+                    bottomStart = inner,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+            GradesM3EBentoTile(
+                label = stringResource(R.string.grades_avg_score_label),
+                value = formatGpa(summary.avgScore),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                shape = RoundedCornerShape(
+                    topStart = inner,
+                    topEnd = outer,
+                    bottomEnd = inner,
+                    bottomStart = inner,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(GradesM3EBentoGap),
+        ) {
+            GradesM3EBentoTile(
+                label = stringResource(R.string.grades_total_credits_label),
+                value = formatNumber(summary.totalCredits),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                shape = RoundedCornerShape(
+                    topStart = inner,
+                    topEnd = inner,
+                    bottomEnd = inner,
+                    bottomStart = outer,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+            GradesM3EBentoTile(
+                label = stringResource(R.string.grades_course_count_label),
+                value = summary.courseCount.toString(),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                shape = RoundedCornerShape(
+                    topStart = inner,
+                    topEnd = inner,
+                    bottomEnd = outer,
+                    bottomStart = inner,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun GradesM3EMetricTile(
+private fun GradesM3EBentoTile(
     label: String,
     value: String,
+    containerColor: Color,
+    contentColor: Color,
+    shape: RoundedCornerShape,
     modifier: Modifier = Modifier,
 ) {
-    // 光学同心圆角：32dp 外卡 - 16dp 内边距 = 16dp（MaterialTheme.shapes.large）。
     Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.84f),
+        shape = shape,
+        color = containerColor,
         modifier = modifier,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelMedium,
+                color = contentColor.copy(alpha = 0.78f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMediumEmphasized,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.headlineSmallEmphasized,
+                color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GradesM3ETermSummaryRow(
+    summary: GradeTermSummary,
+    position: GroupPosition,
+    onClick: () -> Unit,
+) {
+    val meta = "${stringResource(R.string.grades_term_courses, summary.courseCount)} · " +
+        stringResource(R.string.grades_term_credits, formatNumber(summary.credits))
+    StyleGroupItem(
+        position = position,
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = formatGradeTerm(summary.term),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Icon(
+                imageVector = TabIcons.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -1744,7 +2128,9 @@ private fun GradesM3EFilterSection(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FlowRow(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -2319,6 +2705,8 @@ private fun GradesStaticGpaGauge(
     trackColor: Color,
     progressColor: Color,
     modifier: Modifier = Modifier,
+    gaugeSize: Dp = GradesGaugeSize,
+    strokeWidth: Dp = GradesGaugeStroke,
     centerContent: @Composable () -> Unit,
 ) {
     val fraction = gradeGpaFraction(gpa)
@@ -2331,12 +2719,12 @@ private fun GradesStaticGpaGauge(
         },
         label = "gradesStaticGpaArc",
     )
-    val strokePx = with(LocalDensity.current) { GradesGaugeStroke.toPx() }
+    val strokePx = with(LocalDensity.current) { strokeWidth.toPx() }
     val description = stringResource(R.string.grades_gpa_a11y, formatGpa(gpa))
 
     Box(
         modifier = modifier
-            .size(GradesGaugeSize)
+            .size(gaugeSize)
             .semantics(mergeDescendants = true) { contentDescription = description },
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
