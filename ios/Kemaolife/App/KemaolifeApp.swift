@@ -5,12 +5,13 @@ import UserNotifications
 struct KemaolifeApp: App {
     @StateObject private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(ColorMode.storageKey) private var colorModeRaw = ColorMode.system.rawValue
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(model)
-                .preferredColorScheme(colorScheme)
+                .preferredColorScheme(preferredColorScheme)
                 .task {
                     await model.start()
                 }
@@ -22,11 +23,11 @@ struct KemaolifeApp: App {
         }
     }
 
-    private var colorScheme: ColorScheme? {
-        switch Preferences.shared.colorMode {
-        case "light": return .light
-        case "dark": return .dark
-        default: return nil
+    private var preferredColorScheme: ColorScheme? {
+        switch ColorMode.resolve(colorModeRaw) {
+        case .light: return .light
+        case .dark: return .dark
+        case .system: return nil
         }
     }
 }

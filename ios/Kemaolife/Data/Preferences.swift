@@ -1,13 +1,21 @@
 import Foundation
 
+/// 颜色模式的唯一存储键与合法值；界面用 `@AppStorage` 订阅，保证切换立刻生效。
+enum ColorMode: String, CaseIterable {
+    case system
+    case light
+    case dark
+
+    static let storageKey = "colorMode"
+
+    static func resolve(_ raw: String?) -> ColorMode {
+        ColorMode(rawValue: raw ?? "") ?? .system
+    }
+}
+
 final class Preferences {
     static let shared = Preferences()
     private let defaults = UserDefaults.standard
-
-    var colorMode: String {
-        get { defaults.string(forKey: "colorMode") ?? "system" }
-        set { defaults.set(newValue, forKey: "colorMode") }
-    }
 
     var timetableIntervalMin: Int {
         get { clamp(defaults.object(forKey: "timetableIntervalMin") as? Int ?? 5) }
