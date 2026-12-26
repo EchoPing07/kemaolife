@@ -39,7 +39,7 @@
 - 新增第五个查询域、多学校 / 多账号抽象、代查他人数据。
 - 电费充值、绑房间、解绑房间；教务平时分明细与等级考试成绩。
 - 浏览器内核方案（WebView / CEF / Wails / PWA / Electron / Tauri）。
-- Android 后台服务 / `WorkManager` / 自启动、统计图表、TUI / GUI 富文本输出（CLI 端）。Windows 主窗口按 [windows.md](docs/windows.md) 提供八页原生界面；macOS 桌面按 [macos.md](docs/macos.md) 提供对齐的八页主窗口与菜单栏。
+- Android / iOS 后台服务 / 自启动、统计图表、TUI / GUI 富文本输出（CLI 端）。Windows 主窗口按 [windows.md](docs/windows.md) 提供八页原生界面；macOS 桌面按 [macos.md](docs/macos.md) 提供对齐的八页主窗口与菜单栏。
 - 学校系统自身的漏洞与账号问题。
 
 范围依据见各端文档的「不做的事」一节与 [架构设计](docs/architecture.md)。
@@ -140,6 +140,7 @@ GOOS=windows GOARCH=arm64 go build ./internal/...
 # 托盘端必须是 GUI 子系统（见 docs/windows.md）
 GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui" -o kemaolife-desktop.exe ./cmd/kemaolife-desktop/
 GOOS=android GOARCH=arm64 go build ./internal/... ./cmd/kemaolife-mobile/
+# iOS 门面需在 macOS 上用 Xcode SDK 交叉编译，见 ios/README.md
 ```
 
 CI 还校验托盘 PE 的 GUI 子系统（Subsystem=2）与 `packaging/windows/*.ps1` / `*.bat` 的 UTF-8 BOM、CRLF；完整 Android AAR / APK 由 `ci-android.yml` 在 Android 路径变更时构建并跑单测。权威清单见 `.github/workflows/ci.yml` 与 `.github/workflows/ci-android.yml`，发布流程见 [构建与发布](docs/release.md)。

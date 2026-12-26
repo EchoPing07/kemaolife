@@ -25,16 +25,18 @@
 | 形态 | OS | 架构 | 交付方式 |
 |---|---|---|---|
 | 移动端（Compose App） | android | armeabi-v7a / arm64-v8a / x86 / x86_64 | 按 ABI 四个已签名侧载 APK |
+| 移动端（SwiftUI App） | ios | arm64 | 未签名 IPA（安装不在本期范围） |
 | 桌面端（原生主窗口 + 托盘） | windows | amd64 / arm64 | 便携 zip |
 | CLI | linux | amd64 / arm64 / armv7 | 预编译 tar.gz + 源码构建 |
 | CLI | darwin（macOS） | amd64 / arm64 | 预编译 tar.gz + 源码构建（试验性，见 §4） |
 | CLI | windows | 后续计划 | 不在本期 |
 
-**五类共 12 个包 + `SHA256SUMS`（12 行）**：
+**产物清单**：
 
 | 类别 | 包 |
 |---|---|
 | Android APK（4） | `kemaolife-mobile_<版本>_android_<ABI>.apk` |
+| iOS IPA（1） | `kemaolife-mobile_<版本>_ios.ipa` |
 | Windows 桌面（2） | `kemaolife-desktop_<版本>_windows_{amd64,arm64}.zip` |
 | Linux CLI（3） | `kemaolife-cli_<版本>_linux_{amd64,arm64,armv7}.tar.gz`（`CGO_ENABLED=0` 纯 Go 二进制） |
 | macOS CLI（2） | `kemaolife-cli_<版本>_darwin_amd64.tar.gz`（Intel Mac）、`kemaolife-cli_<版本>_darwin_arm64.tar.gz`（Apple Silicon） |

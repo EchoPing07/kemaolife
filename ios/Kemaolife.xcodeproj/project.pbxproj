@@ -1,0 +1,588 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		090E14666E768EC498B921B8 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 505E653F2F941E110F128346 /* Assets.xcassets */; };
+		11C32F4F7C6AB00CC8377642 /* AppShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000E7184FA0B237A0828B59A /* AppShortcuts.swift */; };
+		1E58EAD3F7BD450AA61A7002 /* CourseLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C40D9D22CE4E79150EFFB41 /* CourseLayout.swift */; };
+		21625FF8788E7839FBD49159 /* GoBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ABB516862F12EA4FA3A28C1 /* GoBridge.swift */; };
+		30A4E6FEDBDF5E1D123BCB54 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 524920302ED46B497F704F35 /* AppGroup.swift */; };
+		34EC7499361889E6A2BB6E97 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F3AE4D1AA51AD84A4944088 /* Models.swift */; };
+		40D23F73B49CCF199E2A8700 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF8155BABBA081B4729F5673 /* WidgetSnapshot.swift */; };
+		4B033917197AF7F4965619E9 /* KemaolifeWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D397BD9F3C4DB66103931A12 /* KemaolifeWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		5D061A8B3A9D204D71450BA0 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C95D8604EBCC1B862276375C /* SettingsView.swift */; };
+		6CD720C3027E614312E4945E /* ServicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F161F8B22058538A28BEF9E /* ServicesView.swift */; };
+		73320F5BFB4F318CEAE304B0 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF8155BABBA081B4729F5673 /* WidgetSnapshot.swift */; };
+		752A57784302E5079F20E3A5 /* Kemaolife.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 6285FE6B80037F0B2459F984 /* Kemaolife.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		75E7FBF97F95D18AE421FDBF /* Credentials.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9999282C804C6EF655CEC37F /* Credentials.swift */; };
+		76569B0A575EFD79CCE5F7FC /* KemaolifeWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAFE584FA0268DF767D0596 /* KemaolifeWidgets.swift */; };
+		895E7727EFBAAFAAE942AAFD /* OverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C1FDC841319B977FC7BC06C /* OverviewView.swift */; };
+		8991BEB553F0F1774BA172D6 /* Preferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = D53FC1A58AE775D875245F7F /* Preferences.swift */; };
+		9310C4CC0303EF724FBDB82A /* Kemaolife.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6285FE6B80037F0B2459F984 /* Kemaolife.xcframework */; };
+		93E82326D76020BC27095352 /* MoreModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9B8B5BB55389C69065F50AB /* MoreModels.swift */; };
+		AF51A3FA3F507DBD25BC8583 /* TimetableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DCC2255257A0FF103A8F27F /* TimetableView.swift */; };
+		AFE05E2412C8EC7A15692AE5 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 524920302ED46B497F704F35 /* AppGroup.swift */; };
+		C7C27D417F289123B3A0F888 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A521AA6D4EA9AA68E1582170 /* AppModel.swift */; };
+		D055A8D0F207877DBD9F8972 /* JSONValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00AC5FEC17DB7BC1E7FE206F /* JSONValue.swift */; };
+		E18EB1AB39497BB7CBECA767 /* KemaolifeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF0A6BB6F270E7F5FC791727 /* KemaolifeApp.swift */; };
+		E3D3897F1791FF3150E22D22 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E2A95B74B29DF7E8602C5F1 /* KeychainStore.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		D1094EFC0FBFE4A7714C2A7D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B64BD6EA93B7472E2A23538A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 03616C7791DC91D128791ECC;
+			remoteInfo = KemaolifeWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		2F0F285C83A3F8AC23C89E04 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				4B033917197AF7F4965619E9 /* KemaolifeWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CFEA6F5068A23F48BD549041 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				752A57784302E5079F20E3A5 /* Kemaolife.xcframework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		000E7184FA0B237A0828B59A /* AppShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppShortcuts.swift; sourceTree = "<group>"; };
+		00AC5FEC17DB7BC1E7FE206F /* JSONValue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSONValue.swift; sourceTree = "<group>"; };
+		2DCC2255257A0FF103A8F27F /* TimetableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableView.swift; sourceTree = "<group>"; };
+		3ABB516862F12EA4FA3A28C1 /* GoBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoBridge.swift; sourceTree = "<group>"; };
+		3F3AE4D1AA51AD84A4944088 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		47AD5E6C256DDEEC818B850A /* Kemaolife.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Kemaolife.entitlements; sourceTree = "<group>"; };
+		4E225B34B3B50993CE9AEC58 /* Kemaolife.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Kemaolife.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		505E653F2F941E110F128346 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		524920302ED46B497F704F35 /* AppGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroup.swift; sourceTree = "<group>"; };
+		5C40D9D22CE4E79150EFFB41 /* CourseLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseLayout.swift; sourceTree = "<group>"; };
+		5E2A95B74B29DF7E8602C5F1 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		6285FE6B80037F0B2459F984 /* Kemaolife.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = Kemaolife.xcframework; path = Frameworks/Kemaolife.xcframework; sourceTree = "<group>"; };
+		75B302F6D834F55E547C8AC5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		7F161F8B22058538A28BEF9E /* ServicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServicesView.swift; sourceTree = "<group>"; };
+		8C1FDC841319B977FC7BC06C /* OverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewView.swift; sourceTree = "<group>"; };
+		9999282C804C6EF655CEC37F /* Credentials.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Credentials.swift; sourceTree = "<group>"; };
+		A521AA6D4EA9AA68E1582170 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		B3FF22086E042CEF682198C4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		BF8155BABBA081B4729F5673 /* WidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshot.swift; sourceTree = "<group>"; };
+		C95D8604EBCC1B862276375C /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		CDAFE584FA0268DF767D0596 /* KemaolifeWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KemaolifeWidgets.swift; sourceTree = "<group>"; };
+		D397BD9F3C4DB66103931A12 /* KemaolifeWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = KemaolifeWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		D53FC1A58AE775D875245F7F /* Preferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Preferences.swift; sourceTree = "<group>"; };
+		DF0A6BB6F270E7F5FC791727 /* KemaolifeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KemaolifeApp.swift; sourceTree = "<group>"; };
+		E9B8B5BB55389C69065F50AB /* MoreModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreModels.swift; sourceTree = "<group>"; };
+		F363A560155EEA96EA138F5F /* KemaolifeWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = KemaolifeWidgets.entitlements; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C6031C2E05593AE7990913A3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9310C4CC0303EF724FBDB82A /* Kemaolife.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		03486C8CD0CB8351A2871B3F = {
+			isa = PBXGroup;
+			children = (
+				ED8646287707958F9FDDA4D5 /* Kemaolife */,
+				22794428095755E7B1820E45 /* KemaolifeWidgets */,
+				137817C0D0D11BEAA59ABA55 /* Shared */,
+				0B33B617A58012FAECACDF56 /* Frameworks */,
+				70195D225FF67AC24E2E6A97 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		0B33B617A58012FAECACDF56 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				6285FE6B80037F0B2459F984 /* Kemaolife.xcframework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		137817C0D0D11BEAA59ABA55 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				524920302ED46B497F704F35 /* AppGroup.swift */,
+				BF8155BABBA081B4729F5673 /* WidgetSnapshot.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		22794428095755E7B1820E45 /* KemaolifeWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				B3FF22086E042CEF682198C4 /* Info.plist */,
+				F363A560155EEA96EA138F5F /* KemaolifeWidgets.entitlements */,
+				CDAFE584FA0268DF767D0596 /* KemaolifeWidgets.swift */,
+			);
+			path = KemaolifeWidgets;
+			sourceTree = "<group>";
+		};
+		3401374F02B31C242994E6F3 /* UI */ = {
+			isa = PBXGroup;
+			children = (
+				5C40D9D22CE4E79150EFFB41 /* CourseLayout.swift */,
+				8C1FDC841319B977FC7BC06C /* OverviewView.swift */,
+				7F161F8B22058538A28BEF9E /* ServicesView.swift */,
+				C95D8604EBCC1B862276375C /* SettingsView.swift */,
+				2DCC2255257A0FF103A8F27F /* TimetableView.swift */,
+			);
+			path = UI;
+			sourceTree = "<group>";
+		};
+		5A9840E8DAFAEE275E23030E /* App */ = {
+			isa = PBXGroup;
+			children = (
+				A521AA6D4EA9AA68E1582170 /* AppModel.swift */,
+				000E7184FA0B237A0828B59A /* AppShortcuts.swift */,
+				DF0A6BB6F270E7F5FC791727 /* KemaolifeApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		6BC2EAE2DD101F59ADFA1C4A /* Data */ = {
+			isa = PBXGroup;
+			children = (
+				9999282C804C6EF655CEC37F /* Credentials.swift */,
+				3ABB516862F12EA4FA3A28C1 /* GoBridge.swift */,
+				00AC5FEC17DB7BC1E7FE206F /* JSONValue.swift */,
+				5E2A95B74B29DF7E8602C5F1 /* KeychainStore.swift */,
+				3F3AE4D1AA51AD84A4944088 /* Models.swift */,
+				E9B8B5BB55389C69065F50AB /* MoreModels.swift */,
+				D53FC1A58AE775D875245F7F /* Preferences.swift */,
+			);
+			path = Data;
+			sourceTree = "<group>";
+		};
+		70195D225FF67AC24E2E6A97 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4E225B34B3B50993CE9AEC58 /* Kemaolife.app */,
+				D397BD9F3C4DB66103931A12 /* KemaolifeWidgets.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		ED8646287707958F9FDDA4D5 /* Kemaolife */ = {
+			isa = PBXGroup;
+			children = (
+				505E653F2F941E110F128346 /* Assets.xcassets */,
+				75B302F6D834F55E547C8AC5 /* Info.plist */,
+				47AD5E6C256DDEEC818B850A /* Kemaolife.entitlements */,
+				5A9840E8DAFAEE275E23030E /* App */,
+				6BC2EAE2DD101F59ADFA1C4A /* Data */,
+				3401374F02B31C242994E6F3 /* UI */,
+			);
+			path = Kemaolife;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		03616C7791DC91D128791ECC /* KemaolifeWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9EDCBBFDD81B276641C3AE59 /* Build configuration list for PBXNativeTarget "KemaolifeWidgets" */;
+			buildPhases = (
+				16E46100C7E627D6E04E7CFD /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = KemaolifeWidgets;
+			packageProductDependencies = (
+			);
+			productName = KemaolifeWidgets;
+			productReference = D397BD9F3C4DB66103931A12 /* KemaolifeWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		973D79553EC3D47B004F1960 /* Kemaolife */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A76881B61422FFA3F90C2857 /* Build configuration list for PBXNativeTarget "Kemaolife" */;
+			buildPhases = (
+				D99506D51104DFBFFE1950B4 /* Sources */,
+				06B9F488ECB0F1027F2C3770 /* Resources */,
+				C6031C2E05593AE7990913A3 /* Frameworks */,
+				2F0F285C83A3F8AC23C89E04 /* Embed Foundation Extensions */,
+				CFEA6F5068A23F48BD549041 /* Embed Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7B01753C5B70B196026F40B5 /* PBXTargetDependency */,
+			);
+			name = Kemaolife;
+			packageProductDependencies = (
+			);
+			productName = Kemaolife;
+			productReference = 4E225B34B3B50993CE9AEC58 /* Kemaolife.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B64BD6EA93B7472E2A23538A /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = 3FFF6C4EF51010C46D8E5C50 /* Build configuration list for PBXProject "Kemaolife" */;
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				"zh-Hans",
+			);
+			mainGroup = 03486C8CD0CB8351A2871B3F;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 70195D225FF67AC24E2E6A97 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				973D79553EC3D47B004F1960 /* Kemaolife */,
+				03616C7791DC91D128791ECC /* KemaolifeWidgets */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		06B9F488ECB0F1027F2C3770 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				090E14666E768EC498B921B8 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		16E46100C7E627D6E04E7CFD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AFE05E2412C8EC7A15692AE5 /* AppGroup.swift in Sources */,
+				76569B0A575EFD79CCE5F7FC /* KemaolifeWidgets.swift in Sources */,
+				73320F5BFB4F318CEAE304B0 /* WidgetSnapshot.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D99506D51104DFBFFE1950B4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				30A4E6FEDBDF5E1D123BCB54 /* AppGroup.swift in Sources */,
+				C7C27D417F289123B3A0F888 /* AppModel.swift in Sources */,
+				11C32F4F7C6AB00CC8377642 /* AppShortcuts.swift in Sources */,
+				1E58EAD3F7BD450AA61A7002 /* CourseLayout.swift in Sources */,
+				75E7FBF97F95D18AE421FDBF /* Credentials.swift in Sources */,
+				21625FF8788E7839FBD49159 /* GoBridge.swift in Sources */,
+				D055A8D0F207877DBD9F8972 /* JSONValue.swift in Sources */,
+				E18EB1AB39497BB7CBECA767 /* KemaolifeApp.swift in Sources */,
+				E3D3897F1791FF3150E22D22 /* KeychainStore.swift in Sources */,
+				34EC7499361889E6A2BB6E97 /* Models.swift in Sources */,
+				93E82326D76020BC27095352 /* MoreModels.swift in Sources */,
+				895E7727EFBAAFAAE942AAFD /* OverviewView.swift in Sources */,
+				8991BEB553F0F1774BA172D6 /* Preferences.swift in Sources */,
+				6CD720C3027E614312E4945E /* ServicesView.swift in Sources */,
+				5D061A8B3A9D204D71450BA0 /* SettingsView.swift in Sources */,
+				AF51A3FA3F507DBD25BC8583 /* TimetableView.swift in Sources */,
+				40D23F73B49CCF199E2A8700 /* WidgetSnapshot.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		7B01753C5B70B196026F40B5 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 03616C7791DC91D128791ECC /* KemaolifeWidgets */;
+			targetProxy = D1094EFC0FBFE4A7714C2A7D /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0A0DA9F9B7E074794FB0CEDF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = KemaolifeWidgets/KemaolifeWidgets.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = KemaolifeWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.11.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.github.echoping07.kemaolife.widgets;
+				PRODUCT_NAME = KemaolifeWidgets;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		4C5BE578E93D744CB0FD6CCF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = KemaolifeWidgets/KemaolifeWidgets.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = KemaolifeWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.11.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.github.echoping07.kemaolife.widgets;
+				PRODUCT_NAME = KemaolifeWidgets;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		56915903AD30DC8BA48E997A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.11.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A96E501C9DB4344FDE9004C6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Kemaolife/Kemaolife.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"Frameworks\"",
+				);
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Kemaolife/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.github.echoping07.kemaolife;
+				PRODUCT_MODULE_NAME = KemaolifeApp;
+				PRODUCT_NAME = Kemaolife;
+				SDKROOT = iphoneos;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		C9401143EDC94650DCC11BB4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.11.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		DA31F8801704AE7F96A6497A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Kemaolife/Kemaolife.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"Frameworks\"",
+				);
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Kemaolife/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.github.echoping07.kemaolife;
+				PRODUCT_MODULE_NAME = KemaolifeApp;
+				PRODUCT_NAME = Kemaolife;
+				SDKROOT = iphoneos;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3FFF6C4EF51010C46D8E5C50 /* Build configuration list for PBXProject "Kemaolife" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C9401143EDC94650DCC11BB4 /* Debug */,
+				56915903AD30DC8BA48E997A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		9EDCBBFDD81B276641C3AE59 /* Build configuration list for PBXNativeTarget "KemaolifeWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0A0DA9F9B7E074794FB0CEDF /* Debug */,
+				4C5BE578E93D744CB0FD6CCF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A76881B61422FFA3F90C2857 /* Build configuration list for PBXNativeTarget "Kemaolife" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DA31F8801704AE7F96A6497A /* Debug */,
+				A96E501C9DB4344FDE9004C6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = B64BD6EA93B7472E2A23538A /* Project object */;
+}

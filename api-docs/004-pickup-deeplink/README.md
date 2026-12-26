@@ -2,7 +2,7 @@
 
 > **状态**：整理自开源项目 [pickup-code-launcher](https://github.com/EidenLiu/pickup-code-launcher)（`cn.pickup.launcher`）的公开实现，未在本仓库逐条实机验证
 > **更新**：2026-12-14
-> **适用**：Android 跳转第三方 App 的身份码 / 取件页；本仓库只采用两个身份码入口（见 §6）
+> **适用**：Android 与 iOS 跳转第三方 App 的身份码 / 取件页；本仓库只采用两个身份码入口（见 §6）
 
 **这不是查询协议：全部动作只是 `ACTION_VIEW` 隐式 Intent 跳转，不发任何网络请求、不携带凭据、不需要后端。链接均为各 App 公开注册的 scheme 与官方 H5 地址，属公开分发事实，不含个人隐私（P1）。**
 

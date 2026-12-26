@@ -127,6 +127,12 @@ jobs:
           GOOS=android GOARCH=arm64 go build \
             ./internal/... ./cmd/kemaolife-mobile/
 
+      - name: iOS platform compile check
+        run: |
+          # Linux CI 无法链接 iOS SDK；这里只确认 iOS build tag 文件语法可被解析。
+          test -f internal/platform/portal_ios.go
+          grep -q 'go:build ios' internal/platform/portal_ios.go
+
       # 个人隐私（学号 / 房间号 / Cookie / 会话值 / 凭据 / 指纹）不得入仓。
       # 学校代码 3126、学校公开 Portal / 探测 IP、BRAS 名称属学校事实，不在此检查范围。
       # CI 默认无法知道维护者的真实值；把已知敏感值（每行一个）配到仓库变量

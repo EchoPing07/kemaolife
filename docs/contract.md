@@ -24,14 +24,16 @@
 | macOS 启动参数 | `--background`：仅新实例初始驻留菜单栏、不显示主窗口；普通启动显示主窗口。登录项启动命令带 `--background` |
 | Android Go 门面 | `cmd/kemaolife-mobile/`，`package kemaolife`；`gomobile bind -target=android -androidapi 24 -javapkg com.github.echoping07.kemaolife.bridge -o android/app/libs/kemaolife.aar ./cmd/kemaolife-mobile` |
 | Android app | applicationId / namespace / Kotlin 主包 `com.github.echoping07.kemaolife` |
+| iOS Go 门面 | 复用 `cmd/kemaolife-mobile/`；`gomobile bind -target=ios,iossimulator -iosversion 17.0 -o ios/Frameworks/Kemaolife.xcframework ./cmd/kemaolife-mobile` |
+| iOS app | Bundle ID `com.github.echoping07.kemaolife`；Widget Bundle ID `com.github.echoping07.kemaolife.widgets`；App Group `group.com.github.echoping07.kemaolife` |
 
 约定：
 
 1. Android 包名全小写：`EchoPing07` 在 applicationId 段小写化为 `echoping07`；`com.github.<user>.<repo>` 与 module path 的 `github.com/<user>/<repo>` 同源反向。
 2. 生成 Java 类实测落在 `com.github.echoping07.kemaolife.bridge.kemaolife.Kemaolife`（`-javapkg` 只决定前缀，末段固定取 Go 包名）；Kotlin 调 `Kemaolife.init(...)` / `Kemaolife.call(...)`。改包名须同步 `android/.../data/Bridge.kt` 与 `android/README.md`。
 3. 仓库与文档不出现任何凭据明文；学校代码属学校事实，可用内置默认值（当前 `3126`）；示例中的用户自填值写 `<学校代码>`。
-4. CLI 支持 linux / darwin（源码构建 + 预编译产物），windows 为后续计划；桌面端支持 Windows 与 macOS、移动端仅 Android。内部标识（`cmd` 目录名、二进制名、AUMID、Android 包名、产物名）冻结，不因支持平台扩展而改名。桌面端命名用 `desktop`：主窗口程序是给人的；`agent` 一词仅指 CLI 侧的 AI agent。
-5. 桌面主窗口固定为首页 / 课表 / 教务 / 图书馆 / 电费 / 校园网 / 设置 / 关于八页；Android 固定为四 tab（`课表 / 速览 / 服务 / 设置`），其中「速览」包含今日概览、电费与校园网；「服务」为功能入口页，当前包含「课程成绩」「空教室」「十项全能」「图书馆」与「身份码」。关闭 Windows 主窗口只隐藏到托盘；关闭 macOS 主窗口只隐藏，不退出。重复启动不带 `--background` 时唤起已有主窗口；重复启动带 `--background` 时直接退出，不改变已有实例的窗口状态。Windows 托盘左键、macOS 菜单栏左键均打开主窗口并定位「首页」。窗口行为与完整规则见 [windows.md](windows.md) 与 [macos.md](macos.md)。
+4. CLI 支持 linux / darwin（源码构建 + 预编译产物），windows 为后续计划；桌面端支持 Windows 与 macOS、移动端为 Android 与 iOS。内部标识（`cmd` 目录名、二进制名、AUMID、Android 包名、iOS Bundle ID、产物名）冻结，不因支持平台扩展而改名。桌面端命名用 `desktop`：主窗口程序是给人的；`agent` 一词仅指 CLI 侧的 AI agent。
+5. 桌面主窗口固定为首页 / 课表 / 教务 / 图书馆 / 电费 / 校园网 / 设置 / 关于八页；Android 与 iOS 固定为四 tab（`课表 / 速览 / 服务 / 设置`），其中「速览」包含今日概览、电费与校园网；「服务」为功能入口页，当前包含「课程成绩」「空教室」「十项全能」「图书馆」「身份码」与「NFC」。关闭 Windows 主窗口只隐藏到托盘；关闭 macOS 主窗口只隐藏，不退出。重复启动不带 `--background` 时唤起已有主窗口（已有实例仅驻留托盘或菜单栏、主窗口尚未创建时，通知其创建并显示）；重复启动带 `--background` 时直接退出，不改变已有实例的窗口状态。Windows 托盘左键、macOS 菜单栏左键均打开主窗口并定位「首页」。窗口行为与完整规则见 [windows.md](windows.md) 与 [macos.md](macos.md)。
 
 ## 2. CLI 命令
 
@@ -165,11 +167,11 @@ Windows 配置与 CLI 分域独立，不共享文件：学号、教务密码、�
    - 因此「会话失效」必须统一报 `3002`，不得降级成 `4002`；`4002` 留给真正的结构变更（上游改版）。协议事实见 `api-docs/001-timetable` §1。
 6. **登录前必须先登出 CAS SSO 会话并清空本地旧 Cookie**：快照里的 `CAS_SessionId` 仍有效时，`GET /cas_server/login` 不给登录表单而是直接 `302` 发 ticket（不校验账号密码）；残留的旧 `bzb_jsxsd` / `SERVERID_jsxsd` 也会干扰 `/jsxsd/?ticket=...` 换票并导致 `3002` 死循环。必须先 `GET /cas_server/logout`（不需凭据，失败不阻断）并清空本地会话 Cookie，否则既可能误报 `4002` 或卡死 `3002`，又会在换账号时用旧账号的 SSO 会话换票。协议事实见 `api-docs/001-timetable` §1 / §2.1。
 
-Android 的动作划分与 CLI 不同，Windows 桌面也采用缓存与刷新分离：**查询只读缓存**（`CacheOnly`，0 请求，`stale` 恒 `false`），**联网刷新是独立动作**（Android 经 `timetable.sync` / `grades.sync` / `tenskills.sync` / `library.sync`，Windows 直接调用 `SyncTimetable` / `SyncGrades` / `SyncTenSkills` / `SyncLibrary`）。Android 的离线标记是 UI 本地状态，只由 `*.sync` 的成败维护，不是信封 `stale` 字段；Windows 启动先读快照再后台同步，切周与本地筛选不联网，同步错误在页面单独显示。本节 `stale:true` 语义专指 CLI 的 `RefreshFirst` 链路。Android 触发策略见 [android.md](android.md)，Windows 触发策略见 [windows.md](windows.md)。
+Android 与 iOS 的动作划分与 CLI 不同，Windows 桌面也采用缓存与刷新分离：**查询只读缓存**（`CacheOnly`，0 请求，`stale` 恒 `false`），**联网刷新是独立动作**（Android / iOS 经 `timetable.sync` / `grades.sync` / `tenskills.sync` / `library.sync`，Windows 直接调用 `SyncTimetable` / `SyncGrades` / `SyncTenSkills` / `SyncLibrary`）。Android 与 iOS 的离线标记是 UI 本地状态，只由 `*.sync` 的成败维护，不是信封 `stale` 字段；Windows 启动先读快照再后台同步，切周与本地筛选不联网，同步错误在页面单独显示。本节 `stale:true` 语义专指 CLI 的 `RefreshFirst` 链路。Android 触发策略见 [android.md](android.md)，iOS 触发策略见 [ios.md](ios.md)，Windows 触发策略见 [windows.md](windows.md)。
 
 ## 5. JSON 信封
 
-CLI `--json` 与 Android 门面共用同一信封，字段名一致。
+CLI `--json` 与移动端门面共用同一信封，字段名一致。
 
 成功：
 
@@ -199,20 +201,20 @@ CLI `--json` 与 Android 门面共用同一信封，字段名一致。
 | `data` | object | 业务数据，`ok:false` 时缺省 |
 | `error` | object | `{code, message}`，`ok:false` 时存在 |
 | `ts` | string | 响应生成时间（RFC3339，本地时区） |
-| `stale` | bool | 课表、成绩、十项全能与图书馆在借/书架查询恒给出。`RefreshFirst`（CLI）刷新失败沿用旧快照时为 `true`，否则 `false`；`CacheOnly`（Windows 主窗口与 Android `timetable.*` / `grades.list` / `tenskills.report` / `library.loans` / `library.shelves`）**恒 `false`**——纯读缓存没有「本次刷新失败」这回事，Windows 页面与 Android UI 的同步错误依据独立刷新结果单独维护。非快照查询命令可缺省 |
+| `stale` | bool | 课表、成绩、十项全能与图书馆在借/书架查询恒给出。`RefreshFirst`（CLI）刷新失败沿用旧快照时为 `true`，否则 `false`；`CacheOnly`（Windows 主窗口与 Android / iOS `timetable.*` / `grades.list` / `tenskills.report` / `library.loans` / `library.shelves`）**恒 `false`**——纯读缓存没有「本次刷新失败」这回事，Windows 页面与 Android / iOS UI 的同步错误依据独立刷新结果单独维护。非快照查询命令可缺省 |
 | `syncedAt` | string | 快照同步时间；课表、成绩、十项全能与图书馆在借/书架查询恒给出（`RefreshFirst` 刷新成功时是本次时间、`stale:true` 或 `CacheOnly` 时是本地快照的同步时间）；`timetable.sync` / `grades.sync` / `tenskills.sync` / `library.sync` 与写入后回刷动作也给出 |
 
 `error.code` 使用 §8 的 `1001`–`5001` 域；CLI 退出码 `0/1/2/3/4` 由该域映射得出，**JSON 信封内不出现退出码**。`ok:false` 时 `data` 缺省，`ok:true` 时 `error` 缺省。所有示例按 Go 强类型 DTO 编解码。
 
-## 6. Android 门面
+## 6. 移动端门面
 
-`gomobile bind` 只导出字符串函数，Kotlin 不接触领域对象：
+`gomobile bind` 只导出字符串函数，Kotlin / Swift 不接触领域对象。Android 与 iOS 共用同一组 `Init` / `Call` 与同一套 `op`：
 
 ```go
 // cmd/kemaolife-mobile/bridge.go —— 唯一导出入口
 package kemaolife
 
-// Init 由 Kotlin 传入可写目录与解密后的凭据（不落盘、不进日志）。
+// Init 由 Kotlin / Swift 传入可写目录与解密后的凭据（不落盘、不进日志）。
 func Init(configJSON string) string { /* ... */ }
 
 // Call 请求 JSON 进，响应 JSON 出。
@@ -231,7 +233,7 @@ func Call(reqJSON string) string { /* ... */ }
 | `timetable.probe` | — | — | 设置页「教务」详情页「测试」 |
 | `timetable.export` | `optimizeLocation`（可选 bool，缺省 `false`） | — | 课表页「导出课表」（WakeUp CSV，见 §7.2） |
 | `grades.sync` | — | `kemaolife grades sync` | 联网刷新成绩快照（与课表共享教务会话） |
-| `grades.list` | `term`（可选）、`onlyFailed`（可选 bool，缺省 `false`）、`onlyPassed`（可选 bool，缺省 `false`；仅 Android 门面使用，CLI 未暴露） | `kemaolife grades` | `CacheOnly`（0 请求，纯读本地成绩快照） |
+| `grades.list` | `term`（可选）、`onlyFailed`（可选 bool，缺省 `false`）、`onlyPassed`（可选 bool，缺省 `false`；仅移动端门面使用，CLI 未暴露） | `kemaolife grades` | `CacheOnly`（0 请求，纯读本地成绩快照） |
 | `classroom.meta` | `forceRefresh`（可选 bool，缺省 `false`） | `kemaolife classroom meta` | 返回 `ClassroomMeta`（可选复用/刷新 `classroom/meta`） |
 | `classroom.buildings` | `campusId` | `kemaolife classroom meta --campus` | 返回 `ClassroomBuildingList` |
 | `classroom.query` | `term`（可选）、`campusId`（可选）、`buildingId`（可选）、`week`（可选）、`weekday`（可选）、`date`（可选）、`slots`（可选）、`keyword`（可选） | `kemaolife classroom` | 实时查询空教室，返回 `ClassroomReport` |
@@ -312,7 +314,7 @@ func Call(reqJSON string) string { /* ... */ }
 | `timetable` / `today` / `date` | `DaySchedule`（本节） |
 | `timetable week [N]` | `{ "week": <int>, "days": [<DaySchedule> × 7], "lastWeek": <int> }`（`lastWeek` 为可选字段；字段缺省视为 `0` = 未知） |
 | `timetable sync` | `{ "syncedAt", "week1Monday", "lastWeek", "lessonCount" }`（不含 Cookie） |
-| `timetable.export` | `{ "csv", "filename", "syncedAt", "lessonCount" }`（仅 Android 门面，见 §7.2） |
+| `timetable.export` | `{ "csv", "filename", "syncedAt", "lessonCount" }`（仅移动端门面，见 §7.2） |
 | `grades` / `grades.list` | `GradeReport`（§7.5） |
 | `grades sync` / `grades.sync` | `GradeSyncResult`（`{ "syncedAt", "itemCount", "courseCount", "totalCredits", "gpa" }`） |
 | `classroom meta` / `classroom.meta` | `ClassroomMeta`（§7.6；CLI 带 `--campus` 时同层附带可选字段 `campusId`、`buildings`） |

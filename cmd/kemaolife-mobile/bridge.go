@@ -1,4 +1,4 @@
-// Package kemaolife 是 Android 侧的唯一门面：只导出两个字符串入口
+// Package kemaolife 是移动端（Android / iOS）的唯一门面：只导出两个字符串入口
 // Init / Call（docs/contract.md §6）。
 //
 // 为什么只有字符串：gobind 对导出类型限制很严（结构体切片、跨 JNI 接口都不行），
@@ -9,6 +9,9 @@
 //	gomobile bind -target=android -androidapi 24 \
 //	    -javapkg com.github.echoping07.kemaolife.bridge \
 //	    -o android/app/libs/kemaolife.aar ./cmd/kemaolife-mobile
+//
+//	gomobile bind -target=ios,iossimulator -iosversion 17.0 \
+//	    -o ios/Frameworks/Kemaolife.xcframework ./cmd/kemaolife-mobile
 package kemaolife
 
 import (

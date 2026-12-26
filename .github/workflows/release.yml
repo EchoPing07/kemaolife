@@ -142,7 +142,7 @@ jobs:
           kemaolife —— CLI 安装说明（Linux / macOS 预编译包）
 
           本包是 Linux 或 macOS（darwin amd64 / arm64）预编译产物；桌面端仍仅 Windows 托盘，
-          移动端仍仅 Android。macOS 包由 Linux CI 交叉编译，未经 Apple Developer ID 签名与公证，
+          移动端为 Android 与 iOS。macOS 包由 Linux CI 交叉编译，未经 Apple Developer ID 签名与公证，
           且 macOS CLI 未经过实机测试，按试验性支持使用（见下「关于 macOS」）。
 
           包内文件：
