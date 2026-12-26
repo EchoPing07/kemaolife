@@ -246,13 +246,13 @@ class TodayTimetableWidgetLogicTest {
 
     @Test
     fun `course bar colors are vivid and clearly distinguishable in light and dark modes`() {
-        // 覆盖全部 8 个散列桶
-        val names = (0 until 64).map { "课程$it" }
+        // 覆盖全部 16 个散列桶
+        val names = (0 until 128).map { "课程$it" }
         val lightColors = names.map { courseBarColorArgb(it, dark = false) }.distinct()
         val darkColors = names.map { courseBarColorArgb(it, dark = true) }.distinct()
 
-        assertEquals(8, lightColors.size)
-        assertEquals(8, darkColors.size)
+        assertEquals(16, lightColors.size)
+        assertEquals(16, darkColors.size)
 
         fun hslLightnessAndSaturation(argb: Int): Pair<Float, Float> {
             val r = ((argb ushr 16) and 0xFF) / 255f

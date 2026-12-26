@@ -85,7 +85,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -123,6 +122,7 @@ import com.github.echoping07.kemaolife.ui.kit.rememberKitBackdrop
 import com.github.echoping07.kemaolife.ui.kit.styleVerticalScrollBar
 import com.github.echoping07.kemaolife.ui.theme.LocalAppSemanticColors
 import com.github.echoping07.kemaolife.ui.theme.LocalMiuixBlurActive
+import com.github.echoping07.kemaolife.ui.theme.LocalIsDarkTheme
 import com.github.echoping07.kemaolife.ui.theme.LocalUiStyle
 import com.github.echoping07.kemaolife.ui.theme.courseBarColorArgb
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
@@ -3141,10 +3141,5 @@ private fun buildTenSkillsExtraFields(item: TenSkillsItem): List<TenSkillsDetail
 ).filter { it.value.isNotBlank() }
 
 @Composable
-private fun tenSkillsModuleAccentColor(moduleName: String): Color {
-    val dark = when (LocalUiStyle.current) {
-        UiStyle.MIUIX -> MiuixTheme.colorScheme.surface.luminance() < 0.5f
-        UiStyle.M3E -> MaterialTheme.colorScheme.background.luminance() < 0.5f
-    }
-    return Color(courseBarColorArgb(moduleName.ifBlank { "十项全能" }, dark))
-}
+private fun tenSkillsModuleAccentColor(moduleName: String): Color =
+    Color(courseBarColorArgb(moduleName.ifBlank { "十项全能" }, LocalIsDarkTheme.current))

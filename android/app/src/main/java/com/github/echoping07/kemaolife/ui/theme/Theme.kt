@@ -509,6 +509,7 @@ fun KemaolifeTheme(
 
     CompositionLocalProvider(
         LocalUiStyle provides settings.uiStyle,
+        LocalIsDarkTheme provides dark,
         LocalAppSemanticColors provides semanticColors,
         LocalMiuixBlurActive provides blurActive,
     ) {
