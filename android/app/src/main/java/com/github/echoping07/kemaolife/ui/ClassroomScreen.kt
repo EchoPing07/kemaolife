@@ -1,13 +1,21 @@
 package com.github.echoping07.kemaolife.ui
 
 import android.app.DatePickerDialog as AndroidDatePickerDialog
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +35,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -34,18 +43,19 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold as M3Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
@@ -69,6 +79,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
@@ -1312,6 +1323,16 @@ private fun ClassroomMiuixOptionSheet(
 // MD3 Expressive 侧实现
 // ---------------------------------------------------------------------------
 
+private val CLASSROOM_QUICK_PERIODS: List<Pair<String, List<String>>> = listOf(
+    "上午" to listOf("0102", "0304"),
+    "下午" to listOf("0506", "0708"),
+    "晚上" to listOf("0910", "1112"),
+)
+
+private val CLASSROOM_BENTO_OUTER_CORNER = 28.dp
+private val CLASSROOM_BENTO_INNER_CORNER = 8.dp
+private val CLASSROOM_BENTO_GAP = 4.dp
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ClassroomM3EScreen(
@@ -1345,7 +1366,7 @@ private fun ClassroomM3EScreen(
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            LargeFlexibleTopAppBar(
+            MediumFlexibleTopAppBar(
                 title = {
                     Text(
                         text = title,
@@ -1415,7 +1436,7 @@ private fun ClassroomM3EScreen(
                     }
                 } else {
                     item(key = "filters", contentType = "filters") {
-                        ClassroomM3EFilterCard(
+                        ClassroomM3EFilterDeck(
                             state = state,
                             selectedCampusName = selectedCampusName,
                             selectedBuildingName = selectedBuildingName,
@@ -1459,7 +1480,7 @@ private fun ClassroomM3EScreen(
 
                         report != null -> {
                             item(key = "result_header", contentType = "result_header") {
-                                ClassroomM3EResultHeader(
+                                ClassroomM3EResultHeroCard(
                                     report = report,
                                     modifier = Modifier.padding(top = 16.dp, bottom = 10.dp),
                                 )
@@ -1643,13 +1664,14 @@ private fun ClassroomM3EMissingCard(onOpenEducationSettings: () -> Unit) {
 }
 
 /**
- * MD3E 筛选卡：收敛至 `20.dp`（`largeIncreased`）防密集内容裁切，
- * 内置 Connected ButtonGroup、官方 `FilterChip` 6 大节、`12.dp` 圆角 `OutlinedTextField(state)`
- * 与 `56.dp` `MediumContainerHeight` `ButtonShapes` 主按钮。
+ * MD3E 紧凑 Bento 条件台（外角 `28.dp` / 内角 `8.dp` / 块间 `4.dp` 窄缝）：
+ * - 地点双列 1:1 并排（校区 / 教学楼）；
+ * - 时间与大节拼块（单行融合时间栏 + 快捷时段胶囊 + 2×3 Shape-Morph 大节砖块）；
+ * - 下方紧接 `10.dp` 间距的「填充胶囊搜索框 + 唯一 Filled 主按钮」同行。
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ClassroomM3EFilterCard(
+private fun ClassroomM3EFilterDeck(
     state: AppState,
     selectedCampusName: String,
     selectedBuildingName: String,
@@ -1667,42 +1689,61 @@ private fun ClassroomM3EFilterCard(
     onQuery: () -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
+    val animated = animationsEnabled()
     val buildingEnabled = state.classroomCampusId.isNotBlank() && !state.classroomBuildingsLoading
     val dateValid = state.classroomMode == ClassroomQueryMode.WEEK || isValidIsoDate(state.classroomDate)
     val modes = listOf(
-        ClassroomQueryMode.WEEK to stringResource(R.string.classroom_mode_week),
-        ClassroomQueryMode.DATE to stringResource(R.string.classroom_mode_date),
+        ClassroomQueryMode.WEEK to "按周",
+        ClassroomQueryMode.DATE to "按日",
+    )
+    val campusShape = RoundedCornerShape(
+        topStart = CLASSROOM_BENTO_OUTER_CORNER,
+        topEnd = CLASSROOM_BENTO_INNER_CORNER,
+        bottomEnd = CLASSROOM_BENTO_INNER_CORNER,
+        bottomStart = CLASSROOM_BENTO_INNER_CORNER,
+    )
+    val buildingShape = RoundedCornerShape(
+        topStart = CLASSROOM_BENTO_INNER_CORNER,
+        topEnd = CLASSROOM_BENTO_OUTER_CORNER,
+        bottomEnd = CLASSROOM_BENTO_INNER_CORNER,
+        bottomStart = CLASSROOM_BENTO_INNER_CORNER,
+    )
+    val timeBlockShape = RoundedCornerShape(
+        topStart = CLASSROOM_BENTO_INNER_CORNER,
+        topEnd = CLASSROOM_BENTO_INNER_CORNER,
+        bottomEnd = CLASSROOM_BENTO_OUTER_CORNER,
+        bottomStart = CLASSROOM_BENTO_OUTER_CORNER,
     )
 
-    Surface(
-        shape = MaterialTheme.shapes.largeIncreased,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    Column(
         modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // 1. 紧凑 Bento 条件台（块间 4.dp 窄缝）
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(CLASSROOM_BENTO_GAP),
         ) {
-            // 1. 校区 / 教学楼选择器
+            // 1a. 地点 Bento 行（双列 1:1 并排）
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(CLASSROOM_BENTO_GAP),
             ) {
-                ClassroomM3ESelectorTile(
+                ClassroomM3EBentoLocationTile(
                     label = stringResource(R.string.classroom_filter_campus),
                     value = selectedCampusName,
                     icon = TabIcons.MapPin,
+                    shape = campusShape,
                     loading = state.classroomMetaLoading,
                     enabled = !state.classroomMetaLoading,
                     onClick = onPickCampus,
                     modifier = Modifier.weight(1f),
                 )
-                ClassroomM3ESelectorTile(
+                ClassroomM3EBentoLocationTile(
                     label = stringResource(R.string.classroom_filter_building),
                     value = selectedBuildingName,
                     icon = TabIcons.Building,
+                    shape = buildingShape,
                     loading = state.classroomBuildingsLoading,
                     enabled = buildingEnabled,
                     onClick = onPickBuilding,
@@ -1710,249 +1751,304 @@ private fun ClassroomM3EFilterCard(
                 )
             }
 
-            // 2. Connected ButtonGroup 切模式
-            FlowRow(
+            // 1b. 时间与大节 Bento 块
+            Surface(
+                shape = timeBlockShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                modes.forEachIndexed { index, (mode, label) ->
-                    val checked = state.classroomMode == mode
-                    val shapes = if (index == 0) {
-                        ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    } else {
-                        ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    }
-                    ToggleButton(
-                        checked = checked,
-                        onCheckedChange = { isChecked -> if (isChecked) onSelectMode(mode) },
-                        buttonSize = ToggleButtonSize.Small,
-                        shapes = shapes,
-                        modifier = Modifier
-                            .weight(1f)
-                            .semantics { role = Role.RadioButton },
-                    ) {
-                        Text(
-                            text = label,
-                            style = if (checked) {
-                                MaterialTheme.typography.labelLargeEmphasized
-                            } else {
-                                MaterialTheme.typography.labelLarge
-                            },
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                }
-            }
-
-            if (state.classroomMode == ClassroomQueryMode.WEEK) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    ClassroomM3ECompactTrigger(
-                        text = stringResource(R.string.week_only, state.classroomWeek),
-                        onClick = onPickWeek,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ClassroomM3ECompactTrigger(
-                        text = classroomWeekdayLabel(state.classroomWeekday),
-                        onClick = onPickWeekday,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            onClick = onOpenDatePicker,
-                            modifier = Modifier.weight(1f),
+                    // 单行融合时间栏：左侧时段胶囊 + 右侧 2 选 1 Connected ButtonGroup
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                modifier = Modifier.weight(1f),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.classroom_date_label),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
+                                if (state.classroomMode == ClassroomQueryMode.WEEK) {
+                                    ClassroomM3ETimeCapsule(
+                                        text = stringResource(R.string.week_only, state.classroomWeek),
+                                        onClick = onPickWeek,
                                     )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
+                                    ClassroomM3ETimeCapsule(
+                                        text = classroomWeekdayLabel(state.classroomWeekday),
+                                        onClick = onPickWeekday,
+                                    )
+                                } else {
+                                    ClassroomM3ETimeCapsule(
                                         text = state.classroomDate.ifBlank { state.todayDate },
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
+                                        onClick = onOpenDatePicker,
+                                        modifier = Modifier.weight(1f, fill = false),
                                     )
+                                    if (state.todayDate.isNotBlank() && state.classroomDate != state.todayDate) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.secondaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            onClick = onResetToday,
+                                            modifier = Modifier.height(40.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier.padding(horizontal = 10.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    text = "今天",
+                                                    style = MaterialTheme.typography.labelMediumEmphasized,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
-                                Icon(
-                                    imageVector = TabIcons.Timetable,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
                             }
-                        }
 
-                        if (state.todayDate.isNotBlank()) {
-                            StyleButton(
-                                text = "今天",
-                                onClick = onResetToday,
-                                variant = StyleButtonVariant.TONAL,
-                                enabled = state.classroomDate != state.todayDate,
-                            )
-                        }
-                    }
-                    if (state.classroomDate.isNotBlank() && !dateValid) {
-                        Text(
-                            text = stringResource(R.string.classroom_date_invalid),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(start = 4.dp),
-                        )
-                    }
-                }
-            }
-
-            // 3. 官方 FilterChip 6 大节多选（含 startTime ~ endTime）
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.classroom_slots_label),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                slots.chunked(3).forEach { rowSlots ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        rowSlots.forEach { slot ->
-                            val selected = slot.id in state.classroomSlots
-                            val shortName = classroomSlotShortLabel(slot.id, slot.name)
-                            val timeRange = slotTimeMap[slot.id].orEmpty()
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onToggleSlot(slot.id) },
-                                label = {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 4.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                modes.forEachIndexed { index, (mode, label) ->
+                                    val checked = state.classroomMode == mode
+                                    val shapes = if (index == 0) {
+                                        ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                    } else {
+                                        ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                    }
+                                    ToggleButton(
+                                        checked = checked,
+                                        onCheckedChange = { isChecked -> if (isChecked) onSelectMode(mode) },
+                                        buttonSize = ToggleButtonSize.Small,
+                                        shapes = shapes,
+                                        contentPadding = PaddingValues(horizontal = 12.dp),
+                                        modifier = Modifier.semantics { role = Role.RadioButton },
                                     ) {
                                         Text(
-                                            text = shortName,
-                                            style = if (selected) {
+                                            text = label,
+                                            style = if (checked) {
                                                 MaterialTheme.typography.labelMediumEmphasized
                                             } else {
                                                 MaterialTheme.typography.labelMedium
                                             },
                                             maxLines = 1,
+                                            softWrap = false,
                                         )
-                                        if (timeRange.isNotBlank()) {
-                                            Text(
-                                                text = timeRange,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Clip,
-                                            )
-                                        }
                                     }
-                                },
-                                modifier = Modifier.weight(1f),
+                                }
+                            }
+                        }
+
+                        if (state.classroomMode == ClassroomQueryMode.DATE &&
+                            state.classroomDate.isNotBlank() &&
+                            !dateValid
+                        ) {
+                            Text(
+                                text = stringResource(R.string.classroom_date_invalid),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(start = 6.dp),
                             )
                         }
-                        repeat(3 - rowSlots.size) {
-                            Spacer(Modifier.weight(1f))
+                    }
+
+                    // 快捷时段胶囊 + 2×3 M3E Shape-Morph 大节砖块矩阵
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.classroom_slots_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CLASSROOM_QUICK_PERIODS.forEach { (label, periodCodes) ->
+                                    val allSelected = periodCodes.all { it in state.classroomSlots }
+                                    ClassroomM3EQuickPeriodChip(
+                                        label = label,
+                                        selected = allSelected,
+                                        animated = animated,
+                                        onClick = {
+                                            val toToggle = if (allSelected) {
+                                                periodCodes
+                                            } else {
+                                                periodCodes.filterNot { it in state.classroomSlots }
+                                            }
+                                            toToggle.forEach(onToggleSlot)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        slots.chunked(3).forEach { rowSlots ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                rowSlots.forEach { slot ->
+                                    ClassroomM3ESlotBrick(
+                                        title = classroomSlotShortLabel(slot.id, slot.name),
+                                        timeRange = slotTimeMap[slot.id].orEmpty(),
+                                        selected = slot.id in state.classroomSlots,
+                                        animated = animated,
+                                        onToggle = { onToggleSlot(slot.id) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                repeat(3 - rowSlots.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. 搜索 + 唯一 High-emphasis Filled 主查询按钮同行
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(52.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 16.dp, end = if (keywordState.text.isNotEmpty()) 4.dp else 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = TabIcons.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        BasicTextField(
+                            state = keywordState,
+                            modifier = Modifier.fillMaxWidth(),
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            lineLimits = TextFieldLineLimits.SingleLine,
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            onKeyboardAction = KeyboardActionHandler {
+                                keyboard?.hide()
+                                onQuery()
+                            },
+                            decorator = { innerTextField ->
+                                Box(contentAlignment = Alignment.CenterStart) {
+                                    if (keywordState.text.isEmpty()) {
+                                        Text(
+                                            text = stringResource(R.string.classroom_keyword_label),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            },
+                        )
+                    }
+                    if (keywordState.text.isNotEmpty()) {
+                        IconButton(onClick = { keywordState.setTextAndPlaceCursorAtEnd("") }) {
+                            Icon(
+                                imageVector = TabIcons.Clear,
+                                contentDescription = "清除",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }
             }
 
-            // 4. OutlinedTextField(state) 12dp 圆角
-            OutlinedTextField(
-                state = keywordState,
-                label = { Text(stringResource(R.string.classroom_keyword_label)) },
-                lineLimits = TextFieldLineLimits.SingleLine,
-                shape = RoundedCornerShape(12.dp),
-                leadingIcon = {
+            Button(
+                onClick = {
+                    keyboard?.hide()
+                    onQuery()
+                },
+                shapes = ButtonDefaults.shapesFor(52.dp),
+                enabled = dateValid && !state.classroomLoading,
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                modifier = Modifier.height(52.dp),
+            ) {
+                if (state.classroomLoading) {
+                    StyleLoadingIndicator(
+                        inlineButton = true,
+                        color = LocalContentColor.current,
+                        size = 18.dp,
+                    )
+                } else {
                     Icon(
                         imageVector = TabIcons.Search,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                },
-                trailingIcon = if (keywordState.text.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { keywordState.setTextAndPlaceCursorAtEnd("") }) {
-                            Icon(
-                                imageVector = TabIcons.Clear,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                onKeyboardAction = KeyboardActionHandler {
-                    keyboard?.hide()
-                    onQuery()
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            // 5. 56dp MediumContainerHeight ButtonShapes 主按钮 + 扁平无轨道 CircularProgressIndicator
-            StyleButton(
-                text = if (state.classroomLoading) {
-                    stringResource(R.string.classroom_querying)
-                } else {
-                    stringResource(R.string.classroom_query_action)
-                },
-                onClick = {
-                    keyboard?.hide()
-                    onQuery()
-                },
-                variant = StyleButtonVariant.PRIMARY,
-                enabled = dateValid,
-                loading = state.classroomLoading,
-                mediumSize = true,
-                icon = TabIcons.Search,
-                modifier = Modifier.fillMaxWidth(),
-            )
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (state.classroomLoading) "查询中" else "查询",
+                    style = MaterialTheme.typography.labelLargeEmphasized,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ClassroomM3ESelectorTile(
+private fun ClassroomM3EBentoLocationTile(
     label: String,
     value: String,
     icon: ImageVector,
+    shape: RoundedCornerShape,
     loading: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val contentAlpha = if (enabled) 1f else 0.45f
     Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (enabled) 1f else 0.55f),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         onClick = onClick,
         enabled = enabled,
         modifier = modifier,
@@ -1960,29 +2056,36 @@ private fun ClassroomM3ESelectorTile(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.45f),
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = contentAlpha)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = contentAlpha),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
                     maxLines = 1,
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(1.dp))
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.5f),
+                    style = MaterialTheme.typography.titleSmallEmphasized,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1996,9 +2099,9 @@ private fun ClassroomM3ESelectorTile(
                 )
             } else {
                 Icon(
-                    imageVector = TabIcons.ChevronDown,
+                    imageVector = TabIcons.ChevronRight,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.4f),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
                     modifier = Modifier.size(16.dp),
                 )
             }
@@ -2007,30 +2110,29 @@ private fun ClassroomM3ESelectorTile(
 }
 
 @Composable
-private fun ClassroomM3ECompactTrigger(
+private fun ClassroomM3ETimeCapsule(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = MaterialTheme.shapes.medium,
+        shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         onClick = onClick,
         modifier = modifier.height(40.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp),
+            modifier = Modifier.padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 text = text,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
             )
             Icon(
@@ -2039,6 +2141,193 @@ private fun ClassroomM3ECompactTrigger(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ClassroomM3EQuickPeriodChip(
+    label: String,
+    selected: Boolean,
+    animated: Boolean,
+    onClick: () -> Unit,
+) {
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = if (animated) {
+            MaterialTheme.motionScheme.fastEffectsSpec()
+        } else {
+            snap()
+        },
+        label = "classroom_quick_period_bg",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = if (animated) {
+            MaterialTheme.motionScheme.fastEffectsSpec()
+        } else {
+            snap()
+        },
+        label = "classroom_quick_period_fg",
+    )
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = Modifier
+            .clip(CircleShape)
+            .toggleable(
+                value = selected,
+                role = Role.Checkbox,
+                onValueChange = { onClick() },
+            ),
+    ) {
+        Text(
+            text = label,
+            style = if (selected) {
+                MaterialTheme.typography.labelSmallEmphasized
+            } else {
+                MaterialTheme.typography.labelSmall
+            },
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ClassroomM3ESlotBrick(
+    title: String,
+    timeRange: String,
+    selected: Boolean,
+    animated: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cornerRadius by animateDpAsState(
+        targetValue = if (selected) 20.dp else 12.dp,
+        animationSpec = if (animated) {
+            MaterialTheme.motionScheme.fastSpatialSpec()
+        } else {
+            snap()
+        },
+        label = "classroom_slot_corner",
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = if (animated) {
+            MaterialTheme.motionScheme.fastEffectsSpec()
+        } else {
+            snap()
+        },
+        label = "classroom_slot_bg",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = if (animated) {
+            MaterialTheme.motionScheme.fastEffectsSpec()
+        } else {
+            snap()
+        },
+        label = "classroom_slot_fg",
+    )
+    val shape = RoundedCornerShape(cornerRadius)
+
+    Surface(
+        shape = shape,
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = modifier
+            .heightIn(min = 52.dp)
+            .clip(shape)
+            .toggleable(
+                value = selected,
+                role = Role.Checkbox,
+                onValueChange = { onToggle() },
+            ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                AnimatedVisibility(
+                    visible = selected,
+                    enter = if (animated) {
+                        fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                            expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec())
+                    } else {
+                        EnterTransition.None
+                    },
+                    exit = if (animated) {
+                        fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                            shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec())
+                    } else {
+                        ExitTransition.None
+                    },
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = TabIcons.Check,
+                            contentDescription = null,
+                            tint = contentColor,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(3.dp))
+                    }
+                }
+                Text(
+                    text = title,
+                    style = if (selected) {
+                        MaterialTheme.typography.labelMediumEmphasized
+                    } else {
+                        MaterialTheme.typography.titleSmall
+                    },
+                    color = contentColor,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            if (timeRange.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = timeRange,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) {
+                        contentColor.copy(alpha = 0.85f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                )
+            }
         }
     }
 }
@@ -2078,7 +2367,7 @@ private fun ClassroomM3EErrorCard(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ClassroomM3EResultHeader(
+private fun ClassroomM3EResultHeroCard(
     report: ClassroomReport,
     modifier: Modifier = Modifier,
 ) {
@@ -2089,77 +2378,90 @@ private fun ClassroomM3EResultHeader(
         allBuildings = stringResource(R.string.classroom_all_buildings),
     )
     val timeSummary = remember(report) { classroomTimeSummary(report) }
+    val summaryLine = listOf(scopeEcho, timeSummary)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+    val checkedTime = remember(report.checkedAt) { shortTimeOnly(report.checkedAt) }
 
-    Column(
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = scopeEcho,
-                style = MaterialTheme.typography.titleMediumEmphasized,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (report.checkedAt.isNotBlank()) {
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.classroom_checked_at, shortStamp(report.checkedAt)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = stringResource(R.string.classroom_stats_summary, report.freeCount, report.totalCount),
-                    style = MaterialTheme.typography.labelLargeEmphasized,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                )
-            }
-            if (report.items.size != report.freeCount) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier.weight(1f),
                 ) {
                     Text(
-                        text = stringResource(R.string.classroom_stats_filtered, report.items.size),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        text = report.freeCount.toString(),
+                        style = MaterialTheme.typography.headlineMediumEmphasized,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "/ 共 ${report.totalCount} 间空闲",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(bottom = 3.dp),
                     )
                 }
+                Spacer(Modifier.width(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (report.items.size != report.freeCount) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.16f),
+                        ) {
+                            Text(
+                                text = "命中 ${report.items.size}",
+                                style = MaterialTheme.typography.labelSmallEmphasized,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    if (checkedTime.isNotBlank()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.10f),
+                        ) {
+                            Text(
+                                text = "查询于 $checkedTime",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
             }
-        }
-        if (timeSummary.isNotBlank()) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
+            if (summaryLine.isNotBlank()) {
                 Text(
-                    text = timeSummary,
+                    text = summaryLine,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f),
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }
         }
@@ -2175,7 +2477,7 @@ private fun ClassroomM3EItemRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -2188,14 +2490,25 @@ private fun ClassroomM3EItemRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (item.seats.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.classroom_seats_label, item.seats),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Spacer(Modifier.height(3.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = TabIcons.User,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.classroom_seats_label, item.seats),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
             if (item.roomType.isNotBlank()) {
@@ -2211,7 +2524,7 @@ private fun ClassroomM3EItemRow(
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
             }
@@ -2406,6 +2719,9 @@ private fun buildClassroomSheetModel(
 
     null -> null
 }
+
+private fun shortTimeOnly(rfc3339: String): String =
+    if (rfc3339.length >= 16) rfc3339.substring(11, 16) else rfc3339
 
 private fun formatClassroomMetaSubtitle(meta: ClassroomMeta?): String? {
     if (meta == null) return null

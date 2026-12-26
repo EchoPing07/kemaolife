@@ -1,10 +1,17 @@
 package com.github.echoping07.kemaolife.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,6 +37,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -42,16 +51,17 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LinearProgressIndicator as M3LinearProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold as M3Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ToggleButtonSize
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
@@ -59,9 +69,11 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -73,7 +85,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -85,7 +96,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.github.echoping07.kemaolife.R
 import com.github.echoping07.kemaolife.data.TenSkillsItem
 import com.github.echoping07.kemaolife.data.TenSkillsModule
@@ -108,6 +122,7 @@ import com.github.echoping07.kemaolife.ui.kit.rememberKitBackdrop
 import com.github.echoping07.kemaolife.ui.kit.styleVerticalScrollBar
 import com.github.echoping07.kemaolife.ui.theme.LocalAppSemanticColors
 import com.github.echoping07.kemaolife.ui.theme.LocalMiuixBlurActive
+import com.github.echoping07.kemaolife.ui.theme.LocalIsDarkTheme
 import com.github.echoping07.kemaolife.ui.theme.LocalUiStyle
 import com.github.echoping07.kemaolife.ui.theme.courseBarColorArgb
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
@@ -1374,6 +1389,14 @@ private fun TenSkillsMiuixDetailGroup(
 // MD3 Expressive 侧实现
 // ---------------------------------------------------------------------------
 
+private val TenSkillsM3EGaugeSize = 132.dp
+private val TenSkillsM3EGaugeStroke = 12.dp
+private val TenSkillsRankBentoGap = 4.dp
+private val TenSkillsRankBentoOuterCorner = 24.dp
+private val TenSkillsRankBentoInnerCorner = 8.dp
+private const val TENSKILLS_PAGE_OVERVIEW = 0
+private const val TENSKILLS_PAGE_DETAILS = 1
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TenSkillsM3EScreen(
@@ -1390,9 +1413,41 @@ private fun TenSkillsM3EScreen(
     onOpenDetail: (TenSkillsItem) -> Unit,
     onDismissDetail: () -> Unit,
 ) {
-    val listState = rememberLazyListState()
+    val overviewListState = rememberLazyListState()
+    val detailListState = rememberLazyListState()
+    val emptyListState = rememberLazyListState()
+    val pagerState = rememberPagerState(initialPage = TENSKILLS_PAGE_OVERVIEW) { 2 }
+    val scope = rememberCoroutineScope()
+    val motionScheme = MaterialTheme.motionScheme
+    val animOn = animationsEnabled()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val title = stringResource(R.string.academic_tenskills_title)
+
+    val switchToPage: (Int) -> Unit = { targetPage ->
+        scope.launch {
+            if (animOn) {
+                pagerState.animateScrollToPage(
+                    page = targetPage,
+                    animationSpec = motionScheme.defaultSpatialSpec(),
+                )
+            } else {
+                pagerState.scrollToPage(targetPage)
+            }
+        }
+    }
+
+    val barScrolled by remember(scrollBehavior) {
+        derivedStateOf { scrollBehavior.state.overlappedFraction > 0.01f }
+    }
+    val switcherBg by animateColorAsState(
+        targetValue = if (barScrolled) {
+            MaterialTheme.colorScheme.surfaceContainer
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        animationSpec = if (animOn) motionScheme.fastEffectsSpec() else snap(),
+        label = "tenSkillsM3ESwitcherBg",
+    )
 
     M3Scaffold(
         modifier = Modifier
@@ -1400,7 +1455,7 @@ private fun TenSkillsM3EScreen(
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            LargeFlexibleTopAppBar(
+            MediumFlexibleTopAppBar(
                 title = {
                     Text(
                         text = title,
@@ -1446,31 +1501,30 @@ private fun TenSkillsM3EScreen(
             )
         },
     ) { innerPadding ->
-        val listContentPadding = rememberDynamicContentPadding(
-            innerPadding = innerPadding,
-            extraStart = 16.dp,
-            extraTop = 8.dp,
-            extraEnd = 16.dp,
-            extraBottom = 24.dp,
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            LazyColumn(
-                state = listState,
+        if (report == null) {
+            val emptyContentPadding = rememberDynamicContentPadding(
+                innerPadding = innerPadding,
+                extraStart = 16.dp,
+                extraTop = 8.dp,
+                extraEnd = 16.dp,
+                extraBottom = 24.dp,
+            )
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = KitMaxContentWidth)
-                    .styleVerticalScrollBar(scrollState = listState, trackPadding = listContentPadding)
-                    .consumeWindowInsets(innerPadding),
-                contentPadding = listContentPadding,
+                    .background(MaterialTheme.colorScheme.surface),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                when {
-                    report == null && (state.tenSkillsSyncing || state.tenSkillsLoading) -> {
+                LazyColumn(
+                    state = emptyListState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = KitMaxContentWidth)
+                        .styleVerticalScrollBar(scrollState = emptyListState, trackPadding = emptyContentPadding)
+                        .consumeWindowInsets(innerPadding),
+                    contentPadding = emptyContentPadding,
+                ) {
+                    if (state.tenSkillsSyncing || state.tenSkillsLoading) {
                         item(key = "loading", contentType = "loading") {
                             Box(
                                 modifier = Modifier
@@ -1481,9 +1535,7 @@ private fun TenSkillsM3EScreen(
                                 StyleLoadingIndicator(inlineButton = false)
                             }
                         }
-                    }
-
-                    report == null -> {
+                    } else {
                         item(key = "empty_cache", contentType = "empty_cache") {
                             TenSkillsM3EEmptyGuideCard(
                                 missingCredentials = missingCredentials,
@@ -1493,79 +1545,217 @@ private fun TenSkillsM3EScreen(
                             )
                         }
                     }
+                }
+            }
+        } else {
+            val topOnlyPadding = remember(innerPadding) {
+                object : PaddingValues {
+                    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = 0.dp
+                    override fun calculateTopPadding(): Dp = innerPadding.calculateTopPadding()
+                    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = 0.dp
+                    override fun calculateBottomPadding(): Dp = 0.dp
+                }
+            }
+            val horizontalOnlyPadding = remember(innerPadding) {
+                object : PaddingValues {
+                    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp =
+                        innerPadding.calculateLeftPadding(layoutDirection)
+                    override fun calculateTopPadding(): Dp = 0.dp
+                    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp =
+                        innerPadding.calculateRightPadding(layoutDirection)
+                    override fun calculateBottomPadding(): Dp = 0.dp
+                }
+            }
+            val pageInnerPadding = remember(innerPadding) {
+                object : PaddingValues {
+                    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp =
+                        innerPadding.calculateLeftPadding(layoutDirection)
+                    override fun calculateTopPadding(): Dp = 0.dp
+                    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp =
+                        innerPadding.calculateRightPadding(layoutDirection)
+                    override fun calculateBottomPadding(): Dp = innerPadding.calculateBottomPadding()
+                }
+            }
+            val pageContentPadding = rememberDynamicContentPadding(
+                innerPadding = pageInnerPadding,
+                extraStart = 16.dp,
+                extraTop = 6.dp,
+                extraEnd = 16.dp,
+                extraBottom = 24.dp,
+            )
 
-                    else -> {
-                        item(key = "hero", contentType = "hero") {
-                            TenSkillsM3EHeroCard(
-                                summary = report.summary,
-                                gaugeEntered = gaugeEntered,
-                            )
-                        }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(topOnlyPadding),
+            ) {
+                // 顶部吸顶「总览 / 详细」切换器，背景随 TopAppBar 折叠态平滑过渡。
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(switcherBg)
+                        .padding(horizontalOnlyPadding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TenSkillsM3EPageSwitcher(
+                        selectedPage = pagerState.currentPage,
+                        onSelectPage = switchToPage,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = KitMaxContentWidth)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
 
-                        item(key = "warning", contentType = "warning") {
-                            TenSkillsM3EWarningCard(
-                                warning = report.warning,
-                                summary = report.summary,
-                                modifier = Modifier.padding(top = 12.dp),
-                            )
-                        }
-
-                        if (report.summary.modules.isNotEmpty()) {
-                            item(key = "modules_header", contentType = "section_header") {
-                                Text(
-                                    text = stringResource(R.string.tenskills_modules_title),
-                                    style = MaterialTheme.typography.labelLargeEmphasized,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp),
-                                )
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 1,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .consumeWindowInsets(innerPadding),
+                ) { page ->
+                    when (page) {
+                        TENSKILLS_PAGE_OVERVIEW -> {
+                            val rankEntries = remember(report.summary.rank) {
+                                tenSkillsRankEntries(report.summary.rank)
                             }
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
+                                LazyColumn(
+                                    state = overviewListState,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .widthIn(max = KitMaxContentWidth)
+                                        .styleVerticalScrollBar(
+                                            scrollState = overviewListState,
+                                            trackPadding = pageContentPadding,
+                                        ),
+                                    contentPadding = pageContentPadding,
+                                ) {
+                                    item(key = "hero", contentType = "hero") {
+                                        TenSkillsM3EHeroCard(
+                                            summary = report.summary,
+                                            gaugeEntered = gaugeEntered,
+                                        )
+                                    }
 
-                            itemsIndexed(
-                                items = report.summary.modules,
-                                key = { index, module -> "mod_${module.key}_$index" },
-                                contentType = { _, _ -> "module_item" },
-                            ) { index, module ->
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    if (index > 0) Spacer(Modifier.height(KitM3EGroupMetrics.SegmentedGap))
-                                    TenSkillsM3EModuleRow(
-                                        module = module,
-                                        position = groupPositionFor(index, report.summary.modules.size),
-                                        entered = gaugeEntered,
-                                    )
+                                    if (rankEntries.isNotEmpty()) {
+                                        item(key = "rank_bento", contentType = "rank_bento") {
+                                            TenSkillsM3ERankBento(
+                                                entries = rankEntries,
+                                                modifier = Modifier.padding(top = 12.dp),
+                                            )
+                                        }
+                                    }
+
+                                    item(key = "warning", contentType = "warning") {
+                                        TenSkillsM3EWarningCard(
+                                            warning = report.warning,
+                                            summary = report.summary,
+                                            modifier = Modifier.padding(top = 12.dp),
+                                        )
+                                    }
+
+                                    if (report.summary.modules.isNotEmpty()) {
+                                        item(key = "modules_header", contentType = "section_header") {
+                                            Text(
+                                                text = stringResource(R.string.tenskills_modules_title),
+                                                style = MaterialTheme.typography.labelLargeEmphasized,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp),
+                                            )
+                                        }
+
+                                        itemsIndexed(
+                                            items = report.summary.modules,
+                                            key = { index, module -> "mod_${module.key}_$index" },
+                                            contentType = { _, _ -> "module_item" },
+                                        ) { index, module ->
+                                            Column(modifier = Modifier.fillMaxWidth()) {
+                                                if (index > 0) {
+                                                    Spacer(Modifier.height(KitM3EGroupMetrics.SegmentedGap))
+                                                }
+                                                TenSkillsM3EModuleRow(
+                                                    module = module,
+                                                    position = groupPositionFor(index, report.summary.modules.size),
+                                                    entered = gaugeEntered,
+                                                    onClick = {
+                                                        viewModel.selectTenSkillsModule(module.name)
+                                                        scope.launch {
+                                                            detailListState.scrollToItem(0)
+                                                            if (animOn) {
+                                                                pagerState.animateScrollToPage(
+                                                                    page = TENSKILLS_PAGE_DETAILS,
+                                                                    animationSpec = motionScheme.defaultSpatialSpec(),
+                                                                )
+                                                            } else {
+                                                                pagerState.scrollToPage(TENSKILLS_PAGE_DETAILS)
+                                                            }
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
 
-                        item(key = "filters", contentType = "filters") {
-                            TenSkillsM3EFilterSection(
-                                itemCount = report.items.size,
-                                selectedKind = state.tenSkillsKindFilter,
-                                selectedModule = state.tenSkillsModuleFilter,
-                                onSelectKind = viewModel::setTenSkillsKindFilter,
-                                onSelectModule = viewModel::selectTenSkillsModule,
-                                modifier = Modifier.padding(top = 18.dp, bottom = 10.dp),
-                            )
-                        }
+                        else -> {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
+                                LazyColumn(
+                                    state = detailListState,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .widthIn(max = KitMaxContentWidth)
+                                        .styleVerticalScrollBar(
+                                            scrollState = detailListState,
+                                            trackPadding = pageContentPadding,
+                                        ),
+                                    contentPadding = pageContentPadding,
+                                ) {
+                                    item(key = "filters", contentType = "filters") {
+                                        TenSkillsM3EFilterSection(
+                                            itemCount = report.items.size,
+                                            selectedKind = state.tenSkillsKindFilter,
+                                            selectedModule = state.tenSkillsModuleFilter,
+                                            onSelectKind = viewModel::setTenSkillsKindFilter,
+                                            onSelectModule = viewModel::selectTenSkillsModule,
+                                            modifier = Modifier.padding(bottom = 10.dp),
+                                        )
+                                    }
 
-                        if (report.items.isEmpty()) {
-                            item(key = "empty_filtered", contentType = "empty_filtered") {
-                                TenSkillsM3EEmptyFilteredCard()
-                            }
-                        } else {
-                            itemsIndexed(
-                                items = report.items,
-                                key = { index, item ->
-                                    "${item.kind}|${item.module}|${item.name}|${item.awardedAt}|$index"
-                                },
-                                contentType = { _, _ -> "tenskills_item" },
-                            ) { index, item ->
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    if (index > 0) Spacer(Modifier.height(KitM3EGroupMetrics.SegmentedGap))
-                                    TenSkillsM3EItemRow(
-                                        item = item,
-                                        position = groupPositionFor(index, report.items.size),
-                                        onClick = { onOpenDetail(item) },
-                                    )
+                                    if (report.items.isEmpty()) {
+                                        item(key = "empty_filtered", contentType = "empty_filtered") {
+                                            TenSkillsM3EEmptyFilteredCard()
+                                        }
+                                    } else {
+                                        itemsIndexed(
+                                            items = report.items,
+                                            key = { index, item ->
+                                                "${item.kind}|${item.module}|${item.name}|${item.awardedAt}|$index"
+                                            },
+                                            contentType = { _, _ -> "tenskills_item" },
+                                        ) { index, item ->
+                                            Column(modifier = Modifier.fillMaxWidth()) {
+                                                if (index > 0) {
+                                                    Spacer(Modifier.height(KitM3EGroupMetrics.SegmentedGap))
+                                                }
+                                                TenSkillsM3EItemRow(
+                                                    item = item,
+                                                    position = groupPositionFor(index, report.items.size),
+                                                    onClick = { onOpenDetail(item) },
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1580,6 +1770,79 @@ private fun TenSkillsM3EScreen(
             item = detailItem,
             onDismissRequest = onDismissDetail,
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@Composable
+private fun TenSkillsM3EPageSwitcher(
+    selectedPage: Int,
+    onSelectPage: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pages = listOf("总览", "详细")
+    val colorSpec = if (animationsEnabled()) {
+        MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    } else {
+        snap()
+    }
+
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        pages.forEachIndexed { index, label ->
+            val checked = selectedPage == index
+            val shapes = when (index) {
+                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                else -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+            }
+            val containerColor by animateColorAsState(
+                targetValue = if (checked) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                animationSpec = colorSpec,
+                label = "tenSkillsPageTabBg_$index",
+            )
+            val contentColor by animateColorAsState(
+                targetValue = if (checked) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                animationSpec = colorSpec,
+                label = "tenSkillsPageTabFg_$index",
+            )
+            ToggleButton(
+                checked = checked,
+                onCheckedChange = { isChecked -> if (isChecked) onSelectPage(index) },
+                buttonSize = ToggleButtonSize.Small,
+                shapes = shapes,
+                colors = ToggleButtonDefaults.colors(
+                    containerColor = containerColor,
+                    contentColor = contentColor,
+                    checkedContainerColor = containerColor,
+                    checkedContentColor = contentColor,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { role = Role.RadioButton },
+            ) {
+                Text(
+                    text = label,
+                    style = if (checked) {
+                        MaterialTheme.typography.labelLargeEmphasized
+                    } else {
+                        MaterialTheme.typography.labelLarge
+                    },
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
     }
 }
 
@@ -1701,8 +1964,8 @@ private fun TenSkillsM3EEmptyGuideCard(
 
 /**
  * MD3E `32.dp` `primaryContainer` Hero 仪表卡：
- * 左侧 240° 粗描边圆头静态弧形仪表表达 `metCount / moduleCount`（不套波浪）+ `displaySmallEmphasized` 总分；
- * 右侧同心 `16.dp`（`MaterialTheme.shapes.large`）五级排名块。
+ * 左侧 `132.dp` 240° 粗描边圆头静态弧形仪表表达 `metCount / moduleCount`（不套波浪）+ `displaySmallEmphasized` 总分；
+ * 右侧舒展展示第二课堂总分、基础分、达标模块摘要，并在存在班级排名时以同心 `16.dp` 胶囊点缀。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -1711,16 +1974,13 @@ private fun TenSkillsM3EHeroCard(
     gaugeEntered: Boolean,
 ) {
     val totalModules = if (summary.moduleCount > 0) summary.moduleCount else 5
-    val rankEntries = remember(summary.rank) { tenSkillsRankEntries(summary.rank) }
-    val rightRows = if (rankEntries.isNotEmpty()) {
-        rankEntries
+    val remainingCount = (totalModules - summary.metCount).coerceAtLeast(0)
+    val summaryLine = if (remainingCount == 0) {
+        "五育模块已全部达标"
     } else {
-        listOf(
-            stringResource(R.string.tenskills_total_score_label) to formatTenSkillsScore(summary.totalScore),
-            stringResource(R.string.tenskills_base_score_inline, "").trim() to formatTenSkillsScore(summary.baseScore),
-            stringResource(R.string.tenskills_met_label, summary.metCount, totalModules) to "${summary.metCount}/$totalModules",
-        )
+        "尚有 $remainingCount 项待补齐"
     }
+    val classRank = summary.rank.classRank
 
     Surface(
         shape = MaterialTheme.shapes.extraLargeIncreased,
@@ -1733,71 +1993,80 @@ private fun TenSkillsM3EHeroCard(
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                TenSkillsStaticGauge(
-                    totalScore = summary.totalScore,
-                    metCount = summary.metCount,
-                    moduleCount = totalModules,
-                    entered = gaugeEntered,
-                    trackColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                    progressColor = MaterialTheme.colorScheme.primary,
-                    centerContent = {
-                        Text(
-                            text = formatTenSkillsScore(summary.totalScore),
-                            style = MaterialTheme.typography.displaySmallEmphasized,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = stringResource(R.string.tenskills_met_label, summary.metCount, totalModules),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                            maxLines = 1,
-                        )
-                    },
+            TenSkillsM3EStaticGauge(
+                totalScore = summary.totalScore,
+                metCount = summary.metCount,
+                moduleCount = totalModules,
+                entered = gaugeEntered,
+                trackColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                progressColor = MaterialTheme.colorScheme.primary,
+                centerContent = {
+                    Text(
+                        text = formatTenSkillsScore(summary.totalScore),
+                        style = MaterialTheme.typography.displaySmallEmphasized,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = "已达标 ${summary.metCount}/$totalModules",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+                        maxLines = 1,
+                    )
+                },
+            )
+
+            Spacer(Modifier.width(16.dp))
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "第二课堂总分",
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(4.dp))
                 Text(
                     text = stringResource(
                         R.string.tenskills_base_score_inline,
                         formatTenSkillsScore(summary.baseScore),
                     ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-            }
-
-            Spacer(Modifier.width(14.dp))
-
-            // 光学同心 `16.dp`（32dp - 16dp）排名容器块。
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.84f),
-                modifier = Modifier.weight(1f),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    rightRows.forEach { (label, value) ->
+                Text(
+                    text = summaryLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (classRank.isNotBlank()) {
+                    // 光学同心 `16.dp`（32dp - 16dp）班级排名胶囊。
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                text = label,
+                                text = "班级",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                             )
-                            Spacer(Modifier.width(8.dp))
                             Text(
-                                text = value,
+                                text = classRank,
                                 style = MaterialTheme.typography.labelLargeEmphasized,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
@@ -1810,6 +2079,156 @@ private fun TenSkillsM3EHeroCard(
         }
     }
 }
+
+/**
+ * MD3E `132.dp` 240° 粗描边圆头静态弧形达标仪表（动效走 `motionScheme.slowEffectsSpec`）。
+ */
+@Composable
+private fun TenSkillsM3EStaticGauge(
+    totalScore: Double,
+    metCount: Int,
+    moduleCount: Int,
+    entered: Boolean,
+    trackColor: Color,
+    progressColor: Color,
+    modifier: Modifier = Modifier,
+    centerContent: @Composable () -> Unit,
+) {
+    val fraction = tenSkillsMetFraction(metCount, moduleCount)
+    val animated = animateFloatAsState(
+        targetValue = if (entered) fraction else 0f,
+        animationSpec = if (animationsEnabled()) {
+            MaterialTheme.motionScheme.slowEffectsSpec()
+        } else {
+            snap()
+        },
+        label = "tenSkillsM3EStaticMetArc",
+    )
+    val strokePx = with(LocalDensity.current) { TenSkillsM3EGaugeStroke.toPx() }
+    val scoreText = formatTenSkillsScore(totalScore)
+    val description = stringResource(R.string.tenskills_met_a11y, scoreText, metCount, moduleCount)
+
+    Box(
+        modifier = modifier
+            .size(TenSkillsM3EGaugeSize)
+            .semantics(mergeDescendants = true) { contentDescription = description },
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val diameter = size.minDimension - strokePx
+            val topLeft = Offset(strokePx / 2f, strokePx / 2f)
+            val arcSize = Size(diameter, diameter)
+            val stroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+            drawArc(
+                color = trackColor,
+                startAngle = TENSKILLS_GAUGE_START_ANGLE,
+                sweepAngle = TENSKILLS_GAUGE_SWEEP_ANGLE,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = stroke,
+            )
+            val progress = animated.value.coerceIn(0f, 1f)
+            if (progress > 0.02f) {
+                drawArc(
+                    color = progressColor,
+                    startAngle = TENSKILLS_GAUGE_START_ANGLE,
+                    sweepAngle = TENSKILLS_GAUGE_SWEEP_ANGLE * progress,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = stroke,
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            centerContent()
+        }
+    }
+}
+
+/**
+ * 五级排名 Bento 拼块带（`4.dp` 窄缝、外角 `24.dp` / 内角 `8.dp`），按非空条数自动排为 1 或 2 行。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TenSkillsM3ERankBento(
+    entries: List<Pair<String, String>>,
+    modifier: Modifier = Modifier,
+) {
+    if (entries.isEmpty()) return
+    val rows: List<List<Pair<String, String>>> = when (entries.size) {
+        1, 2, 3 -> listOf(entries)
+        4 -> listOf(entries.take(2), entries.drop(2))
+        else -> listOf(entries.take(3), entries.drop(3))
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(TenSkillsRankBentoGap),
+    ) {
+        rows.forEachIndexed { rowIndex, rowEntries ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(TenSkillsRankBentoGap),
+            ) {
+                rowEntries.forEachIndexed { colIndex, (label, value) ->
+                    Surface(
+                        shape = tenSkillsBentoShape(
+                            row = rowIndex,
+                            rowCount = rows.size,
+                            col = colIndex,
+                            colCount = rowEntries.size,
+                            outerCorner = TenSkillsRankBentoOuterCorner,
+                            innerCorner = TenSkillsRankBentoInnerCorner,
+                        ),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = value,
+                                style = MaterialTheme.typography.titleLargeEmphasized,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun tenSkillsBentoShape(
+    row: Int,
+    rowCount: Int,
+    col: Int,
+    colCount: Int,
+    outerCorner: Dp = TenSkillsRankBentoOuterCorner,
+    innerCorner: Dp = TenSkillsRankBentoInnerCorner,
+): RoundedCornerShape = RoundedCornerShape(
+    topStart = if (row == 0 && col == 0) outerCorner else innerCorner,
+    topEnd = if (row == 0 && col == colCount - 1) outerCorner else innerCorner,
+    bottomEnd = if (row == rowCount - 1 && col == colCount - 1) outerCorner else innerCorner,
+    bottomStart = if (row == rowCount - 1 && col == 0) outerCorner else innerCorner,
+)
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -2000,7 +2419,23 @@ private fun TenSkillsM3EWarningCard(
                             modifier = Modifier.size(15.dp),
                         )
                     }
-                    AnimatedVisibility(visible = summaryExpanded) {
+                    val animOn = animationsEnabled()
+                    val motionScheme = MaterialTheme.motionScheme
+                    AnimatedVisibility(
+                        visible = summaryExpanded,
+                        enter = if (animOn) {
+                            expandVertically(motionScheme.defaultSpatialSpec()) +
+                                fadeIn(motionScheme.defaultEffectsSpec())
+                        } else {
+                            EnterTransition.None
+                        },
+                        exit = if (animOn) {
+                            shrinkVertically(motionScheme.defaultSpatialSpec()) +
+                                fadeOut(motionScheme.defaultEffectsSpec())
+                        } else {
+                            ExitTransition.None
+                        },
+                    ) {
                         Text(
                             text = warning.summaryText,
                             style = MaterialTheme.typography.bodySmall,
@@ -2034,12 +2469,13 @@ private fun TenSkillsM3EModuleRow(
     module: TenSkillsModule,
     position: GroupPosition,
     entered: Boolean,
+    onClick: () -> Unit,
 ) {
     val targetProgress = tenSkillsModuleProgress(module.total, module.scoreLine)
     val animatedProgress by animateFloatAsState(
         targetValue = if (entered) targetProgress else 0f,
         animationSpec = if (animationsEnabled()) {
-            tween(durationMillis = 650, easing = FastOutSlowInEasing)
+            MaterialTheme.motionScheme.defaultEffectsSpec()
         } else {
             snap()
         },
@@ -2047,7 +2483,10 @@ private fun TenSkillsM3EModuleRow(
     )
     val accent = tenSkillsModuleAccentColor(module.name)
 
-    StyleGroupItem(position = position) {
+    StyleGroupItem(
+        position = position,
+        onClick = onClick,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2103,11 +2542,18 @@ private fun TenSkillsM3EModuleRow(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                     )
                 }
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = TabIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                    modifier = Modifier.size(18.dp),
+                )
             }
 
             // 静态加粗圆头 LinearProgressIndicator（含官方 4dp stop indicator，不套波浪动效）。
             M3LinearProgressIndicator(
-                progress = { animatedProgress },
+                progress = { animatedProgress.coerceIn(0f, 1f) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(8.dp),
@@ -2162,6 +2608,12 @@ private fun TenSkillsM3EFilterSection(
     val moduleChips = listOf("" to stringResource(R.string.tenskills_kind_all)) +
         TEN_SKILLS_MODULE_FILTERS.map { it to it }
 
+    val colorSpec = if (animationsEnabled()) {
+        MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    } else {
+        snap()
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -2169,14 +2621,67 @@ private fun TenSkillsM3EFilterSection(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = stringResource(R.string.tenskills_details_title),
-                style = MaterialTheme.typography.labelLargeEmphasized,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 4.dp),
-            )
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                kindOptions.forEachIndexed { index, (kind, label) ->
+                    val checked = kind == selectedKind
+                    val shapes = when (index) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        kindOptions.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    }
+                    val containerColor by animateColorAsState(
+                        targetValue = if (checked) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        animationSpec = colorSpec,
+                        label = "tenSkillsKindBg_$index",
+                    )
+                    val contentColor by animateColorAsState(
+                        targetValue = if (checked) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = colorSpec,
+                        label = "tenSkillsKindFg_$index",
+                    )
+                    ToggleButton(
+                        checked = checked,
+                        onCheckedChange = { isChecked -> if (isChecked) onSelectKind(kind) },
+                        buttonSize = ToggleButtonSize.Small,
+                        shapes = shapes,
+                        colors = ToggleButtonDefaults.colors(
+                            containerColor = containerColor,
+                            contentColor = contentColor,
+                            checkedContainerColor = containerColor,
+                            checkedContentColor = contentColor,
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics { role = Role.RadioButton },
+                    ) {
+                        Text(
+                            text = label,
+                            style = if (checked) {
+                                MaterialTheme.typography.labelLargeEmphasized
+                            } else {
+                                MaterialTheme.typography.labelLarge
+                            },
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -2184,44 +2689,11 @@ private fun TenSkillsM3EFilterSection(
                 Text(
                     text = stringResource(R.string.export_lessons_value, itemCount),
                     style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                 )
-            }
-        }
-
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            kindOptions.forEachIndexed { index, (kind, label) ->
-                val checked = kind == selectedKind
-                val shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    kindOptions.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                }
-                ToggleButton(
-                    checked = checked,
-                    onCheckedChange = { isChecked -> if (isChecked) onSelectKind(kind) },
-                    buttonSize = ToggleButtonSize.Small,
-                    shapes = shapes,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { role = Role.RadioButton },
-                ) {
-                    Text(
-                        text = label,
-                        style = if (checked) {
-                            MaterialTheme.typography.labelLargeEmphasized
-                        } else {
-                            MaterialTheme.typography.labelLarge
-                        },
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
             }
         }
 
@@ -2669,10 +3141,5 @@ private fun buildTenSkillsExtraFields(item: TenSkillsItem): List<TenSkillsDetail
 ).filter { it.value.isNotBlank() }
 
 @Composable
-private fun tenSkillsModuleAccentColor(moduleName: String): Color {
-    val dark = when (LocalUiStyle.current) {
-        UiStyle.MIUIX -> MiuixTheme.colorScheme.surface.luminance() < 0.5f
-        UiStyle.M3E -> MaterialTheme.colorScheme.background.luminance() < 0.5f
-    }
-    return Color(courseBarColorArgb(moduleName.ifBlank { "十项全能" }, dark))
-}
+private fun tenSkillsModuleAccentColor(moduleName: String): Color =
+    Color(courseBarColorArgb(moduleName.ifBlank { "十项全能" }, LocalIsDarkTheme.current))

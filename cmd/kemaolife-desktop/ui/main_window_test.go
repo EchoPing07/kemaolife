@@ -965,7 +965,7 @@ func TestClassroomSubviewFlowLocalFilterAndDarkTheme(t *testing.T) {
 	tt := myui.NewTester(w.view, 1180, 760)
 	for _, want := range []string{
 		"空教室", "2026-2027-1", "第 12 周", "0102", "0304",
-		"空闲 2 / 共 10 间", "1-302", "座位 (60/60)", "多媒体教室", "1-405实训室",
+		"空闲 2 / 共 10 间", "1-302", "(60/60)", "多媒体教室", "1-405实训室",
 	} {
 		if !tt.HasText(want) {
 			t.Fatalf("空教室子视图缺少 %q；当前文本：%q", want, tt.Texts())

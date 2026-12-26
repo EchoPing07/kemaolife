@@ -443,24 +443,24 @@ internal fun AcademicScreen(
                             onClick = onOpenGrades,
                         )
                         M3EServiceRow(
-                            title = stringResource(R.string.academic_classroom_title),
-                            summary = classroomSummary,
-                            icon = TabIcons.Building,
-                            iconShape = eduShape,
-                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            position = GroupPosition.MIDDLE,
-                            onClick = onOpenClassroom,
-                        )
-                        M3EServiceRow(
                             title = stringResource(R.string.academic_tenskills_title),
                             summary = tenSkillsSummary,
                             icon = TabIcons.Trophy,
                             iconShape = eduShape,
                             iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            position = GroupPosition.LAST,
+                            position = GroupPosition.MIDDLE,
                             onClick = onOpenTenSkills,
+                        )
+                        M3EServiceRow(
+                            title = stringResource(R.string.academic_classroom_title),
+                            summary = classroomSummary,
+                            icon = TabIcons.Building,
+                            iconShape = eduShape,
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            position = GroupPosition.LAST,
+                            onClick = onOpenClassroom,
                         )
                     }
                 }

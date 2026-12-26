@@ -101,6 +101,9 @@ internal fun appSemanticColors(dark: Boolean, uiStyle: UiStyle): AppSemanticColo
 /** 当前生效的全局界面风格，供 `ui/kit/` 契约原语与双写门面读取。 */
 internal val LocalUiStyle = staticCompositionLocalOf { DEFAULT_UI_STYLE }
 
+/** 当前实际生效的深浅色状态，由 `KemaolifeTheme` 统一解析后提供。 */
+internal val LocalIsDarkTheme = staticCompositionLocalOf { false }
+
 /** 当前生效的集中式业务语义色板，随深浅色与全局界面风格自动同步。 */
 internal val LocalAppSemanticColors = staticCompositionLocalOf { MiuixLightSemanticColors }
 

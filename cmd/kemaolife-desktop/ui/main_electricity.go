@@ -40,10 +40,9 @@ func (w *mainWindow) paintElectricity(c *myui.Context) {
 		w.paintElectricityQydkcz(c)
 		return
 	}
-	t := c.Theme()
-	p := mainPalette(c)
+	tk := tokens(c)
 	windowW, _ := c.Size()
-	contentW := windowW - w.sidebarWidth() - 56
+	contentW := windowW - w.sidebarWidth() - 48
 	busy := w.state.ElectricityLoading || w.state.Refreshing
 
 	usage := w.state.Report.Usage
@@ -53,12 +52,6 @@ func (w *mainWindow) paintElectricity(c *myui.Context) {
 		usageDays = usage.Days
 		usageMonth = usage.YearMonth
 		usageDataUntil = usage.DataUntil
-	}
-
-	subtitle := "余额、采集时间与每月每日用量（约有 1 天延迟）"
-	if w.state.HasReport {
-		subtitle = "数据截至 " + mainTextOr(mainTimeText(w.state.Report.Status.CollectedAt), "—") +
-			" · 用量统计至 " + mainTextOr(usageDataUntil, "—") + " · 约有 1 天延迟"
 	}
 
 	unit := "度"
@@ -80,102 +73,128 @@ func (w *mainWindow) paintElectricity(c *myui.Context) {
 		}
 	}
 
-	myui.Column(c).Fill().Padding(22, 28, 18, 28).Gap(14).Children(func() {
-		// 1. 干净页眉：只有标题/采集时间 + 单一主操作按钮。
-		myui.Column(c).Shrink(0).FillWidth().Gap(10).Children(func() {
-			pageHeader(c, "电费", subtitle, func() {
-				if fluentPrimaryButton(c, "electricity-poll", "").Disabled(busy).
-					Children(func() {
-						myui.Icon(c, mainIcons.refresh).FontSize(14)
-						myui.Text(c, "立即查询电费").FontSize(13).FontWeight(500)
-					}).Clicked() && w.handler.OnElectricityPoll != nil {
-					w.handler.OnElectricityPoll()
-				}
-			})
-			mainLoading(c, w.state.ElectricityLoading, "正在查询电费…")
-			mainError(c, w.state.ElectricityError)
+	myui.Column(c).Fill().Children(func() {
+		w.paintInsetHeader(c, []BreadcrumbItem{
+			{Label: "资源"},
+			{Label: "电费"},
+		}, func() {
+			if w.state.HasReport {
+				myui.Text(c, "数据截至 "+mainTextOr(mainTimeText(w.state.Report.Status.CollectedAt), "—")).
+					FontSize(11).TextColor(tk.MutedForeground).SingleLine().Shrink(0).FontFeatures("tnum")
+			}
+			if uiButton(c, "electricity-poll", "立即查询电费", ButtonOpts{
+				Variant:  BtnPrimary,
+				Size:     SizeSm,
+				Icon:     mainIcons.refresh,
+				Disabled: busy,
+				Loading:  busy,
+			}).Clicked() && w.handler.OnElectricityPoll != nil {
+				w.handler.OnElectricityPoll()
+			}
 		})
 
-		// 2. 统一单卡 5 格摘要条：用极细竖线分格展示剩余、今日（未结束）、本月、7 日均量与预计可用。
-		myui.Column(c).Shrink(0).FillWidth().Radius(8).Background(p.card).
-			Border(1, p.cardBorder).Shadow(0, 1, 2, 0, p.cardShadow).Children(func() {
-			myui.Row(c).FillWidth().Padding(10, 18).AlignItems(myui.Center).Gap(10).
-				BorderWidth(0, 0, 1, 0).BorderColor(p.hairline).Children(func() {
-				myui.Icon(c, mainIcons.electricity).FontSize(15).TextColor(t.Text)
-				myui.Text(c, "电费摘要").FontSize(13).FontWeight(600).TextColor(t.Text)
-				mainBadge(c, mainTextOr(usageMonth, "尚未查询"), t.TextMuted, p.cardSubtle, false)
-				myui.Spacer(c)
-				myui.Text(c, "数据约有 1 天延迟").FontSize(11).TextColor(t.TextMuted)
-			})
-			myui.Row(c).FillWidth().AlignItems(myui.Stretch).Children(func() {
-				electricityMetricCell(c, "剩余电费", balance, unit, true, true)
-				electricityMetricCell(c, "今日已用", todayUse, unit, false, true)
-				electricityMetricCell(c, "本月用量", monthUse, unit, false, true)
-				electricityMetricCell(c, "近 7 日均量", daily, unit, false, true)
-				electricityMetricCell(c, "预计可用", daysLeft, "天", false, false)
-			})
-		})
+		myui.Column(c).Grow(1).Height(0).FillWidth().Padding(16, 24, 18, 24).Gap(14).Children(func() {
+			uiLoadingBanner(c, w.state.ElectricityLoading, "正在查询电费…")
+			uiErrorBanner(c, w.state.ElectricityError)
 
-		// 3. 主工作区：左侧趋势图 + 右侧每日明细，自适应窄/宽窗口。
-		sideListW := float32(296)
-		if contentW < 820 {
-			sideListW = 248
-		}
-		chartW := contentW - sideListW - 14
-
-		myui.Row(c).Grow(1).Height(0).FillWidth().Gap(14).AlignItems(myui.Stretch).Children(func() {
-			// 左卡：趋势图与月份控制
-			mainCard(c).Grow(1).MinWidth(0).Padding(16, 18).Gap(12).Children(func() {
-				w.paintElectricityTrendHeader(c, unit, busy, chartW)
-
-				if !w.state.HasReport {
+			// 1. 电费摘要标题 + 5 张 KPI 卡（<980px 自动 3+2 折行，无重复双框）。
+			myui.Column(c).Shrink(0).FillWidth().Gap(10).Children(func() {
+				myui.Row(c).FillWidth().AlignItems(myui.Center).Gap(8).Wrap().Children(func() {
+					myui.Icon(c, mainIcons.electricity).FontSize(14).TextColor(tk.Foreground).Shrink(0)
+					myui.Text(c, "电费摘要").FontSize(13).FontWeight(600).TextColor(tk.Foreground)
+					uiBadge(c, mainTextOr(usageMonth, "尚未查询"), ToneDefault)
 					myui.Spacer(c)
-					mainEmpty(c, "暂无电费数据", "可选择右上角月份点击「查询」，或点页面右上角「立即查询电费」")
-					myui.Spacer(c)
-					return
-				}
-				if len(usageDays) == 0 {
-					myui.Spacer(c)
-					mainEmpty(c, "该月暂无每日用量", "试试切换到其他月份查看历史记录")
-					myui.Spacer(c)
-					return
-				}
-
-				w.paintElectricityChart(c, unit)
-				w.paintElectricityStatsFooter(c, unit)
-			})
-
-			// 右卡：每日明细（窄表无竖线，悬浮与左侧图表联动高亮）
-			mainCard(c).Width(sideListW).Shrink(0).Padding(16, 0, 0, 0).Gap(0).Clip().Children(func() {
-				myui.Row(c).Shrink(0).FillWidth().Padding(0, 16, 12, 16).AlignItems(myui.Center).Gap(8).
-					BorderWidth(0, 0, 1, 0).BorderColor(p.hairline).Children(func() {
-					myui.Text(c, "每日明细").FontSize(14).FontWeight(600).TextColor(t.Text)
-					if w.state.HasReport {
-						mainBadge(c, strconv.Itoa(len(usageDays))+" 天", t.TextMuted, p.cardSubtle, false)
+					meta := "约有 1 天延迟"
+					if usageDataUntil != "" {
+						meta = "用量统计至 " + usageDataUntil + " · " + meta
 					}
-					myui.Spacer(c)
-					myui.Text(c, unit).FontSize(11).TextColor(t.TextMuted)
+					myui.Text(c, meta).FontSize(11).TextColor(tk.MutedForeground).FontFeatures("tnum")
 				})
 
-				if !w.state.HasReport || len(usageDays) == 0 {
-					myui.Column(c).Grow(1).Center().Padding(16).Children(func() {
-						myui.Text(c, "暂无记录").FontSize(12).TextColor(t.TextMuted)
-					})
-					return
+				k1 := func() {
+					uiKpiCard(c, "剩余电费", mainIcons.electricity, balance, unitIfVal(balance, unit), "", "", ToneDefault)
+				}
+				k2 := func() {
+					uiKpiCard(c, "今日已用", mainIcons.clock, todayUse, unitIfVal(todayUse, unit), "", "", ToneDefault)
+				}
+				k3 := func() {
+					uiKpiCard(c, "本月用量", mainIcons.chartBar, monthUse, unitIfVal(monthUse, unit), "", "", ToneDefault)
+				}
+				k4 := func() {
+					uiKpiCard(c, "近 7 日均量", mainIcons.chartLine, daily, unitIfVal(daily, unit), "", "", ToneDefault)
+				}
+				k5 := func() {
+					uiKpiCard(c, "预计可用", mainIcons.calendarEvent, daysLeft, unitIfVal(daysLeft, "天"), "", "", ToneDefault)
 				}
 
-				w.paintElectricityDetailList(c, unit, monthUse)
+				if windowW < 980 {
+					myui.Column(c).FillWidth().Gap(10).Children(func() {
+						myui.Row(c).FillWidth().Gap(10).AlignItems(myui.Stretch).Children(func() {
+							k1()
+							k2()
+							k3()
+						})
+						myui.Row(c).FillWidth().Gap(10).AlignItems(myui.Stretch).Children(func() {
+							k4()
+							k5()
+						})
+					})
+				} else {
+					myui.Row(c).FillWidth().Gap(10).AlignItems(myui.Stretch).Children(func() {
+						k1()
+						k2()
+						k3()
+						k4()
+						k5()
+					})
+				}
+			})
+
+			// 2. 主工作区：左侧趋势图 Card + 右侧每日明细 Data Table。
+			sideListW := float32(300)
+			if contentW < 820 {
+				sideListW = 256
+			}
+			chartW := contentW - sideListW - 14
+
+			myui.Row(c).Grow(1).Height(0).FillWidth().Gap(14).AlignItems(myui.Stretch).Children(func() {
+				uiCard(c).Grow(1).MinWidth(0).Padding(16, 18).Gap(12).Children(func() {
+					w.paintElectricityTrendHeader(c, unit, busy, chartW)
+
+					if !w.state.HasReport {
+						myui.Column(c).Grow(1).Center().FillWidth().Children(func() {
+							uiEmptyState(c, mainIcons.chartBar, "暂无电费数据", "可选择右上角月份点击「查询」，或点页面右上角「立即查询电费」", nil)
+						})
+						return
+					}
+					if len(usageDays) == 0 {
+						myui.Column(c).Grow(1).Center().FillWidth().Children(func() {
+							uiEmptyState(c, mainIcons.chartLine, "该月暂无每日用量", "试试切换到其他月份查看历史记录", nil)
+						})
+						return
+					}
+
+					w.paintElectricityChart(c, unit)
+					w.paintElectricityStatsFooter(c, unit)
+				})
+
+				w.paintElectricityDetailCard(c, sideListW, unit, monthUse)
 			})
 		})
 	})
 }
 
+func unitIfVal(value, unit string) string {
+	if value == "—" {
+		return ""
+	}
+	return unit
+}
+
 func (w *mainWindow) paintElectricityQydkcz(c *myui.Context) {
-	t := c.Theme()
-	p := mainPalette(c)
+	tk := tokens(c)
 	busy := w.state.ElectricityLoading || w.state.Refreshing
 
-	subtitle := "7–10 栋实时剩余电量查询"
 	unit := "度"
 	balance := "—"
 	meterStatus := ""
@@ -185,99 +204,58 @@ func (w *mainWindow) paintElectricityQydkcz(c *myui.Context) {
 		balance = mainFormatFloat(w.state.Report.Status.Balance)
 		meterStatus = strings.TrimSpace(w.state.Report.Status.MeterStatus)
 		queryTime = mainTextOr(mainTimeText(w.state.Report.Status.CollectedAt), "—")
-		subtitle = "查询于 " + queryTime
 	}
 
-	myui.Column(c).Fill().Padding(22, 28, 18, 28).Gap(14).Children(func() {
-		// 1. 页眉：7–10 栋仅显示查询时刻与操作按钮，不含「约有 1 天延迟」和「用量统计至」。
-		myui.Column(c).Shrink(0).FillWidth().Gap(10).Children(func() {
-			pageHeader(c, "电费", subtitle, func() {
-				if fluentPrimaryButton(c, "electricity-poll", "").Disabled(busy).
-					Children(func() {
-						myui.Icon(c, mainIcons.refresh).FontSize(14)
-						myui.Text(c, "立即查询电费").FontSize(13).FontWeight(500)
-					}).Clicked() && w.handler.OnElectricityPoll != nil {
-					w.handler.OnElectricityPoll()
-				}
-			})
-			mainLoading(c, w.state.ElectricityLoading, "正在查询电费…")
-			mainError(c, w.state.ElectricityError)
+	myui.Column(c).Fill().Children(func() {
+		w.paintInsetHeader(c, []BreadcrumbItem{
+			{Label: "资源"},
+			{Label: "电费"},
+		}, func() {
+			if w.state.HasReport {
+				myui.Text(c, "查询于 "+queryTime).FontSize(11).TextColor(tk.MutedForeground).
+					SingleLine().Shrink(0).FontFeatures("tnum")
+			}
+			if uiButton(c, "electricity-poll", "立即查询电费", ButtonOpts{
+				Variant:  BtnPrimary,
+				Size:     SizeSm,
+				Icon:     mainIcons.refresh,
+				Disabled: busy,
+				Loading:  busy,
+			}).Clicked() && w.handler.OnElectricityPoll != nil {
+				w.handler.OnElectricityPoll()
+			}
 		})
 
-		// 2. 简洁摘要卡：只突出剩余电量，按需附带电表状态与查询时间。
-		myui.Column(c).Shrink(0).FillWidth().Radius(8).Background(p.card).
-			Border(1, p.cardBorder).Shadow(0, 1, 2, 0, p.cardShadow).Children(func() {
-			myui.Row(c).FillWidth().Padding(10, 18).AlignItems(myui.Center).Gap(10).
-				BorderWidth(0, 0, 1, 0).BorderColor(p.hairline).Children(func() {
-				myui.Icon(c, mainIcons.electricity).FontSize(15).TextColor(t.Text)
-				myui.Text(c, "电费摘要").FontSize(13).FontWeight(600).TextColor(t.Text)
-				mainBadge(c, "7–10 栋", t.TextMuted, p.cardSubtle, false)
-				myui.Spacer(c)
-				myui.Text(c, "实时剩余电量").FontSize(11).TextColor(t.TextMuted)
-			})
-			myui.Row(c).FillWidth().AlignItems(myui.Stretch).Children(func() {
-				electricityMetricCell(c, "剩余电量", balance, unit, true, true)
-				if meterStatus != "" {
-					electricityInfoCell(c, "电表状态", meterStatus, true)
-				}
-				electricityInfoCell(c, "查询时间", queryTime, false)
-			})
-		})
+		myui.Scroll(c.Key("electricity-qydkcz-scroll")).Grow(1).Height(0).FillWidth().Padding(16, 24, 24, 24).Gap(16).Children(func() {
+			uiLoadingBanner(c, w.state.ElectricityLoading, "正在查询电费…")
+			uiErrorBanner(c, w.state.ElectricityError)
 
-		// 3. 说明卡：7–10 栋无每日用量，隐藏月份选择器、趋势图与每日明细表。
-		mainCard(c).Shrink(0).FillWidth().Padding(18, 20).Gap(10).Children(func() {
 			myui.Row(c).FillWidth().AlignItems(myui.Center).Gap(8).Children(func() {
-				myui.Icon(c, mainIcons.info).FontSize(16).TextColor(t.TextMuted).Shrink(0)
-				myui.Text(c, "7–10 栋电表说明").FontSize(14).FontWeight(600).TextColor(t.Text)
+				myui.Icon(c, mainIcons.electricity).FontSize(14).TextColor(tk.Foreground).Shrink(0)
+				myui.Text(c, "电费摘要").FontSize(13).FontWeight(600).TextColor(tk.Foreground)
+				uiBadge(c, "7–10 栋", ToneDefault)
 				myui.Spacer(c)
-				if mainSubtleLink(c, "electricity-to-settings", "前往电费设置") {
+				myui.Text(c, "实时剩余电量").FontSize(11).TextColor(tk.MutedForeground)
+			})
+
+			myui.Row(c).FillWidth().Gap(12).AlignItems(myui.Stretch).Children(func() {
+				uiKpiCard(c, "剩余电量", mainIcons.electricity, balance, unitIfVal(balance, unit), "", "", ToneDefault)
+				if meterStatus != "" {
+					uiKpiCard(c, "电表状态", mainIcons.info, meterStatus, "", "", "", ToneDefault)
+				}
+				uiKpiCard(c, "查询时间", mainIcons.clock, queryTime, "", "", "", ToneDefault)
+			})
+
+			desc := "低电量余额提醒仍按设置页的余额阈值正常生效；如需查看 1–6 栋 / 11 栋历史记录，可在设置页切换电费楼栋。"
+			if !w.state.HasReport {
+				desc = "请先在「设置 → 账号与服务」确认 7–10 栋房间号与账号，再点击右上角「立即查询电费」。"
+			}
+			uiAlert(c, ToneDefault, mainIcons.info, "7–10 栋电表说明", desc)
+			myui.Row(c).FillWidth().Justify(myui.End).Children(func() {
+				if uiSubtleLink(c, "electricity-to-settings", "前往电费设置") {
 					w.page = mainPageSettings
 				}
 			})
-			myui.Text(c, "当前为 7–10 栋电表，仅提供实时剩余电量，无每日用量数据。").
-				FontSize(12).TextColor(t.TextMuted)
-			if !w.state.HasReport {
-				myui.Text(c, "请先在「设置 → 教务与电费」确认 7–10 栋房间号与账号，再点击右上角「立即查询电费」。").
-					FontSize(12).TextColor(t.TextMuted)
-			} else {
-				myui.Text(c, "低电量余额提醒仍按设置页的余额阈值正常生效；如需查看 1–6 栋 / 11 栋历史记录，可在设置页切换电费楼栋。").
-					FontSize(12).TextColor(t.TextMuted)
-			}
-		})
-	})
-}
-
-func electricityInfoCell(c *myui.Context, label, value string, dividerRight bool) {
-	p := mainPalette(c)
-	t := c.Theme()
-	cell := myui.Column(c).Grow(1).MinWidth(0).Padding(14, 18).Gap(6).Justify(myui.Center)
-	if dividerRight {
-		cell.BorderWidth(0, 1, 0, 0).BorderColor(p.hairline)
-	}
-	cell.Children(func() {
-		myui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
-		myui.Text(c, value).FontSize(18).FontWeight(600).TextColor(t.Text).SingleLine().FontFeatures("tnum")
-	})
-}
-
-func electricityMetricCell(c *myui.Context, label, value, unit string, emphasize, dividerRight bool) {
-	p := mainPalette(c)
-	t := c.Theme()
-	cell := myui.Column(c).Grow(1).MinWidth(0).Padding(14, 18).Gap(4)
-	if dividerRight {
-		cell.BorderWidth(0, 1, 0, 0).BorderColor(p.hairline)
-	}
-	cell.Children(func() {
-		myui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
-		myui.Row(c).AlignItems(myui.Baseline).Gap(4).Children(func() {
-			valSize := float32(22)
-			if emphasize {
-				valSize = 26
-			}
-			myui.Text(c, value).FontSize(valSize).FontWeight(600).TextColor(t.Text).FontFeatures("tnum")
-			if value != "—" && unit != "" {
-				myui.Text(c, unit).FontSize(11).TextColor(t.TextMuted)
-			}
 		})
 	})
 }
@@ -290,7 +268,7 @@ func electricityUsageDays(u *model.ElectricityUsage) []model.DayUsage {
 }
 
 func (w *mainWindow) paintElectricityTrendHeader(c *myui.Context, unit string, busy bool, cardW float32) {
-	t := c.Theme()
+	tk := tokens(c)
 	days := electricityUsageDays(w.state.Report.Usage)
 	hoverIdx := w.electricityHover - 1
 	hasHover := hoverIdx >= 0 && hoverIdx < len(days)
@@ -302,17 +280,17 @@ func (w *mainWindow) paintElectricityTrendHeader(c *myui.Context, unit string, b
 	}
 
 	renderTitle := func() {
-		myui.Row(c).Shrink(0).AlignItems(myui.Center).Gap(10).Children(func() {
-			myui.Text(c, "每日用电趋势").FontSize(14).FontWeight(600).TextColor(t.Text).SingleLine()
+		myui.Row(c).Shrink(0).AlignItems(myui.Center).Gap(10).Wrap().Children(func() {
+			myui.Text(c, "每日用电趋势").FontSize(14).FontWeight(600).TextColor(tk.Foreground).SingleLine()
 			if hasHover {
 				d := days[hoverIdx]
 				myui.Text(c, d.Date+" "+dateWeekdayCn(d.Date)+" · "+mainFormatFloat(d.Use)+" "+unit).
-					FontSize(12).FontWeight(600).TextColor(t.Accent).SingleLine().FontFeatures("tnum")
+					FontSize(12).FontWeight(600).TextColor(tk.Foreground).SingleLine().FontFeatures("tnum")
 			} else if hasAvg {
-				myui.Row(c).AlignItems(myui.Center).Gap(5).Children(func() {
-					myui.Box(c).Width(12).Height(1.5).Radius(1).Background(t.TextMuted.Alpha(0.65)).Shrink(0)
+				myui.Row(c).AlignItems(myui.Center).Gap(5).Shrink(0).Children(func() {
+					myui.Box(c).Width(12).Height(1.5).Radius(1).Background(tk.ChartSecondary).Shrink(0)
 					myui.Text(c, "近 7 日均 "+mainFormatFloat(dailyAvg)+" "+unit).
-						FontSize(11).TextColor(t.TextMuted).SingleLine().FontFeatures("tnum")
+						FontSize(11).TextColor(tk.MutedForeground).SingleLine().FontFeatures("tnum")
 				})
 			}
 		})
@@ -320,18 +298,25 @@ func (w *mainWindow) paintElectricityTrendHeader(c *myui.Context, unit string, b
 
 	renderMonthControls := func() {
 		myui.Row(c).Shrink(0).AlignItems(myui.Center).Gap(6).Children(func() {
-			if fluentIconButton(c, "month-prev", mainIcons.left, "上一月", false).Disabled(busy).Clicked() {
+			if uiIconButton(c, "month-prev", mainIcons.left, "上一月", BtnOutline, SizeSm).Disabled(busy).Clicked() {
 				w.shiftElectricityMonth(-1)
 			}
-			if fluentTextInput(c, "electricity-month", &w.month).Placeholder("YYYY-MM").Label("电费月份").
-				Width(88).Disabled(w.state.ElectricityLoading).Changed() {
+			if uiInput(c, "electricity-month", &w.month, InputOpts{
+				Placeholder: "YYYY-MM",
+				Width:       86,
+				Height:      controlHSm,
+				Disabled:    w.state.ElectricityLoading,
+			}).Label("电费月份").FontFeatures("tnum").Changed() {
 				w.monthDirty = true
 			}
-			if fluentIconButton(c, "month-next", mainIcons.right, "下一月", false).Disabled(busy).Clicked() {
+			if uiIconButton(c, "month-next", mainIcons.right, "下一月", BtnOutline, SizeSm).Disabled(busy).Clicked() {
 				w.shiftElectricityMonth(1)
 			}
-			if fluentButton(c, "month-query", "查询").Disabled(busy).
-				Clicked() && w.handler.OnElectricityMonth != nil {
+			if uiButton(c, "month-query", "查询", ButtonOpts{
+				Variant:  BtnOutline,
+				Size:     SizeSm,
+				Disabled: busy,
+			}).Clicked() && w.handler.OnElectricityMonth != nil {
 				w.handler.OnElectricityMonth(strings.TrimSpace(w.month))
 			}
 		})
@@ -339,7 +324,7 @@ func (w *mainWindow) paintElectricityTrendHeader(c *myui.Context, unit string, b
 
 	renderChartMode := func() {
 		if w.state.HasReport && len(days) > 0 {
-			fluentSegmented(c, "electricity-chart-mode", &w.electricityChart, "柱形图", "折线图").
+			uiTabs(c, "electricity-chart-mode", &w.electricityChart, "柱形图", "折线图").
 				Label("图表样式")
 		}
 	}
@@ -347,7 +332,7 @@ func (w *mainWindow) paintElectricityTrendHeader(c *myui.Context, unit string, b
 	if cardW < 680 {
 		myui.Column(c).Shrink(0).FillWidth().Gap(8).Children(func() {
 			renderTitle()
-			myui.Row(c).FillWidth().AlignItems(myui.Center).Gap(8).Children(func() {
+			myui.Row(c).FillWidth().Wrap().AlignItems(myui.Center).Gap(8).Children(func() {
 				renderMonthControls()
 				myui.Spacer(c)
 				renderChartMode()
@@ -383,8 +368,7 @@ func (w *mainWindow) shiftElectricityMonth(delta int) {
 }
 
 func (w *mainWindow) paintElectricityChart(c *myui.Context, unit string) {
-	p := mainPalette(c)
-	t := c.Theme()
+	tk := tokens(c)
 	days := electricityUsageDays(w.state.Report.Usage)
 	hoverIdx := w.electricityHover - 1
 	if hoverIdx < 0 || hoverIdx >= len(days) {
@@ -405,25 +389,27 @@ func (w *mainWindow) paintElectricityChart(c *myui.Context, unit string) {
 			maxUse = dailyAvg
 		}
 	}
-	yMax := niceChartMax(maxUse)
+	yMax, ticks := niceIntegerTicks(maxUse)
 
 	const (
-		padL float32 = 38
-		padR float32 = 10
-		padT float32 = 18
+		padL float32 = 40
+		padR float32 = 12
+		padT float32 = 20
 		padB float32 = 24
 	)
 
 	hoveredNow := 0
 	chartMode := w.electricityChart
 	activeHover := hoverIdx
-	accent := t.Accent
-	textMuted := t.TextMuted
-	textColor := t.Text
-	cardBg := p.card
-	gridColor := p.hairline
-	axisLineColor := p.cardBorder
-	avgColor := t.TextMuted
+
+	primaryColor := tk.ChartPrimary
+	secondaryColor := tk.ChartSecondary
+	gridColor := tk.ChartGrid
+	axisLineColor := tk.Border
+	cardBg := tk.Card
+	textMuted := tk.MutedForeground
+	textColor := tk.Foreground
+	hoverSlotBg := tk.Muted
 
 	myui.Box(c).Grow(1).MinHeight(140).FillWidth().Draw(func(pt *myui.Painter, r myui.Rect) {
 		plotX := r.X + padL
@@ -434,26 +420,26 @@ func (w *mainWindow) paintElectricityChart(c *myui.Context, unit string) {
 			return
 		}
 
-		const ticks = 3
-		for i := 0; i <= ticks; i++ {
-			frac := float32(i) / float32(ticks)
+		for i, val := range ticks {
+			frac := float32(val / yMax)
 			y := plotY + plotH*(1-frac)
 			lineC := gridColor
 			if i == 0 {
 				lineC = axisLineColor
 			}
 			pt.Line(plotX, y, plotX+plotW, y, 1, lineC)
-			val := yMax * float64(frac)
 			lbl := formatAxisValue(val)
 			tw, _ := pt.MeasureText(padL-6, myui.Span{Text: lbl, Size: 10})
 			pt.Text(plotX-tw-6, y-6, lbl, 10, textMuted)
 		}
 
-		if hasAvg && dailyAvg <= yMax {
-			avgY := plotY + plotH*(1-float32(dailyAvg/yMax))
+		var avgY float32
+		drawAvg := hasAvg && dailyAvg <= yMax
+		if drawAvg {
+			avgY = plotY + plotH*(1-float32(dailyAvg/yMax))
 			var dash myui.Path
 			dash.MoveTo(plotX, avgY).LineTo(plotX+plotW, avgY).Dash(0, 4, 4)
-			pt.StrokePath(&dash, 1.2, avgColor.Alpha(0.75))
+			pt.StrokePath(&dash, 1.2, secondaryColor)
 		}
 
 		n := len(days)
@@ -467,9 +453,9 @@ func (w *mainWindow) paintElectricityChart(c *myui.Context, unit string) {
 		}
 
 		if chartMode == electricityChartBar {
-			drawElectricityBars(pt, days, points, plotY, plotH, slotW, activeHover, accent, textColor)
+			drawElectricityBars(pt, days, points, plotY, plotH, slotW, activeHover, drawAvg, avgY, primaryColor, hoverSlotBg, textColor)
 		} else {
-			drawElectricityLine(pt, days, points, plotY, plotH, activeHover, accent, cardBg, textColor, gridColor)
+			drawElectricityLine(pt, days, points, plotY, plotH, slotW, activeHover, drawAvg, avgY, primaryColor, cardBg, textColor, tk.BorderStrong)
 		}
 
 		maxLabels := max(2, int(plotW/54))
@@ -495,7 +481,7 @@ func (w *mainWindow) paintElectricityChart(c *myui.Context, unit string) {
 			lastRight = lx + tw
 			lblColor := textMuted
 			if i == activeHover {
-				lblColor = accent
+				lblColor = textColor
 			}
 			pt.Text(lx, plotY+plotH+6, lbl, 10, lblColor)
 		}
@@ -518,8 +504,7 @@ func (w *mainWindow) paintElectricityChart(c *myui.Context, unit string) {
 }
 
 func (w *mainWindow) paintElectricityStatsFooter(c *myui.Context, unit string) {
-	p := mainPalette(c)
-	t := c.Theme()
+	tk := tokens(c)
 	days := electricityUsageDays(w.state.Report.Usage)
 	if len(days) == 0 {
 		return
@@ -533,54 +518,85 @@ func (w *mainWindow) paintElectricityStatsFooter(c *myui.Context, unit string) {
 			maxDay = d
 		}
 	}
-	myui.Row(c).Shrink(0).FillWidth().Padding(10, 0, 0, 0).Gap(12).AlignItems(myui.Center).
-		BorderWidth(1, 0, 0, 0).BorderColor(p.hairline).Children(func() {
+	uiSeparator(c)
+	myui.Row(c).Shrink(0).FillWidth().Wrap().Gap(8).AlignItems(myui.Center).Children(func() {
 		myui.Text(c, "峰值 "+mainFormatFloat(maxDay.Use)+" "+unit+"（"+shortChartDate(maxDay.Date)+"）").
-			FontSize(11).TextColor(t.TextMuted).FontFeatures("tnum")
-		myui.Text(c, "·").FontSize(11).TextColor(t.TextMuted)
+			FontSize(11).TextColor(tk.MutedForeground).FontFeatures("tnum")
+		myui.Text(c, "·").FontSize(11).TextColor(tk.MutedForeground)
 		myui.Text(c, "最低 "+mainFormatFloat(minDay.Use)+" "+unit+"（"+shortChartDate(minDay.Date)+"）").
-			FontSize(11).TextColor(t.TextMuted).FontFeatures("tnum")
+			FontSize(11).TextColor(tk.MutedForeground).FontFeatures("tnum")
 		myui.Spacer(c)
-		myui.Text(c, "共 "+strconv.Itoa(len(days))+" 天记录").FontSize(11).TextColor(t.TextMuted).FontFeatures("tnum")
+		myui.Text(c, "共 "+strconv.Itoa(len(days))+" 天记录").FontSize(11).TextColor(tk.MutedForeground).
+			Shrink(0).FontFeatures("tnum")
 	})
 }
 
-func drawElectricityBars(pt *myui.Painter, days []model.DayUsage, points [][2]float32, plotY, plotH, slotW float32, hover int, accent, textColor myui.Color) {
+type chartLabelBox struct {
+	x1, y1, x2, y2 float32
+}
+
+func (b chartLabelBox) overlaps(other chartLabelBox) bool {
+	return b.x1 < other.x2 && b.x2 > other.x1 && b.y1 < other.y2 && b.y2 > other.y1
+}
+
+// 根治 P0：仅 len(days)<=10 && slotW>=38 且柱顶数值距 7 日均线 >=16px、不撞相邻标签时才常显数值，均线文字放图例。
+func drawElectricityBars(pt *myui.Painter, days []model.DayUsage, points [][2]float32, plotY, plotH, slotW float32, hover int, drawAvg bool, avgY float32, primaryColor, hoverSlotBg, textColor myui.Color) {
 	barW := minFloat(28, maxFloat(5, slotW*0.56))
 	bottomY := plotY + plotH
-	showAllValues := len(days) <= 10
+	showAllValues := len(days) <= 10 && slotW >= 38
+	var placed []chartLabelBox
 
 	for i, d := range days {
 		cx, cy := points[i][0], points[i][1]
 		if i == hover {
-			pt.Fill(myui.Rect{X: cx - slotW/2 + 1, Y: plotY, W: maxFloat(1, slotW-2), H: plotH}, accent.Alpha(0.08), 4)
+			pt.Fill(myui.Rect{X: cx - slotW/2 + 1, Y: plotY, W: maxFloat(1, slotW-2), H: plotH}, hoverSlotBg, 4)
 		}
 		barH := maxFloat(2, bottomY-cy)
 		if d.Use <= 0 {
 			barH = 2
 			cy = bottomY - 2
 		}
-		fill := accent.Alpha(0.82)
+		fill := primaryColor.Alpha(0.82)
 		if i == hover {
-			fill = accent
+			fill = primaryColor
 		}
-		radius := minFloat(4, barW/2)
-		pt.FillRadii(myui.Rect{X: cx - barW/2, Y: cy, W: barW, H: barH}, [4]float32{radius, radius, 0, 0}, fill)
+		radius := minFloat(6, barW/2)
+		pt.FillRadii(myui.Rect{X: cx - barW/2, Y: cy, W: barW, H: barH}, [4]float32{radius, radius, 2, 2}, fill)
 
-		if showAllValues || i == hover {
-			lbl := mainFormatFloat(d.Use)
-			tw, _ := pt.MeasureText(56, myui.Span{Text: lbl, Size: 10})
-			ty := maxFloat(plotY-14, cy-14)
-			cVal := textColor.Alpha(0.78)
-			if i == hover {
-				cVal = accent
-			}
-			pt.Text(cx-tw/2, ty, lbl, 10, cVal)
+		isHover := i == hover
+		if !showAllValues && !isHover {
+			continue
 		}
+		lbl := mainFormatFloat(d.Use)
+		tw, _ := pt.MeasureText(56, myui.Span{Text: lbl, Size: 10})
+		ty := maxFloat(plotY-15, cy-15)
+		centerY := ty + 5
+		if !isHover {
+			if drawAvg && math.Abs(float64(centerY-avgY)) < 18 {
+				continue
+			}
+			box := chartLabelBox{x1: cx - tw/2 - 3, y1: ty - 1, x2: cx + tw/2 + 3, y2: ty + 13}
+			hit := false
+			for _, prev := range placed {
+				if box.overlaps(prev) {
+					hit = true
+					break
+				}
+			}
+			if hit {
+				continue
+			}
+			placed = append(placed, box)
+		}
+		cVal := textColor.Alpha(0.75)
+		if isHover {
+			cVal = textColor
+		}
+		pt.Text(cx-tw/2, ty, lbl, 10, cVal)
 	}
 }
 
-func drawElectricityLine(pt *myui.Painter, days []model.DayUsage, points [][2]float32, plotY, plotH float32, hover int, accent, cardBg, textColor, gridColor myui.Color) {
+func drawElectricityLine(pt *myui.Painter, days []model.DayUsage, points [][2]float32, plotY, plotH, slotW float32, hover int, drawAvg bool, avgY float32, primaryColor, cardBg, textColor, crosshairColor myui.Color) {
 	bottomY := plotY + plotH
 	n := len(points)
 	if n >= 2 {
@@ -591,8 +607,8 @@ func drawElectricityLine(pt *myui.Painter, days []model.DayUsage, points [][2]fl
 		}
 		area.LineTo(points[n-1][0], bottomY).Close()
 		pt.FillPathGradient(&area, myui.LinearGradient{
-			From:  accent.Alpha(0.22),
-			To:    accent.Alpha(0.01),
+			From:  primaryColor.Alpha(0.14),
+			To:    primaryColor.Alpha(0.0),
 			Angle: 180,
 		})
 
@@ -602,113 +618,185 @@ func drawElectricityLine(pt *myui.Painter, days []model.DayUsage, points [][2]fl
 		for i := 1; i < n; i++ {
 			line.LineTo(points[i][0], points[i][1])
 		}
-		pt.StrokePath(&line, 2.2, accent)
+		pt.StrokePath(&line, 2, primaryColor)
 	}
 
 	if hover >= 0 && hover < n {
 		hx := points[hover][0]
-		pt.Line(hx, plotY, hx, bottomY, 1, gridColor)
+		pt.Line(hx, plotY, hx, bottomY, 1, crosshairColor)
 	}
 
-	showAllValues := n <= 8
+	showAllValues := n <= 10 && slotW >= 38
+	var placed []chartLabelBox
 	for i, ptXY := range points {
 		cx, cy := ptXY[0], ptXY[1]
 		if i == hover {
 			var outer myui.Path
 			outer.Circle(cx, cy, 6.5)
-			pt.FillPath(&outer, accent.Alpha(0.22))
+			pt.FillPath(&outer, primaryColor.Alpha(0.18))
 			var dot myui.Path
 			dot.Circle(cx, cy, 4)
-			pt.FillPath(&dot, accent)
+			pt.FillPath(&dot, primaryColor)
 		} else if n <= 20 || i == 0 || i == n-1 {
 			var dot myui.Path
-			dot.Circle(cx, cy, 3.2)
+			dot.Circle(cx, cy, 3)
 			pt.FillPath(&dot, cardBg)
-			pt.StrokePath(&dot, 1.8, accent)
+			pt.StrokePath(&dot, 1.8, primaryColor)
 		}
 
-		if showAllValues || i == hover {
-			lbl := mainFormatFloat(days[i].Use)
-			tw, _ := pt.MeasureText(56, myui.Span{Text: lbl, Size: 10})
-			ty := maxFloat(plotY-14, cy-16)
-			cVal := textColor.Alpha(0.78)
-			if i == hover {
-				cVal = accent
-			}
-			pt.Text(cx-tw/2, ty, lbl, 10, cVal)
+		isHover := i == hover
+		if !showAllValues && !isHover {
+			continue
 		}
+		lbl := mainFormatFloat(days[i].Use)
+		tw, _ := pt.MeasureText(56, myui.Span{Text: lbl, Size: 10})
+		ty := maxFloat(plotY-15, cy-17)
+		centerY := ty + 5
+		if !isHover {
+			if drawAvg && math.Abs(float64(centerY-avgY)) < 18 {
+				continue
+			}
+			box := chartLabelBox{x1: cx - tw/2 - 3, y1: ty - 1, x2: cx + tw/2 + 3, y2: ty + 13}
+			hit := false
+			for _, prev := range placed {
+				if box.overlaps(prev) {
+					hit = true
+					break
+				}
+			}
+			if hit {
+				continue
+			}
+			placed = append(placed, box)
+		}
+		cVal := textColor.Alpha(0.75)
+		if isHover {
+			cVal = textColor
+		}
+		pt.Text(cx-tw/2, ty, lbl, 10, cVal)
 	}
 }
 
-func (w *mainWindow) paintElectricityDetailList(c *myui.Context, unit, monthUse string) {
-	p := mainPalette(c)
-	t := c.Theme()
+func (w *mainWindow) paintElectricityDetailCard(c *myui.Context, width float32, unit, monthUse string) {
+	tk := tokens(c)
 	days := electricityUsageDays(w.state.Report.Usage)
+	tracks := []myui.Track{
+		myui.Fr(1.35).Min(88),
+		myui.Fixed(44),
+		myui.Fixed(76),
+	}
 
-	myui.Scroll(c.Key("electricity-table-body")).Grow(1).Height(0).FillWidth().Children(func() {
-		for i, day := range days {
-			bg := myui.Transparent
-			if w.electricityHover > 0 && i == w.electricityHover-1 {
-				bg = p.accentSoft
+	uiCard(c).Width(width).Shrink(0).FillHeight().Padding(0).Gap(0).Clip().Children(func() {
+		// 1. 固定顶栏：与左侧趋势卡标题齐平，不随列表滚动。
+		myui.Row(c).Shrink(0).FillWidth().Padding(14, 18).AlignItems(myui.Center).Gap(8).Children(func() {
+			myui.Text(c, "每日明细").FontSize(14).FontWeight(600).TextColor(tk.Foreground).SingleLine()
+			if w.state.HasReport {
+				uiBadge(c, strconv.Itoa(len(days))+" 天", ToneDefault)
 			}
-			row := myui.Row(c.Key(day.Date)).FillWidth().Height(36).Padding(0, 16).Background(bg).
-				BorderWidth(0, 0, 1, 0).BorderColor(p.hairline.Alpha(0.6)).
-				AlignItems(myui.Center).Gap(8)
-			if row.Hovered() {
-				row.Background(p.cardHover)
-			}
-			row.Children(func() {
-				myui.Text(c, day.Date).FontSize(12).TextColor(t.Text).SingleLine().FontFeatures("tnum")
-				myui.Text(c, dateWeekdayCn(day.Date)).FontSize(11).TextColor(t.TextMuted).SingleLine()
-				myui.Spacer(c)
-				myui.Text(c, mainFormatFloat(day.Use)).FontSize(13).FontWeight(600).TextColor(t.Text).
-					SingleLine().FontFeatures("tnum")
+		})
+
+		// 2. 固定表头栏：将单位并入列标题，避免右上角散落单字撞滚动条。
+		myui.Grid(c).Shrink(0).FillWidth().Height(32).Padding(0, 18).Gap(8).
+			ColumnTracks(tracks...).AlignItems(myui.Center).
+			Background(tk.TableHeader).BorderWidth(1, 0, 1, 0).BorderColor(tk.Border).
+			Children(func() {
+				myui.Text(c, "日期").FontSize(11).FontWeight(500).TextColor(tk.MutedForeground).SingleLine()
+				myui.Text(c, "星期").FontSize(11).FontWeight(500).TextColor(tk.MutedForeground).
+					TextAlign(myui.Center).SingleLine()
+				myui.Text(c, "用量 ("+unit+")").FontSize(11).FontWeight(500).TextColor(tk.MutedForeground).
+					TextAlign(myui.End).SingleLine()
+			})
+
+		// 3. 仅中间明细行区域独立纵滚，右侧保留 18px 呼吸留白，滚动条绝不压住数字。
+		if len(days) == 0 {
+			myui.Column(c).Grow(1).Height(0).FillWidth().Center().Padding(24).Children(func() {
+				myui.Text(c, "暂无记录").FontSize(12).TextColor(tk.MutedForeground)
+			})
+		} else {
+			myui.Scroll(c.Key("electricity-detail-scroll")).Grow(1).Height(0).FillWidth().Children(func() {
+				for i, day := range days {
+					row := myui.Grid(c.Key(struct {
+						k string
+						i int
+					}{"elec-detail-row", i})).
+						FillWidth().Height(36).Padding(0, 18).Gap(8).
+						ColumnTracks(tracks...).AlignItems(myui.Center)
+					if i < len(days)-1 {
+						row.BorderWidth(0, 0, 1, 0).BorderColor(tk.Border.Alpha(0.75))
+					}
+					if row.Hovered() {
+						row.Background(tk.TableRowHover)
+					}
+					row.Children(func() {
+						uiTableCellText(c, day.Date, false, true, myui.Start)
+						uiTableCellText(c, dateWeekdayCn(day.Date), true, false, myui.Center)
+						myui.Text(c, mainFormatFloat(day.Use)).FontSize(13).FontWeight(500).
+							TextColor(tk.Foreground).TextAlign(myui.End).
+							FontFeatures("tnum").SingleLine()
+					})
+				}
 			})
 		}
-	})
 
-	myui.Row(c).Shrink(0).FillWidth().Height(40).Padding(0, 16).Background(p.cardSecondary).
-		BorderWidth(1, 0, 0, 0).BorderColor(p.hairline).AlignItems(myui.Center).Children(func() {
-		myui.Text(c, "本月合计").FontSize(12).FontWeight(600).TextColor(t.Text)
-		myui.Spacer(c)
-		myui.Text(c, monthUse+" "+unit).FontSize(13).FontWeight(600).TextColor(t.Text).
-			SingleLine().FontFeatures("tnum")
+		// 4. 固定底栏：本月合计常驻卡底，圆角与底边完整收口。
+		myui.Row(c).Shrink(0).FillWidth().Height(42).Padding(0, 18).AlignItems(myui.Center).
+			Background(tk.TableHeader).BorderWidth(1, 0, 0, 0).BorderColor(tk.Border).Children(func() {
+			myui.Text(c, "本月合计").FontSize(12).FontWeight(600).TextColor(tk.Foreground).SingleLine()
+			myui.Spacer(c)
+			myui.Text(c, monthUse+" "+unit).FontSize(13).FontWeight(600).TextColor(tk.Foreground).
+				SingleLine().FontFeatures("tnum")
+		})
 	})
 }
 
-func niceChartMax(maxVal float64) float64 {
+// niceIntegerTicks 计算规整整数 Y 轴刻度，避免出现 6.7 / 13.3 / 67 / 133 等非整刻度。
+func niceIntegerTicks(maxVal float64) (float64, []float64) {
 	if maxVal <= 0 {
-		return 1
+		return 4, []float64{0, 1, 2, 3, 4}
 	}
-	target := maxVal * 1.15
-	exp := math.Pow(10, math.Floor(math.Log10(target)))
-	norm := target / exp
+	target := maxVal * 1.12
+	// 目标步长约为 target / 4，取规整的 1/2/5×10^k 整数步长。
+	rawStep := target / 4
+	exp := math.Pow(10, math.Floor(math.Log10(rawStep)))
+	norm := rawStep / exp
+	var step float64
 	switch {
-	case norm <= 1.2:
-		return 1.2 * exp
-	case norm <= 1.5:
-		return 1.5 * exp
+	case norm <= 1:
+		step = 1 * exp
 	case norm <= 2:
-		return 2 * exp
-	case norm <= 3:
-		return 3 * exp
-	case norm <= 4.5:
-		return 4.5 * exp
-	case norm <= 6:
-		return 6 * exp
-	case norm <= 9:
-		return 9 * exp
+		step = 2 * exp
+	case norm <= 2.5:
+		step = 2.5 * exp
+	case norm <= 5:
+		step = 5 * exp
 	default:
-		return 12 * exp
+		step = 10 * exp
 	}
+	if step < 1 && maxVal >= 2 {
+		step = 1
+	} else if step >= 1 {
+		step = math.Ceil(step)
+	}
+	count := int(math.Ceil(target / step))
+	if count < 2 {
+		count = 2
+	}
+	if count > 5 {
+		count = 5
+	}
+	ticks := make([]float64, 0, count+1)
+	for i := 0; i <= count; i++ {
+		ticks = append(ticks, step*float64(i))
+	}
+	return step * float64(count), ticks
 }
 
 func formatAxisValue(v float64) string {
 	if v == 0 {
 		return "0"
 	}
-	if v >= 10 || math.Abs(v-math.Round(v)) < 0.05 {
-		return strconv.FormatFloat(v, 'f', 0, 64)
+	if math.Abs(v-math.Round(v)) < 0.01 {
+		return strconv.FormatFloat(math.Round(v), 'f', 0, 64)
 	}
 	return strconv.FormatFloat(v, 'f', 1, 64)
 }

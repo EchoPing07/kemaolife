@@ -112,6 +112,9 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
 
+    // Google Material Color Utilities 的纯 Kotlin 移植（零 Compose 传递依赖，供 MD3E 预设/莫奈/自定义色共享正宗 HCT + M3E 2025 规范）。
+    implementation("com.materialkolor:material-color-utilities:6.1.0")
+
     // Miuix 0.9.5-rc06：双风格（Miuix × MD3 Expressive）UI 呈现层底座。
     // miuix-ui-android 传递带入 miuix-squircle；显式引入 miuix-material-android 提供 isRuntimeShaderSupported() 与 EdgeStrokes。
     implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.5-rc06")

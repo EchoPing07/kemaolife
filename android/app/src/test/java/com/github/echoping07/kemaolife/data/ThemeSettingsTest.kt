@@ -12,11 +12,12 @@ class ThemeSettingsTest {
     fun defaultAppearanceValues() {
         assertEquals(
             ThemeSettings(
-                themeColor = "MONOCHROMATIC",
+                themeColor = "BLUE",
                 themeMode = "SYSTEM",
                 dynamicColor = true,
                 amoled = false,
                 uiStyle = UiStyle.M3E,
+                paletteStyle = ThemePaletteStyle.TONAL_SPOT,
                 floatingBottomBar = true,
                 miuixBlurEnabled = true,
                 showBottomBarLabels = true,
@@ -25,6 +26,21 @@ class ThemeSettingsTest {
             ),
             ThemeSettings(),
         )
+    }
+
+    @Test
+    fun paletteStyleDefaultsAndNormalization() {
+        assertEquals(ThemePaletteStyle.TONAL_SPOT, DEFAULT_PALETTE_STYLE)
+        assertEquals(ThemePaletteStyle.TONAL_SPOT, ThemeSettings().paletteStyle)
+
+        assertEquals(ThemePaletteStyle.EXPRESSIVE, normalizePaletteStyle("EXPRESSIVE"))
+        assertEquals(ThemePaletteStyle.EXPRESSIVE, normalizePaletteStyle(" expressive "))
+        assertEquals(ThemePaletteStyle.TONAL_SPOT, normalizePaletteStyle("TONAL_SPOT"))
+        assertEquals(ThemePaletteStyle.VIBRANT, normalizePaletteStyle(" vibrant "))
+        assertEquals(ThemePaletteStyle.NEUTRAL, normalizePaletteStyle("NEUTRAL"))
+        listOf(null, "", "  ", "RAINBOW", "FRUIT_SALAD", "UNKNOWN").forEach {
+            assertEquals(ThemePaletteStyle.TONAL_SPOT, normalizePaletteStyle(it))
+        }
     }
 
     @Test
