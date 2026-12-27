@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=科贸生活
+Comment=课表、电费与校园网认证
+Exec=kemaolife-desktop
+Icon=kemaolife-desktop
+Terminal=false
+Categories=Utility;
+StartupNotify=true
+StartupWMClass=kemaolife-desktop

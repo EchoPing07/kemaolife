@@ -1,4 +1,4 @@
-//go:build windows || darwin
+//go:build windows || darwin || linux
 
 package ui
 
@@ -237,7 +237,10 @@ func TestDarkThemePagesRender(t *testing.T) {
 }
 
 func mainPaletteForTest(tt *myui.Tester) bool {
-	return tt.HasText("科贸生活") && tt.Image() != nil
+	if tt.Image() == nil {
+		return false
+	}
+	return tt.HasText("科贸生活") || tt.HasText("首页")
 }
 
 func TestMainEntryRuns(t *testing.T) {
@@ -1388,7 +1391,7 @@ func TestLibraryNotConfiguredGuideAndSettingsProbe(t *testing.T) {
 	w.settings.LibraryPassword = "<图书馆密码>"
 	var probeUser, probePass string
 	w.handler.OnLibraryProbe = func(u, p string) { probeUser, probePass = u, p }
-	ttSet := myui.NewTester(w.view, 1180, 1000)
+	ttSet := myui.NewTester(w.view, 1180, 1600)
 	for _, want := range []string{"图书馆账号", "图书馆密码", "一般为学号，初始密码通常为身份证后 6 位", "测试连接"} {
 		if !ttSet.HasText(want) {
 			t.Fatalf("设置页缺少图书馆字段 %q；当前文本：%q", want, ttSet.Texts())

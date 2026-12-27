@@ -14,7 +14,7 @@
 
 </div>
 
-围绕**课表、课程成绩、空教室、十项全能、图书馆、宿舍电费、校园网认证**，按平台特性裁成多种形态，共用一份 Go 核心。**项目以 Android 移动端为主力重心**，辅以 iOS 移动端、Windows / macOS 桌面端与 CLI。这是给自己用的工具，**不是学校官方产品**，只查本人数据。
+围绕**课表、课程成绩、空教室、十项全能、图书馆、宿舍电费、校园网认证**，按平台特性裁成多种形态，共用一份 Go 核心。**项目以 Android 移动端为主力重心**，辅以 iOS 移动端、Windows / macOS / Linux 桌面端与 CLI。这是给自己用的工具，**不是学校官方产品**，只查本人数据。
 
 > [!WARNING]
 > macOS 预编译包未经 Apple 签名 / 公证，且 macOS CLI 未经过实机测试，按试验性支持使用。完整说明见 [CLI 手册 §6](./docs/cli.md#6-macos-注意事项试验性支持)。
@@ -29,9 +29,10 @@
 | **iOS** | Swift / SwiftUI 原生 App，四 tab | 人 | 与 Android 同一套移动端能力：课表周视图与导出、速览、服务二级页、设置；WidgetKit 课表小组件、快捷指令与 NFC 碰一碰；缓存优先，无后台 |
 | **Windows** | `kemaolife-desktop.exe` 原生主窗口 + 托盘常驻 | 人 | 首页 / 课表 / 教务（课程成绩 / 空教室 / 十项全能）/ 图书馆（找书 / 借阅 / 书架）/ 电费 / 校园网 / 设置 / 关于八页；完整周课表、成绩、十项全能与图书馆缓存查看及独立刷新、空教室与馆藏实时查询、电费轮询（默认 4 小时）+ 阈值提醒、校园网判态与手动 / 自动认证、开机自启一次 |
 | **macOS** | 原生主窗口 + 菜单栏常驻 | 人 | 功能与 shadcn 风格八页对齐 Windows；Dock 与菜单栏同时存在；数据目录 `~/Library/Application Support/Kemaolife/`。本阶段仅本机未签名 `.app`，详见 [macOS 主窗口与菜单栏](./docs/macos.md) |
+| **Linux** | 原生主窗口 + 托盘常驻 | 人 | 功能与 shadcn 风格八页对齐 Windows；数据目录 `$XDG_DATA_HOME/Kemaolife/`（默认 `~/.local/share/Kemaolife/`）。详见 [Linux 主窗口与托盘](./docs/linux.md) |
 | **CLI**（linux / darwin） | 单二进制 `kemaolife` + 子命令 + Agent Skill | agent | 课表四维度查询、课程成绩与十项全能查询（均先刷新，断网回落旧快照）、空教室与图书馆公开馆藏实时按需查询、电费余额与每日用量一次查 |
 
-各端一律原生 UI，不引入浏览器内核。Android 与 iOS 不加后台服务，Windows 采用主窗口 + 托盘，macOS 采用主窗口 + 菜单栏，CLI 不做 GUI。CLI 与桌面端不共享配置与凭据存储。
+各端一律原生 UI，不引入浏览器内核。Android 与 iOS 不加后台服务，Windows 与 Linux 采用主窗口 + 托盘，macOS 采用主窗口 + 菜单栏，CLI 不做 GUI。CLI 与桌面端不共享配置与凭据存储。
 
 ## 快速开始
 
@@ -41,6 +42,7 @@
 - **iOS**：本地构建 IPA，见 [iOS App](./docs/ios.md) 与 [ios/README.md](./ios/README.md)。安装方式不在本期范围。
 - **Windows**：解压 zip 后双击 `install.bat`，无需管理员权限。详见 [Windows 主窗口与托盘](./docs/windows.md)。
 - **macOS 桌面**：本阶段用 `./packaging/macos/build-local-app.sh` 生成本机 `.app` 后打开。详见 [macOS 主窗口与菜单栏](./docs/macos.md)。
+- **Linux 桌面**：解压 tar.gz 后执行 `./install.sh`，无需 root。详见 [Linux 主窗口与托盘](./docs/linux.md)。
 - **CLI**：一键安装 `curl -fsSL https://raw.githubusercontent.com/EchoPing07/kemaolife/main/install.sh | sh`（也可手动下载 tar.gz 解压安装），然后 `kemaolife config init` → `kemaolife --json timetable`。详见 [CLI 手册](./docs/cli.md)。
 
 ## 它怎么工作
@@ -64,6 +66,7 @@ Portal   ──探测 302──► 判态 ──► 登录 / 下线 / 重登（W
 | [iOS App](./docs/ios.md) | 构建 IPA、缓存优先与触发策略、四 tab 功能与 iOS 平台差异 |
 | [Windows 主窗口与托盘](./docs/windows.md) | 安装、八页主窗口、课表/成绩/十项全能/图书馆缓存刷新与实时查询、托盘行为、轮询与告警规则、设置 |
 | [macOS 主窗口与菜单栏](./docs/macos.md) | 本机 `.app` 运行、八页主窗口、菜单栏行为、数据目录与存储 |
+| [Linux 主窗口与托盘](./docs/linux.md) | 安装、八页主窗口、托盘行为、数据目录与存储 |
 | [CLI 手册](./docs/cli.md) | 安装、配置、命令、输出解读、macOS 注意事项 |
 | [对外契约参考](./docs/contract.md) | 命名、CLI 命令与退出码、JSON 信封、门面 `op`、DTO、错误码 |
 | [架构设计](./docs/architecture.md) | 分层、端口、用例、gomobile 复用、依赖约束 |
@@ -88,7 +91,7 @@ Portal   ──探测 302──► 判态 ──► 登录 / 下线 / 重登（W
 
 ## 安全与隐私
 
-只查本人数据，不做批量、代查与对外服务化；个人隐私不进仓库，凭据只进平台加密存储（Android Keystore / iOS Keychain / Windows DPAPI / CLI `0600`）。完整规则见 [隐私与合规](./docs/privacy.md)。
+只查本人数据，不做批量、代查与对外服务化；个人隐私不进仓库，凭据只进平台加密存储（Android Keystore / iOS Keychain / Windows DPAPI / macOS 与 Linux 桌面及 CLI `0600`）。完整规则见 [隐私与合规](./docs/privacy.md)。
 
 > [!WARNING]
 > 发现敏感信息被误提交时，**不要公开引用原文**，按 [SECURITY.md](./SECURITY.md) 走私有渠道报告。学校系统自身的漏洞不属于本项目范围，请直接联系学校信息化部门。

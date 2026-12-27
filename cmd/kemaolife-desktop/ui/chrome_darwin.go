@@ -6,16 +6,11 @@ import myui "github.com/egoist/mygo/ui"
 
 func desktopUsesCustomWindowControls() bool { return false }
 
-func sidebarHeaderLeftPad(c *myui.Context, padX float32) float32 {
-	if left := c.TitleBar().Left; left > padX {
-		return left
+func sidebarTopPad(c *myui.Context) float32 {
+	if bottom := c.TitleBar().Bottom; bottom > 8 {
+		return float32(bottom) + 4
 	}
-	return padX
-}
-
-func sidebarShowsBrand(compact bool, c *myui.Context) bool {
-	// 折叠侧栏宽度留给交通灯，品牌改由顶栏面包屑补齐。
-	return !(compact && c.TitleBar().Left > 0)
+	return 8
 }
 
 func aboutPlatformSubtitle() string {
