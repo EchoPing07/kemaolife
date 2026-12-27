@@ -1,4 +1,4 @@
-//go:build windows || darwin
+//go:build windows || darwin || linux
 
 package ui
 
@@ -237,7 +237,10 @@ func TestDarkThemePagesRender(t *testing.T) {
 }
 
 func mainPaletteForTest(tt *myui.Tester) bool {
-	return tt.HasText("科贸生活") && tt.Image() != nil
+	if tt.Image() == nil {
+		return false
+	}
+	return tt.HasText("科贸生活") || tt.HasText("首页")
 }
 
 func TestMainEntryRuns(t *testing.T) {

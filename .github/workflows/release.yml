@@ -141,8 +141,8 @@ jobs:
           cat > dist/INSTALL.txt <<'EOF'
           kemaolife —— CLI 安装说明（Linux / macOS 预编译包）
 
-          本包是 Linux 或 macOS（darwin amd64 / arm64）预编译产物；桌面端仍仅 Windows 托盘，
-          移动端为 Android 与 iOS。macOS 包由 Linux CI 交叉编译，未经 Apple Developer ID 签名与公证，
+          本包是 Linux 或 macOS（darwin amd64 / arm64）CLI 预编译产物；桌面端另见
+          Windows / Linux 桌面包。移动端为 Android 与 iOS。macOS 包由 Linux CI 交叉编译，未经 Apple Developer ID 签名与公证，
           且 macOS CLI 未经过实机测试，按试验性支持使用（见下「关于 macOS」）。
 
           包内文件：
@@ -276,6 +276,31 @@ jobs:
           build_win amd64 amd64
           build_win arm64 arm64
 
+          # Linux 桌面便携包：amd64 / arm64。运行依赖系统 GTK 3；托盘另需 AppIndicator。
+          build_linux_desktop() {
+            arch="$1"
+            goarch="$2"
+            stage="dist/linux-desktop-stage/${arch}"
+            mkdir -p "$stage"
+            env CGO_ENABLED=0 GOOS=linux "GOARCH=${goarch}" \
+              go build -trimpath -tags=mygo_nowebview \
+              -ldflags "-s -w -X main.commit=${COMMIT}" \
+              -o "$stage/kemaolife-desktop" ./cmd/kemaolife-desktop
+            cp cmd/kemaolife-desktop/ui/assets/icon.png "$stage/kemaolife-desktop.png"
+            cp packaging/linux/install.sh "$stage/install.sh"
+            cp packaging/linux/uninstall.sh "$stage/uninstall.sh"
+            cp packaging/linux/kemaolife-desktop.desktop "$stage/kemaolife-desktop.desktop"
+            cp packaging/linux/INSTALL.txt "$stage/INSTALL.txt"
+            cp LICENSE "$stage/LICENSE"
+            chmod 0755 "$stage/kemaolife-desktop" "$stage/install.sh" "$stage/uninstall.sh"
+            tar -C "$stage" -czf "dist/kemaolife-desktop_${VERSION}_linux_${arch}.tar.gz" \
+              kemaolife-desktop kemaolife-desktop.png kemaolife-desktop.desktop \
+              install.sh uninstall.sh INSTALL.txt LICENSE
+          }
+
+          build_linux_desktop amd64 amd64
+          build_linux_desktop arm64 arm64
+
           "$PY" - <<'PY'
           import os, zipfile
 
@@ -386,6 +411,8 @@ jobs:
             "kemaolife-cli_${VERSION}_darwin_arm64.tar.gz" \
             "kemaolife-desktop_${VERSION}_windows_amd64.zip" \
             "kemaolife-desktop_${VERSION}_windows_arm64.zip" \
+            "kemaolife-desktop_${VERSION}_linux_amd64.tar.gz" \
+            "kemaolife-desktop_${VERSION}_linux_arm64.tar.gz" \
             "kemaolife-mobile_${VERSION}_android_armeabi-v7a.apk" \
             "kemaolife-mobile_${VERSION}_android_arm64-v8a.apk" \
             "kemaolife-mobile_${VERSION}_android_x86.apk" \
@@ -528,6 +555,27 @@ jobs:
                       assert data.count(b"\n") == data.count(b"\r\n"), (
                           ps, "bare LF")
 
+          linux_desktop_expected = {"amd64": (2, 62), "arm64": (2, 183)}
+          linux_desktop_entries = sorted([
+              "INSTALL.txt", "LICENSE", "install.sh", "kemaolife-desktop",
+              "kemaolife-desktop.desktop", "kemaolife-desktop.png", "uninstall.sh",
+          ])
+          for arch, (ei_class, e_machine) in linux_desktop_expected.items():
+              path = f"dist/linux-desktop-stage/{arch}/kemaolife-desktop"
+              with open(path, "rb") as f:
+                  head = f.read(20)
+              assert head[:4] == b"\x7fELF", (path, "not ELF")
+              assert head[4] == ei_class and head[5] == 1, (
+                  path, "class/endian")
+              machine = struct.unpack_from("<H", head, 18)[0]
+              assert machine == e_machine, (path, machine)
+              print(f"linux desktop {arch}: ELF class={head[4]} machine={machine} OK")
+
+              archive = f"dist/kemaolife-desktop_{version}_linux_{arch}.tar.gz"
+              with __import__("tarfile").open(archive) as t:
+                  names = sorted(m.name for m in t.getmembers())
+              assert names == linux_desktop_entries, (arch, names)
+
           skill_archive = f"dist/kemaolife-skill_{version}.zip"
           with __import__("zipfile").ZipFile(skill_archive) as z:
               names = sorted(z.namelist())
@@ -597,6 +645,8 @@ jobs:
             "dist/kemaolife-cli_${VERSION}_darwin_arm64.tar.gz"
             "dist/kemaolife-desktop_${VERSION}_windows_amd64.zip"
             "dist/kemaolife-desktop_${VERSION}_windows_arm64.zip"
+            "dist/kemaolife-desktop_${VERSION}_linux_amd64.tar.gz"
+            "dist/kemaolife-desktop_${VERSION}_linux_arm64.tar.gz"
             "dist/kemaolife-mobile_${VERSION}_android_armeabi-v7a.apk"
             "dist/kemaolife-mobile_${VERSION}_android_arm64-v8a.apk"
             "dist/kemaolife-mobile_${VERSION}_android_x86.apk"

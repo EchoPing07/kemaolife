@@ -22,6 +22,8 @@ SCOPE_GROUP = {
     "android": "Mobile",
     "desktop": "Desktop",
     "windows": "Desktop",
+    "macos": "Desktop",
+    "linux": "Desktop",
     "cli": "CLI",
     "skill": "CLI",
 }
@@ -76,6 +78,8 @@ def main():
     desktop = table([
         row("Windows", "x64", f"kemaolife-desktop_{v}_windows_amd64.zip"),
         row("Windows", "arm64（未实机验证）", f"kemaolife-desktop_{v}_windows_arm64.zip"),
+        row("Linux", "x86_64", f"kemaolife-desktop_{v}_linux_amd64.tar.gz"),
+        row("Linux", "arm64", f"kemaolife-desktop_{v}_linux_arm64.tar.gz"),
     ])
     mobile = table([
         row("Android", "arm64-v8a（多数手机）", f"kemaolife-mobile_{v}_android_arm64-v8a.apk"),
@@ -97,8 +101,10 @@ def main():
         "### Desktop",
         desktop,
         f"> 无代码签名：SmartScreen 提示时点「更多信息 → 仍要运行」，签名申请进展见 "
-        f"[#4]({BASE}/issues/4)。解压后双击 `install.bat` 安装，详见 "
-        f"[docs/windows.md]({BASE}/blob/{TAG}/docs/windows.md)。",
+        f"[#4]({BASE}/issues/4)。Windows 解压后双击 `install.bat` 安装，详见 "
+        f"[docs/windows.md]({BASE}/blob/{TAG}/docs/windows.md)；"
+        f"Linux 解压后执行 `./install.sh`，详见 "
+        f"[docs/linux.md]({BASE}/blob/{TAG}/docs/linux.md)。",
         "### CLI",
         cli,
         f"> macOS 包未经 Apple 签名与公证、未经实机测试，按试验性支持使用；"

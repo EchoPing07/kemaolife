@@ -1,4 +1,4 @@
-//go:build windows || darwin
+//go:build windows || darwin || linux
 
 package ui
 
@@ -57,7 +57,7 @@ var sidebarNavGroups = []navGroup{
 	},
 }
 
-// paintSidebar 渲染 sidebar-07 风格分组侧栏（Header 品牌 + 4 组导航）。
+// paintSidebar 渲染 sidebar-07 风格分组侧栏。
 func (w *mainWindow) paintSidebar(c *myui.Context) {
 	tk := tokens(c)
 	padX := float32(10)
@@ -67,43 +67,9 @@ func (w *mainWindow) paintSidebar(c *myui.Context) {
 
 	myui.Column(c).Width(w.sidebarWidth()).Shrink(0).FillHeight().
 		Background(tk.Sidebar).Children(func() {
-		// SidebarHeader：与 InsetHeader 等高（48px），承载品牌标识并作为窗口拖拽区。
-		leftPad := sidebarHeaderLeftPad(c, padX)
-		header := myui.Row(c).FillWidth().Height(titleBarDefaultH).Padding(0, padX, 0, leftPad).
-			AlignItems(myui.Center).Gap(8).DragWindow()
-		if w.sidebarCompact && leftPad == padX {
-			header.Justify(myui.Center)
-		}
-		header.Children(func() {
-			if !sidebarShowsBrand(w.sidebarCompact, c) {
-				return
-			}
-			iconColor := tk.Foreground
-			if !c.WindowActive() {
-				iconColor = tk.MutedForeground
-			}
-			brandBox := myui.Box(c).Size(28, 28).Radius(radiusSm).Center().
-				Background(tk.Card).Border(1, tk.CardRing).Shrink(0)
-			applyControlElevation(brandBox, tk)
-			brandBox.Children(func() {
-				if img := appTitleBarIcon(); img != nil {
-					el := myui.Image(c, img).Size(19, 19)
-					if !c.WindowActive() {
-						el.Opacity(0.65)
-					}
-				} else {
-					myui.Icon(c, mainIcons.app).FontSize(15).TextColor(iconColor)
-				}
-			})
-			if !w.sidebarCompact {
-				myui.Text(c, "科贸生活").FontSize(13).FontWeight(600).TextColor(iconColor).
-					SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-			}
-		})
-
-		// 分组导航区：内容超出小窗口高度时允许纵向滚动。
+		// 分组导航区：内容超出小窗口高度时允许纵向滚动。macOS 顶部留给交通灯。
 		myui.Scroll(c.Key("sidebar-nav-scroll")).Grow(1).Height(0).FillWidth().
-			Padding(4, padX, 8, padX).Gap(10).Children(func() {
+			Padding(sidebarTopPad(c), padX, 8, padX).Gap(10).Children(func() {
 			for gi, group := range sidebarNavGroups {
 				if w.sidebarCompact {
 					if gi > 0 {
@@ -181,17 +147,7 @@ func (w *mainWindow) paintInsetHeader(c *myui.Context, crumbs []BreadcrumbItem, 
 	bar := c.TitleBar()
 	headerH := maxFloat(bar.Height, titleBarDefaultH)
 
-	// 折叠态侧栏隐藏了品牌文字，在面包屑首位补「科贸生活」保证品牌始终可见且兼容既有测试。
 	displayCrumbs := crumbs
-	if w.sidebarCompact && (len(crumbs) == 0 || crumbs[0].Label != "科贸生活") {
-		displayCrumbs = make([]BreadcrumbItem, 0, len(crumbs)+1)
-		displayCrumbs = append(displayCrumbs, BreadcrumbItem{
-			Label:       "科贸生活",
-			AccessLabel: "返回首页",
-			OnClick:     func() { w.navigateToPage(mainPageHome) },
-		})
-		displayCrumbs = append(displayCrumbs, crumbs...)
-	}
 
 	rightPad := float32(10)
 	if bar.Right > 0 {
@@ -200,7 +156,7 @@ func (w *mainWindow) paintInsetHeader(c *myui.Context, crumbs []BreadcrumbItem, 
 
 	myui.Row(c).FillWidth().Height(headerH).Shrink(0).
 		Padding(0, rightPad, 0, 12).AlignItems(myui.Center).Gap(8).
-		Background(tk.Background).BorderWidth(0, 0, 1, 0).BorderColor(tk.Border).
+		Background(tk.Sidebar).BorderWidth(0, 0, 1, 0).BorderColor(tk.Border).
 		Children(func() {
 			toggleTip := "折叠导航栏"
 			if w.sidebarCompact {

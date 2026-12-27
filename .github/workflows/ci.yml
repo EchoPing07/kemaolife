@@ -39,6 +39,11 @@ jobs:
       - name: Cross build
         run: |
           GOOS=linux   GOARCH=amd64 go build ./internal/... ./cmd/kemaolife/...
+          # Linux 桌面端与 Windows / macOS 共用 cmd/kemaolife-desktop。
+          GOOS=linux GOARCH=amd64 go build -tags=mygo_nowebview \
+            -o /tmp/kemaolife-desktop-linux-amd64 ./cmd/kemaolife-desktop/
+          GOOS=linux GOARCH=arm64 go build -tags=mygo_nowebview \
+            -o /tmp/kemaolife-desktop-linux-arm64 ./cmd/kemaolife-desktop/
           # CLI 支持 linux / darwin；darwin 两架构的预编译包由 release.yml 产出并进 SHA256SUMS。
           GOOS=darwin GOARCH=amd64 go build ./internal/... ./cmd/kemaolife/...
           GOOS=darwin GOARCH=arm64 go build ./internal/... ./cmd/kemaolife/...
@@ -119,6 +124,13 @@ jobs:
           shellcheck -s sh install.sh
           python3 .github/scripts/test_install_sh.py
           echo 'CLI install script OK'
+
+      - name: Linux desktop packaging scripts
+        run: |
+          set -euo pipefail
+          sh -n packaging/linux/install.sh packaging/linux/uninstall.sh packaging/linux/build-tar.sh
+          shellcheck -s sh packaging/linux/install.sh packaging/linux/uninstall.sh packaging/linux/build-tar.sh
+          echo 'Linux desktop packaging scripts OK'
 
       - name: Android cross build
         run: |

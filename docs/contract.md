@@ -22,6 +22,9 @@
 | macOS 桌面 `cmd` 目录 | `cmd/kemaolife-desktop/`（与 Windows 共用；darwin 构建产物为 `kemaolife-desktop`，本机以 `.app` 运行） |
 | macOS 桌面平台标识 | Bundle ID `com.github.echoping07.kemaolife.desktop`、数据目录 `~/Library/Application Support/Kemaolife/` |
 | macOS 启动参数 | `--background`：仅新实例初始驻留菜单栏、不显示主窗口；普通启动显示主窗口。登录项启动命令带 `--background` |
+| Linux 桌面 `cmd` 目录 | `cmd/kemaolife-desktop/`（与 Windows / macOS 共用；linux 构建产物为 `kemaolife-desktop`） |
+| Linux 桌面平台标识 | 桌面项 `kemaolife-desktop.desktop`、数据目录 `$XDG_DATA_HOME/Kemaolife/`（未设置时 `~/.local/share/Kemaolife/`）；不与 CLI 的 `~/.config/kemaolife` 共享 |
+| Linux 启动参数 | `--background`：仅新实例初始驻留托盘、不显示主窗口；普通启动显示主窗口。XDG 自启项命令带 `--background` |
 | Android Go 门面 | `cmd/kemaolife-mobile/`，`package kemaolife`；`gomobile bind -target=android -androidapi 24 -javapkg com.github.echoping07.kemaolife.bridge -o android/app/libs/kemaolife.aar ./cmd/kemaolife-mobile` |
 | Android app | applicationId / namespace / Kotlin 主包 `com.github.echoping07.kemaolife` |
 | iOS Go 门面 | 复用 `cmd/kemaolife-mobile/`；`gomobile bind -target=ios,iossimulator -iosversion 17.0 -o ios/Frameworks/Kemaolife.xcframework ./cmd/kemaolife-mobile` |
@@ -32,8 +35,8 @@
 1. Android 包名全小写：`EchoPing07` 在 applicationId 段小写化为 `echoping07`；`com.github.<user>.<repo>` 与 module path 的 `github.com/<user>/<repo>` 同源反向。
 2. 生成 Java 类实测落在 `com.github.echoping07.kemaolife.bridge.kemaolife.Kemaolife`（`-javapkg` 只决定前缀，末段固定取 Go 包名）；Kotlin 调 `Kemaolife.init(...)` / `Kemaolife.call(...)`。改包名须同步 `android/.../data/Bridge.kt` 与 `android/README.md`。
 3. 仓库与文档不出现任何凭据明文；学校代码属学校事实，可用内置默认值（当前 `3126`）；示例中的用户自填值写 `<学校代码>`。
-4. CLI 支持 linux / darwin（源码构建 + 预编译产物），windows 为后续计划；桌面端支持 Windows 与 macOS、移动端为 Android 与 iOS。内部标识（`cmd` 目录名、二进制名、AUMID、Android 包名、iOS Bundle ID、产物名）冻结，不因支持平台扩展而改名。桌面端命名用 `desktop`：主窗口程序是给人的；`agent` 一词仅指 CLI 侧的 AI agent。
-5. 桌面主窗口固定为首页 / 课表 / 教务 / 图书馆 / 电费 / 校园网 / 设置 / 关于八页；Android 与 iOS 固定为四 tab（`课表 / 速览 / 服务 / 设置`），其中「速览」包含今日概览、电费与校园网；「服务」为功能入口页，当前包含「课程成绩」「空教室」「十项全能」「图书馆」「身份码」与「NFC」。关闭 Windows 主窗口只隐藏到托盘；关闭 macOS 主窗口只隐藏，不退出。重复启动不带 `--background` 时唤起已有主窗口（已有实例仅驻留托盘或菜单栏、主窗口尚未创建时，通知其创建并显示）；重复启动带 `--background` 时直接退出，不改变已有实例的窗口状态。Windows 托盘左键、macOS 菜单栏左键均打开主窗口并定位「首页」。窗口行为与完整规则见 [windows.md](windows.md) 与 [macos.md](macos.md)。
+4. CLI 支持 linux / darwin（源码构建 + 预编译产物），windows 为后续计划；桌面端支持 Windows、macOS 与 Linux、移动端为 Android 与 iOS。内部标识（`cmd` 目录名、二进制名、AUMID、Android 包名、iOS Bundle ID、产物名）冻结，不因支持平台扩展而改名。桌面端命名用 `desktop`：主窗口程序是给人的；`agent` 一词仅指 CLI 侧的 AI agent。
+5. 桌面主窗口固定为首页 / 课表 / 教务 / 图书馆 / 电费 / 校园网 / 设置 / 关于八页；Android 与 iOS 固定为四 tab（`课表 / 速览 / 服务 / 设置`），其中「速览」包含今日概览、电费与校园网；「服务」为功能入口页，当前包含「课程成绩」「空教室」「十项全能」「图书馆」「身份码」与「NFC」。关闭 Windows 主窗口只隐藏到托盘；关闭 macOS 主窗口只隐藏，不退出；关闭 Linux 主窗口只隐藏到托盘，不退出。重复启动不带 `--background` 时唤起已有主窗口（已有实例仅驻留托盘或菜单栏、主窗口尚未创建时，通知其创建并显示）；重复启动带 `--background` 时直接退出，不改变已有实例的窗口状态。Windows 托盘左键、macOS 菜单栏左键、Linux 托盘激活均打开主窗口并定位「首页」。窗口行为与完整规则见 [windows.md](windows.md)、[macos.md](macos.md) 与 [linux.md](linux.md)。
 
 ## 2. CLI 命令
 

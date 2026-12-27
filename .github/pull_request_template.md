@@ -41,6 +41,7 @@
 - [ ] `grep -rn 'runtime.GOOS' internal/core internal/app internal/desktop` 无匹配
 - [ ] 已知真实敏感值逐个检索无匹配（检查命令需排除模板自身所在的 `AGENTS.md` / `CONTRIBUTING.md` / `ci.yml`）
 - [ ] `GOOS=linux GOARCH=amd64 go build ./internal/... ./cmd/kemaolife/...`
+- [ ] `GOOS=linux GOARCH=amd64 go build -tags=mygo_nowebview -o kemaolife-desktop ./cmd/kemaolife-desktop/`
 - [ ] `GOOS=darwin GOARCH=amd64 go build ./internal/... ./cmd/kemaolife/...`；`GOOS=darwin GOARCH=arm64 go build ./internal/... ./cmd/kemaolife/...`；两架构 `go vet ./cmd/kemaolife/... ./internal/platform/...`（CI 覆盖）
 - [ ] `GOOS=windows GOARCH=amd64 go build ./internal/...`；`GOOS=windows GOARCH=arm64 go build ./internal/...`
 - [ ] `GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui" -o kemaolife-desktop.exe ./cmd/kemaolife-desktop/`（托盘端必须是 GUI 子系统，见 docs/windows.md）

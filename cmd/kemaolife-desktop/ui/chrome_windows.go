@@ -6,15 +6,9 @@ import myui "github.com/egoist/mygo/ui"
 
 func desktopUsesCustomWindowControls() bool { return true }
 
-func sidebarHeaderLeftPad(c *myui.Context, padX float32) float32 {
+func sidebarTopPad(c *myui.Context) float32 {
 	_ = c
-	return padX
-}
-
-func sidebarShowsBrand(compact bool, c *myui.Context) bool {
-	_ = compact
-	_ = c
-	return true
+	return 8
 }
 
 func aboutPlatformSubtitle() string {
