@@ -205,12 +205,12 @@ func TestElectricitySettingsChangesAndClearEduAccountData(t *testing.T) {
 
 	// 改微信电费凭证：清会话且清报告；仅首尾空白差异不算变更。
 	wx := base
-	wx.ElectricityWechatID = "AAAAAAAAAAAAAAAAAAAAAA=="
+	wx.ElectricityOpenID = "fake-open-id"
 	if cs, cr := desktop.ElectricitySettingsChanges(base, wx); !cs || !cr {
 		t.Fatalf("变更微信电费凭证应清会话与报告: cs=%v cr=%v", cs, cr)
 	}
 	wxSpace := wx
-	wxSpace.ElectricityWechatID = "  AAAAAAAAAAAAAAAAAAAAAA==  "
+	wxSpace.ElectricityOpenID = "  fake-open-id  "
 	if cs, cr := desktop.ElectricitySettingsChanges(wx, wxSpace); cs || cr {
 		t.Fatalf("微信电费凭证仅首尾空白差异不应清理: cs=%v cr=%v", cs, cr)
 	}
@@ -238,24 +238,24 @@ func TestElectricitySettingsChangesAndClearEduAccountData(t *testing.T) {
 func TestQydkczWechatIDSettingsMapping(t *testing.T) {
 	base := desktop.DefaultSettings()
 	base.ElectricityProvider = model.ElectricityProviderQydkcz
-	base.ElectricityWechatID = "<旧凭证>"
+	base.ElectricityOpenID = "<旧凭证>"
 
 	res := validSettingsResult()
 	res.ElectricityProvider = model.ElectricityProviderQydkcz
-	res.ElectricityWechatID = "  AAAAAAAAAAAAAAAAAAAAAA==  "
+	res.ElectricityOpenID = "  fake-open-id  "
 	next, err := desktop.ParseSettingsResult(res, base)
 	if err != nil {
 		t.Fatalf("ParseSettingsResult: %v", err)
 	}
-	if next.ElectricityWechatID != "AAAAAAAAAAAAAAAAAAAAAA==" {
-		t.Fatalf("ParseSettingsResult 未 trim 透传 ElectricityWechatID: %q", next.ElectricityWechatID)
+	if next.ElectricityOpenID != "fake-open-id" {
+		t.Fatalf("ParseSettingsResult 未 trim 透传 ElectricityOpenID: %q", next.ElectricityOpenID)
 	}
-	if form := desktop.ToSettingsForm(next); form.ElectricityWechatID != "AAAAAAAAAAAAAAAAAAAAAA==" {
-		t.Fatalf("ToSettingsForm 未透传 ElectricityWechatID: %q", form.ElectricityWechatID)
+	if form := desktop.ToSettingsForm(next); form.ElectricityOpenID != "fake-open-id" {
+		t.Fatalf("ToSettingsForm 未透传 ElectricityOpenID: %q", form.ElectricityOpenID)
 	}
 	cfg := next.ElectricityConfig("3126")
-	if cfg.ElectricityWechatID != "AAAAAAAAAAAAAAAAAAAAAA==" {
-		t.Fatalf("ElectricityConfig 未 trim 透传 ElectricityWechatID: %q", cfg.ElectricityWechatID)
+	if cfg.ElectricityOpenID != "fake-open-id" {
+		t.Fatalf("ElectricityConfig 未 trim 透传 ElectricityOpenID: %q", cfg.ElectricityOpenID)
 	}
 }
 
@@ -286,6 +286,9 @@ func qydkczTestServer(t *testing.T, balance float64, meterStatus string) (*httpt
 			http.SetCookie(w, &http.Cookie{Name: "my_client_ticket", Value: "authed-ticket", Path: "/"})
 			w.Header().Set("Location", "https://open.weixin.qq.com/should-not-follow")
 			w.WriteHeader(http.StatusFound)
+		case "/kddz/electricmeterpost/index":
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"code":0,"data":{"wechatId":"QUFBQUFBQUFBQUFBQUFBQQ=="}}`)
 		case "/kddz/electricmeterpost/electricMeterQuery":
 			queryHits.Add(1)
 			c, err := r.Cookie("my_client_ticket")
@@ -325,7 +328,7 @@ func TestEngineQydkczPollQueryAlertAndClearReport(t *testing.T) {
 	cur.EduPassword = "<教务密码>"
 	cur.ElectricityProvider = model.ElectricityProviderQydkcz
 	cur.ElectricityRoom = "<楼栋>-<房间>"
-	cur.ElectricityWechatID = "AAAAAAAAAAAAAAAAAAAAAA=="
+	cur.ElectricityOpenID = "fake-open-id"
 	cur.BalanceThreshold = 10
 
 	eng := desktop.NewEngine(app.Deps{

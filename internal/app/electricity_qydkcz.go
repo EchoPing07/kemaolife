@@ -56,8 +56,8 @@ func checkElectricityQydkcz(ctx context.Context, d Deps, cfg model.Config, yearM
 			"7–10 栋电表仅支持查询剩余电量，不支持按月查询每日用量")
 	}
 
-	// 前置检查顺序（docs/contract.md §7.3）：yearMonth → 房间号 → 微信电费凭证 → 学号密码。
-	directWechatID, openID, linkMeterID := electricity.ParseWechatCredential(cfg.ElectricityWechatID)
+	// 前置检查顺序（docs/contract.md §7.3）：yearMonth → 房间号 → 微信 OpenID → 学号密码。
+	openID, linkMeterID := electricity.ParseOpenIDInput(cfg.ElectricityOpenID)
 	room := strings.TrimSpace(cfg.ElectricityRoom)
 	if room == "" {
 		room = linkMeterID
@@ -66,9 +66,9 @@ func checkElectricityQydkcz(ctx context.Context, d Deps, cfg model.Config, yearM
 		return model.ElectricityReport{}, model.NewError(model.CodeCredentialMissing,
 			"未配置宿舍房间号，请先填写 7–10 栋房间号")
 	}
-	if directWechatID == "" && openID == "" {
+	if openID == "" {
 		return model.ElectricityReport{}, model.NewError(model.CodeCredentialMissing,
-			"未配置 7–10 栋微信电费凭证，请配置 electricityWechatId（微信电费页面链接 / openId / wechatUserId）")
+			"未配置 7–10 栋微信 OpenID，请填写 OpenID 或粘贴微信电费链接")
 	}
 
 	studentID, password := cfg.ElectricityCredentials()
@@ -137,15 +137,12 @@ func checkElectricityQydkcz(ctx context.Context, d Deps, cfg model.Config, yearM
 		return newID, nil
 	}
 
-	wechatUserID := directWechatID
+	wechatUserID := loadQydkczIdentity(d.Store, openID)
 	if wechatUserID == "" {
-		wechatUserID = loadQydkczIdentity(d.Store, openID)
-		if wechatUserID == "" {
-			var err error
-			wechatUserID, err = exchangeOpenID()
-			if err != nil {
-				return model.ElectricityReport{}, err
-			}
+		var err error
+		wechatUserID, err = exchangeOpenID()
+		if err != nil {
+			return model.ElectricityReport{}, err
 		}
 	}
 
@@ -170,8 +167,9 @@ func checkElectricityQydkcz(ctx context.Context, d Deps, cfg model.Config, yearM
 			}
 			continue
 		case model.CodeBusinessFailed:
-			if openID == "" || exchangedCount >= 1 {
-				return model.ElectricityReport{}, err
+			if exchangedCount >= 1 {
+				return model.ElectricityReport{}, model.NewError(model.CodeBusinessFailed,
+					"7–10 栋电费查询失败，请确认宿舍房间号与 OpenID 是否正确")
 			}
 			exchangedCount++
 			// 缓存的 wechatUserId 可能失效：绕过缓存强制重换一次密文（内部处理 3002 重登）。

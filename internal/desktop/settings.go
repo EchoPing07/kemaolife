@@ -29,7 +29,7 @@ type Settings struct {
 	// 电费与教务：学号、教务密码与电费双体系配置（docs/windows.md §3.7、docs/contract.md §7.3）。
 	// ElectricityProvider 取 "" / "wanxiao"（1–6 栋 / 11 栋，默认）或 "qydkcz"（7–10 栋）。
 	// ElectricitySeparateAuth 为 false 时继承教务学号与密码；为 true 时使用独立电费学号与密码，绝不混用。
-	// ElectricityPassword、ElectricityRoom 与 ElectricityWechatID 经 DPAPI 加密落盘，绝不进日志、通知或错误信息（P1/P2/P5）。
+	// ElectricityPassword、ElectricityRoom 与 ElectricityOpenID 经 DPAPI 加密落盘，绝不进日志、通知或错误信息（P1/P2/P5）。
 	StudentID               string `json:"studentId"`
 	CustomerCode            string `json:"customerCode,omitempty"`
 	ElectricityProvider     string `json:"electricityProvider,omitempty"`
@@ -37,7 +37,7 @@ type Settings struct {
 	ElectricityStudentID    string `json:"electricityStudentId,omitempty"`
 	ElectricityPassword     string `json:"electricityPassword,omitempty"`
 	ElectricityRoom         string `json:"electricityRoom,omitempty"`
-	ElectricityWechatID     string `json:"electricityWechatId,omitempty"`
+	ElectricityOpenID       string `json:"electricityOpenId,omitempty"`
 
 	// 教务：可选；留空时仍能使用完美校园电费与校园网功能。
 	EduPassword string `json:"eduPassword,omitempty"`
@@ -255,7 +255,7 @@ func (s Settings) ElectricityConfig(defaultCustomerCode string) model.Config {
 		ElectricityProvider:     s.NormalizedElectricityProvider(),
 		ElectricitySeparateAuth: s.ElectricitySeparateAuth,
 		ElectricityRoom:         strings.TrimSpace(s.ElectricityRoom),
-		ElectricityWechatID:     strings.TrimSpace(s.ElectricityWechatID),
+		ElectricityOpenID:       strings.TrimSpace(s.ElectricityOpenID),
 	}
 	if s.ElectricitySeparateAuth {
 		cfg.ElectricityStudentID = strings.TrimSpace(s.ElectricityStudentID)
@@ -276,7 +276,7 @@ func ElectricitySettingsChanges(prev, next Settings) (clearSession, clearReport 
 	eduStudentChanged := strings.TrimSpace(prev.StudentID) != strings.TrimSpace(next.StudentID)
 	eduPassChanged := prev.EduPassword != next.EduPassword
 	roomChanged := strings.TrimSpace(prev.ElectricityRoom) != strings.TrimSpace(next.ElectricityRoom)
-	wechatIDChanged := strings.TrimSpace(prev.ElectricityWechatID) != strings.TrimSpace(next.ElectricityWechatID)
+	wechatIDChanged := strings.TrimSpace(prev.ElectricityOpenID) != strings.TrimSpace(next.ElectricityOpenID)
 
 	clearSession = providerChanged || separateChanged || elecStudentChanged || elecPassChanged ||
 		eduStudentChanged || eduPassChanged || roomChanged || wechatIDChanged

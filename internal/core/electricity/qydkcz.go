@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,8 +34,8 @@ const (
 
 	qydkczNetworkErrMsg = "7–10 栋电费接口连接失败，校园网纯 IPv4 环境可能不可达，可开启 IPv6 或切换移动网络重试"
 	qydkczTLSErrMsg     = "7–10 栋电费统一认证安全连接校验失败，请检查设备时间或稍后重试"
-	qydkczQueryFailMsg  = "7–10 栋电费查询失败，请确认宿舍房间号与微信电费凭证是否正确"
-	qydkczWechatIDMsg   = "微信电费凭证链接或 openId 无效，请重新从微信电费页面复制链接"
+	qydkczQueryFailMsg  = "7–10 栋电费查询失败，请确认宿舍房间号与 OpenID 是否正确"
+	qydkczWechatIDMsg   = "微信 OpenID 或链接无效，请重新从微信电费页面复制链接"
 )
 
 var (
@@ -197,7 +196,7 @@ func (c *QydkczClient) Query(ctx context.Context, ticket, meterUID, wechatUserID
 	}
 	wechatUserID = strings.TrimSpace(wechatUserID)
 	if wechatUserID == "" {
-		return model.ElectricityStatus{}, model.NewError(model.CodeCredentialMissing, "缺少 7–10 栋微信电费凭证")
+		return model.ElectricityStatus{}, model.NewError(model.CodeCredentialMissing, "缺少 7–10 栋微信 OpenID")
 	}
 
 	form := url.Values{
@@ -331,18 +330,19 @@ func (c *QydkczClient) ResolveWechatUserID(ctx context.Context, ticket, openID s
 	return strings.TrimSpace(parsed.Data.WechatID), nil
 }
 
-// ParseWechatCredential 解析用户输入的三种微信电费凭证形态（api-docs/010 §4.2）：
-// 完整链接（query 取 openId / meterId）、24 位加密 wechatUserId 密文（Base64 解码 16 字节）或纯 openId。
-func ParseWechatCredential(raw string) (wechatUserID, openID, meterID string) {
+// ParseOpenIDInput 从用户配置输入中提取 openId 与可选 meterId（docs/contract.md §7.3）：
+// 完整链接取 query 的 wechatUserOpenid（为空再取 openId）与 meterId；非 URL 纯字符串原样作为 openId。
+// 加密 wechatUserId 密文只由内部 ResolveWechatUserID 换取与缓存，不再作为配置输入解析。
+func ParseOpenIDInput(raw string) (openID, meterID string) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return "", "", ""
+		return "", ""
 	}
 
 	if strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "https://") {
 		u, err := url.Parse(raw)
 		if err != nil {
-			return "", "", ""
+			return "", ""
 		}
 		q := u.Query()
 		openID = strings.TrimSpace(q.Get("wechatUserOpenid"))
@@ -350,22 +350,10 @@ func ParseWechatCredential(raw string) (wechatUserID, openID, meterID string) {
 			openID = strings.TrimSpace(q.Get("openId"))
 		}
 		meterID = strings.TrimSpace(q.Get("meterId"))
-		if openID == "" {
-			if w := strings.TrimSpace(q.Get("wechatUserId")); w != "" {
-				if b, err := base64.StdEncoding.DecodeString(w); err == nil && len(b) == 16 {
-					wechatUserID = w
-				} else {
-					openID = w
-				}
-			}
-		}
-		return wechatUserID, openID, meterID
+		return openID, meterID
 	}
 
-	if b, err := base64.StdEncoding.DecodeString(raw); err == nil && len(b) == 16 {
-		return raw, "", ""
-	}
-	return "", raw, ""
+	return raw, ""
 }
 
 func (c *QydkczClient) doNoRedirect(req *http.Request) (*http.Response, error) {

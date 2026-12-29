@@ -32,8 +32,8 @@ type Config struct {
 	ElectricityPassword string `json:"electricityPassword,omitempty"`
 	// ElectricityRoom 是 7–10 栋宿舍房间号（qydkcz 的 electricUserUid，格式 <楼栋>-<房间>），恒脱敏。
 	ElectricityRoom string `json:"electricityRoom,omitempty"`
-	// ElectricityWechatID 是 7–10 栋微信电费凭证（完整链接 / openId / 24 位加密 wechatUserId），恒脱敏。
-	ElectricityWechatID string `json:"electricityWechatId,omitempty"`
+	// ElectricityOpenID 是 7–10 栋微信 OpenID（持久化为纯 openId，查询时兼容链接输入），恒脱敏。
+	ElectricityOpenID string `json:"electricityOpenId,omitempty"`
 
 	// LibraryUser / LibraryPassword 是图书馆独立凭据（一般为学号，初始密码通常为身份证后 6 位），
 	// 不复用教务密码；CLI 不读写此字段（docs/contract.md §2 配置分域）。

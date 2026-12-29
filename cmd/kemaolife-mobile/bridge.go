@@ -74,11 +74,11 @@ type initConfig struct {
 	// ElectricityPassword 仅在 qydkcz 且 ElectricitySeparateAuth=true 时生效，绝不混用教务密码。
 	ElectricityPassword string `json:"electricityPassword"`
 	// ElectricityRoom 为 7–10 栋宿舍房间号（格式 <楼栋>-<房间>），只存在于内存、不落盘不进日志。
-	// 留空时若 ElectricityWechatID 为含 meterId 的链接，由 app 层自动补全。
+	// 留空时若 ElectricityOpenID 为含 meterId 的链接，由 app 层自动补全。
 	ElectricityRoom string `json:"electricityRoom"`
-	// ElectricityWechatID 为 7–10 栋微信电费凭证（完整链接 / openId / 24 位加密 wechatUserId），
+	// ElectricityOpenID 为 7–10 栋微信电费凭证（完整链接 / openId / 24 位加密 wechatUserId），
 	// 由 Kotlin 经 Keystore 加密落盘，Go 侧只存内存、不进日志（P5 / P2，docs/contract.md §6.2）。
-	ElectricityWechatID string `json:"electricityWechatId"`
+	ElectricityOpenID string `json:"electricityOpenId"`
 
 	// 图书馆：独立凭据，不复用教务密码（docs/contract.md §6.2）。
 	LibraryUser     string `json:"libraryUser"`
@@ -257,7 +257,7 @@ func Init(configJSON string) string {
 			ElectricityStudentID:    strings.TrimSpace(cfg.ElectricityStudentID),
 			ElectricityPassword:     cfg.ElectricityPassword,
 			ElectricityRoom:         strings.TrimSpace(cfg.ElectricityRoom),
-			ElectricityWechatID:     strings.TrimSpace(cfg.ElectricityWechatID),
+			ElectricityOpenID:       strings.TrimSpace(cfg.ElectricityOpenID),
 			LibraryUser:             strings.TrimSpace(cfg.LibraryUser),
 			LibraryPassword:         cfg.LibraryPassword,
 		},

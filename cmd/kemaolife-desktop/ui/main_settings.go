@@ -43,7 +43,7 @@ func (w *mainWindow) setSettingsForm(form desktop.SettingsForm) {
 		ElectricitySeparateAuth: form.ElectricitySeparateAuth,
 		ElectricityStudentID:    form.ElectricityStudentID,
 		ElectricityRoom:         form.ElectricityRoom,
-		ElectricityWechatID:     form.ElectricityWechatID,
+		ElectricityOpenID:       form.ElectricityOpenID,
 		LibraryUser:             form.LibraryUser,
 		CampusUser:              form.CampusUser,
 		CampusFingerprint:       form.CampusFingerprint,
@@ -193,7 +193,7 @@ func (w *mainWindow) paintSettings(c *myui.Context) {
 
 							if isQydkcz {
 								w.settingsTextField(c, "electricity-room", "房间号", "7–10 栋宿舍房间号（格式 <楼栋>-<房间>），本地加密存储；链接含 meterId 时可留空自动补全", &w.settings.ElectricityRoom, "例如 7-1001", false, false)
-								w.settingsTextField(c, "electricity-wechat-id", "微信电费凭证", "粘贴微信电费页面链接、openId 或 24 位凭证串（本地 DPAPI 加密存储，链接含 meterId 时可自动补全房间号）", &w.settings.ElectricityWechatID, "粘贴微信电费页面链接", false, false)
+								w.settingsTextField(c, "electricity-wechat-id", "微信电费凭证", "粘贴微信电费页面链接、openId 或 24 位凭证串（本地 DPAPI 加密存储，链接含 meterId 时可自动补全房间号）", &w.settings.ElectricityOpenID, "粘贴微信电费页面链接", false, false)
 							} else {
 								w.settingsTextField(c, "customer-code", "学校代码", "留空使用内置默认 3126（仅 1–6 栋 / 11 栋完美校园使用）", &w.settings.CustomerCode, "默认 3126", false, true)
 							}
@@ -414,7 +414,7 @@ func (w *mainWindow) saveSettings() {
 	result.ElectricityProvider = desktop.NormalizeElectricityProvider(result.ElectricityProvider)
 	result.ElectricityStudentID = strings.TrimSpace(result.ElectricityStudentID)
 	result.ElectricityRoom = strings.TrimSpace(result.ElectricityRoom)
-	result.ElectricityWechatID = strings.TrimSpace(result.ElectricityWechatID)
+	result.ElectricityOpenID = strings.TrimSpace(result.ElectricityOpenID)
 	result.LibraryUser = strings.TrimSpace(result.LibraryUser)
 	result.CampusUser = strings.TrimSpace(result.CampusUser)
 	result.CampusFingerprint = strings.TrimSpace(result.CampusFingerprint)

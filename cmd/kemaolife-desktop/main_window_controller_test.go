@@ -904,6 +904,9 @@ func TestLibraryCoverCacheFetchDecodeAndFallbackInterception(t *testing.T) {
 func TestHandleElectricitySettingsChangeClearsSessionAndReport(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/kddz/electricmeterpost/index":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"code":0,"data":{"wechatId":"QUFBQUFBQUFBQUFBQUFBQQ=="}}`))
 		case "/kddz/electricmeterpost/electricMeterQuery":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"code":0,"data":{"querycode":"1","shengyu":"33.00","zhuangtai":"正常"}}`))
@@ -947,7 +950,7 @@ func TestHandleElectricitySettingsChangeClearsSessionAndReport(t *testing.T) {
 	base.EduPassword = "<教务密码>"
 	base.ElectricityProvider = model.ElectricityProviderQydkcz
 	base.ElectricityRoom = "<楼栋>-<房间>"
-	base.ElectricityWechatID = "AAAAAAAAAAAAAAAAAAAAAA=="
+	base.ElectricityOpenID = "fake-open-id"
 
 	t.Run("wechat credential change clears session and identity cache and report", func(t *testing.T) {
 		a, store := seed(t, base)
@@ -955,7 +958,7 @@ func TestHandleElectricitySettingsChangeClearsSessionAndReport(t *testing.T) {
 			t.Fatal(err)
 		}
 		next := base
-		next.ElectricityWechatID = "BBBBBBBBBBBBBBBBBBBBBB=="
+		next.ElectricityOpenID = "fake-open-id-2"
 		a.handleElectricitySettingsChange(base, next)
 
 		if _, err := store.Get(app.QydkczSessionKey); err == nil {

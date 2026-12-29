@@ -5,7 +5,6 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/x509"
-	"encoding/base64"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -457,12 +456,10 @@ func TestQydkczQueryEmptyWechatUserID(t *testing.T) {
 	}
 }
 
-func TestParseWechatCredential(t *testing.T) {
-	encrypted := base64.StdEncoding.EncodeToString(make([]byte, 16)) // 24 字符 Base64
+func TestParseOpenIDInput(t *testing.T) {
 	cases := []struct {
 		name      string
 		raw       string
-		wantWID   string
 		wantOpen  string
 		wantMeter string
 	}{
@@ -473,10 +470,27 @@ func TestParseWechatCredential(t *testing.T) {
 			wantMeter: "7-101",
 		},
 		{
+			name:      "url prefers wechatUserOpenid over openId",
+			raw:       "https://qydkcz.gdkm.edu.cn/pages?wechatUserOpenid=%20<openId-main>%20&openId=<openId-2>&meterId=%208-205%20",
+			wantOpen:  "<openId-main>",
+			wantMeter: "8-205",
+		},
+		{
 			name:      "url with openId and meterId",
 			raw:       "https://qydkcz.gdkm.edu.cn/pages?openId=<openId-2>&meterId=8-205",
 			wantOpen:  "<openId-2>",
 			wantMeter: "8-205",
+		},
+		{
+			name:      "url without openId still extracts meterId",
+			raw:       "http://qydkcz.gdkm.edu.cn/?meterId=7-102",
+			wantOpen:  "",
+			wantMeter: "7-102",
+		},
+		{
+			name:     "bare url returns empty openId not url text",
+			raw:      "http://qydkcz.gdkm.edu.cn/",
+			wantOpen: "",
 		},
 		{
 			name:     "plain openId",
@@ -484,9 +498,9 @@ func TestParseWechatCredential(t *testing.T) {
 			wantOpen: "<openId-plain>",
 		},
 		{
-			name:    "24-char base64 wechatUserId",
-			raw:     encrypted,
-			wantWID: encrypted,
+			name:     "24-char base64 treated as plain text not direct credential",
+			raw:      "AAAAAAAAAAAAAAAAAAAAAA==",
+			wantOpen: "AAAAAAAAAAAAAAAAAAAAAA==",
 		},
 		{
 			name: "empty",
@@ -495,10 +509,10 @@ func TestParseWechatCredential(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			wid, open, meter := ParseWechatCredential(tc.raw)
-			if wid != tc.wantWID || open != tc.wantOpen || meter != tc.wantMeter {
-				t.Errorf("ParseWechatCredential(%q) = (%q, %q, %q), want (%q, %q, %q)",
-					tc.raw, wid, open, meter, tc.wantWID, tc.wantOpen, tc.wantMeter)
+			open, meter := ParseOpenIDInput(tc.raw)
+			if open != tc.wantOpen || meter != tc.wantMeter {
+				t.Errorf("ParseOpenIDInput(%q) = (%q, %q), want (%q, %q)",
+					tc.raw, open, meter, tc.wantOpen, tc.wantMeter)
 			}
 		})
 	}

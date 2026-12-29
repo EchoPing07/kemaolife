@@ -777,6 +777,9 @@ func TestElectricityQydkczQueryJSONAndPlain(t *testing.T) {
 		case "/rump_frontend/loginFromCas/":
 			http.SetCookie(w, &http.Cookie{Name: "my_client_ticket", Value: "authed-ticket", Path: "/"})
 			http.Redirect(w, r, "/kddz/wechat/accredit/electricmeter", http.StatusFound)
+		case "/kddz/electricmeterpost/index":
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"code":0,"data":{"wechatId":"QUFBQUFBQUFBQUFBQUFBQQ=="}}`)
 		case "/kddz/electricmeterpost/electricMeterQuery":
 			w.Header().Set("Content-Type", "application/json")
 			fmt.Fprint(w, `{"msg":"ok","code":0,"data":{"querycode":"1","shengyu":"58.75","zhuangtai":"合闸","leiji":"999.0"}}`)
@@ -795,7 +798,7 @@ func TestElectricityQydkczQueryJSONAndPlain(t *testing.T) {
 		EduPassword:         "<密码>",
 		ElectricityProvider: model.ElectricityProviderQydkcz,
 		ElectricityRoom:     "<楼栋>-<房间>",
-		ElectricityWechatID: "AAAAAAAAAAAAAAAAAAAAAA==",
+		ElectricityOpenID:   "fake-open-id",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -881,7 +884,7 @@ func TestElectricityQydkczMonthAndTodayExit1(t *testing.T) {
 	}
 }
 
-func TestConfigSetElectricityWechatID(t *testing.T) {
+func TestConfigSetElectricityOpenID(t *testing.T) {
 	const link = "https://qydkcz.gdkm.edu.cn/kddz/wechat/accredit/electricmeter?openId=<openId占位>&meterId=<楼栋>-<房间>"
 	const openIDPlaceholder = "<openId占位>"
 
@@ -903,13 +906,13 @@ func TestConfigSetElectricityWechatID(t *testing.T) {
 	var env struct {
 		OK   bool `json:"ok"`
 		Data struct {
-			ElectricityWechatID string `json:"electricityWechatId"`
+			ElectricityOpenID string `json:"electricityOpenId"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal([]byte(out), &env); err != nil {
 		t.Fatalf("bad json: %v (%s)", err, out)
 	}
-	if !env.OK || env.Data.ElectricityWechatID != "****" {
+	if !env.OK || env.Data.ElectricityOpenID != "****" {
 		t.Errorf("env = %+v", env)
 	}
 
@@ -923,15 +926,15 @@ func TestConfigSetElectricityWechatID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.ElectricityWechatID != link {
-		t.Errorf("持久化 ElectricityWechatID 不一致")
+	if cfg.ElectricityOpenID != link {
+		t.Errorf("持久化 ElectricityOpenID 不一致")
 	}
 	// 房间号原本为空时由链接 meterId 补全；已填写时不覆盖。
 	if cfg.ElectricityRoom != "<楼栋>-<房间>" {
 		t.Errorf("meterId 补全房间号 = %q", cfg.ElectricityRoom)
 	}
 
-	if err := app.SaveConfig(rt.deps, model.Config{ElectricityRoom: "<已填楼栋>-<已填房间>", ElectricityWechatID: link}); err != nil {
+	if err := app.SaveConfig(rt.deps, model.Config{ElectricityRoom: "<已填楼栋>-<已填房间>", ElectricityOpenID: link}); err != nil {
 		t.Fatal(err)
 	}
 	const cipher = "AAAAAAAAAAAAAAAAAAAAAA=="
@@ -955,7 +958,7 @@ func TestConfigSetElectricityWechatID(t *testing.T) {
 
 	// config show：已配置时 JSON 与表格均脱敏为 ****。
 	code, out, _ = runWithSession(t, rt, "", "--json", "config", "show")
-	if code != 0 || !strings.Contains(out, `"electricityWechatId":"****"`) || strings.Contains(out, cipher) || strings.Contains(out, openIDPlaceholder) {
+	if code != 0 || !strings.Contains(out, `"electricityOpenId":"****"`) || strings.Contains(out, cipher) || strings.Contains(out, openIDPlaceholder) {
 		t.Errorf("config show --json = %s (code=%d)", out, code)
 	}
 	code, out, _ = runWithSession(t, rt, "", "config", "show")
@@ -963,10 +966,10 @@ func TestConfigSetElectricityWechatID(t *testing.T) {
 		t.Errorf("config show 表格 = %s (code=%d)", out, code)
 	}
 
-	// 未配置时 electricityWechatId 为 ""，人类可读输出给出配置引导。
+	// 未配置时 electricityOpenId 为 ""，人类可读输出给出配置引导。
 	rtEmpty, _ := newIsolatedCLISession(t)
 	code, out, _ = runWithSession(t, rtEmpty, "", "--json", "config", "show")
-	if code != 0 || !strings.Contains(out, `"electricityWechatId":""`) {
+	if code != 0 || !strings.Contains(out, `"electricityOpenId":""`) {
 		t.Errorf("未配置时 config show --json = %s (code=%d)", out, code)
 	}
 	if err := app.SaveConfig(rtEmpty.deps, model.Config{ElectricityProvider: model.ElectricityProviderQydkcz}); err != nil {

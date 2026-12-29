@@ -1562,6 +1562,9 @@ func TestQydkczElectricityReportProbeAndDualStackLog(t *testing.T) {
 		http.SetCookie(w, &http.Cookie{Name: "my_client_ticket", Value: "authed-ticket", Path: "/"})
 		http.Redirect(w, r, "https://open.weixin.qq.com/connect/oauth2/authorize", http.StatusFound)
 	})
+	mux.HandleFunc("/kddz/electricmeterpost/index", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"code":0,"data":{"wechatId":"QUFBQUFBQUFBQUFBQUFBQQ=="}}`)
+	})
 	mux.HandleFunc("/kddz/electricmeterpost/electricMeterQuery", func(w http.ResponseWriter, r *http.Request) {
 		queryHits.Add(1)
 		c, err := r.Cookie("my_client_ticket")
@@ -1586,7 +1589,7 @@ func TestQydkczElectricityReportProbeAndDualStackLog(t *testing.T) {
 		ElectricityStudentID:    "<电费学号>",
 		ElectricityPassword:     "",
 		ElectricityRoom:         "<楼栋>-<房间>",
-		ElectricityWechatID:     "AAAAAAAAAAAAAAAAAAAAAA==",
+		ElectricityOpenID:       "fake-open-id",
 	})
 	sMissingPass.deps.QydkczBaseURL = srv.URL
 	missingEnv := decode(t, Call(`{"op":"electricity.report"}`))
@@ -1606,7 +1609,7 @@ func TestQydkczElectricityReportProbeAndDualStackLog(t *testing.T) {
 		ElectricityStudentID:    "<电费学号>",
 		ElectricityPassword:     "<电费密码>",
 		ElectricityRoom:         "<楼栋>-<房间>",
-		ElectricityWechatID:     "AAAAAAAAAAAAAAAAAAAAAA==",
+		ElectricityOpenID:       "fake-open-id",
 	})
 	if s.dualStackDoer == nil || s.deps.DualStackHTTP != s.dualStackDoer {
 		t.Fatalf("Init 必须注入 DualStackHTTP")
@@ -1628,8 +1631,8 @@ func TestQydkczElectricityReportProbeAndDualStackLog(t *testing.T) {
 	if gotUser != "<电费学号>" || gotPass != "<电费密码>" || gotRoom != "<楼栋>-<房间>" {
 		t.Errorf("凭据/房间号不对: user=%q pass=%q room=%q", gotUser, gotPass, gotRoom)
 	}
-	if gotWechatID != "AAAAAAAAAAAAAAAAAAAAAA==" {
-		t.Errorf("查询应携带 Init 传入的加密 wechatUserId，got %q", gotWechatID)
+	if gotWechatID != "QUFBQUFBQUFBQUFBQUFBQQ==" {
+		t.Errorf("查询应携带 index 换取的加密 wechatUserId，got %q", gotWechatID)
 	}
 	repData := repEnv["data"].(map[string]any)
 	if repData["usage"] != nil {
