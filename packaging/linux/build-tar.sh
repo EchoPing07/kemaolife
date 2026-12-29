@@ -16,11 +16,15 @@ OUT="$DIST/kemaolife-desktop_${VERSION}_linux_${ARCH}.tar.gz"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
 
+COMMIT="${COMMIT:-$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)}"
+
 echo "building linux/${ARCH} with -tags=mygo_nowebview"
 (
 	cd "$ROOT"
 	CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" \
-		go build -trimpath -tags=mygo_nowebview -o "$STAGE/kemaolife-desktop" ./cmd/kemaolife-desktop
+		go build -trimpath -tags=mygo_nowebview \
+		-ldflags "-s -w -X main.commit=${COMMIT}" \
+		-o "$STAGE/kemaolife-desktop" ./cmd/kemaolife-desktop
 )
 
 cp "$ROOT/cmd/kemaolife-desktop/ui/assets/icon.png" "$STAGE/kemaolife-desktop.png"

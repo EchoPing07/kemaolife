@@ -11,20 +11,20 @@
 - [ ] `internal/app`
 - [ ] `internal/desktop`
 - [ ] `internal/platform`
-- [ ] `cmd/*` 或 `android/*`
+- [ ] `cmd/*` 或 `android/*` 或 `ios/*`
 - [ ] `api-docs/**`
 
 ## 契约影响
 
 **是否触及对外契约？** 是 / 否
 
-触及项（勾选并说明三端如何同步）：
+触及项（勾选并说明涉及的各端如何同步）：
 
 - [ ] CLI 子命令、参数、退出码（0/1/2/3/4）
 - [ ] JSON 信封字段（`ok` / `data` / `error` / `ts` / `stale` / `syncedAt`）
 - [ ] DTO 字段名（`DaySchedule`、`ElectricityStatus`、`ElectricityUsage`、`ElectricityReport`、`CampusStatus`、`Snapshot` 等）
 - [ ] 错误码（1001–5001）
-- [ ] Android 门面 `op` 取值（含 `campusnet.*` / `log.*`）
+- [ ] 移动端门面 `op` 取值（Android / iOS 共用，含 `campusnet.*` / `log.*`）
 - [ ] 快照 `Version`（结构变更必须升版本，旧版本丢弃重拉）
 
 若触及：确认已**先改 `docs/contract.md` 再改代码**，且新增字段可选、零值有明确语义、退出码与 `error.code` 同域映射。
@@ -37,16 +37,18 @@
 - [ ] `go vet ./...`
 - [ ] `go test ./...`（测试用 `httptest` + 本地夹具，未访问真实学校接口）
 - [ ] `go list -deps ./internal/core/... | grep -E 'x/sys/windows|gioui|fyne|android'` 无匹配
-- [ ] `grep -rniE 'webview|cef|wails|pwa|electron|tauri' --include='*.go' --include='*.kt' .` 无匹配
+- [ ] `grep -rniE 'webview|wails|electron|tauri|(^|[^a-zA-Z0-9])((lib)?cef|pwa)([^a-zA-Z0-9]|$)' --include='*.go' --include='*.kt' --include='*.swift' .` 无匹配
 - [ ] `grep -rn 'runtime.GOOS' internal/core internal/app internal/desktop` 无匹配
 - [ ] 已知真实敏感值逐个检索无匹配（检查命令需排除模板自身所在的 `AGENTS.md` / `CONTRIBUTING.md` / `ci.yml`）
 - [ ] `GOOS=linux GOARCH=amd64 go build ./internal/... ./cmd/kemaolife/...`
-- [ ] `GOOS=linux GOARCH=amd64 go build -tags=mygo_nowebview -o kemaolife-desktop ./cmd/kemaolife-desktop/`
+- [ ] `GOOS=linux GOARCH=amd64 go build -tags=mygo_nowebview -o /tmp/kemaolife-desktop-linux-amd64 ./cmd/kemaolife-desktop/`
 - [ ] `GOOS=darwin GOARCH=amd64 go build ./internal/... ./cmd/kemaolife/...`；`GOOS=darwin GOARCH=arm64 go build ./internal/... ./cmd/kemaolife/...`；两架构 `go vet ./cmd/kemaolife/... ./internal/platform/...`（CI 覆盖）
+- [ ] `GOOS=darwin GOARCH=amd64 go build -tags=mygo_nowebview -o /tmp/kemaolife-desktop-darwin-amd64 ./cmd/kemaolife-desktop/`（macOS 桌面）
 - [ ] `GOOS=windows GOARCH=amd64 go build ./internal/...`；`GOOS=windows GOARCH=arm64 go build ./internal/...`
-- [ ] `GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui" -o kemaolife-desktop.exe ./cmd/kemaolife-desktop/`（托盘端必须是 GUI 子系统，见 docs/windows.md）
+- [ ] `GOOS=windows GOARCH=amd64 go build -tags=mygo_nowebview -ldflags "-H=windowsgui" -o /tmp/kemaolife-desktop.exe ./cmd/kemaolife-desktop/`（托盘端必须是 GUI 子系统，见 docs/windows.md）
 - [ ] `GOOS=android GOARCH=arm64 go build ./internal/... ./cmd/kemaolife-mobile/`
-- [ ] CI（`.github/workflows/ci.yml`）通过：另含 PE GUI 子系统校验、Windows 安装脚本 BOM / CRLF 校验
+- [ ] `GOOS=ios GOARCH=arm64 CGO_ENABLED=0 go build ./cmd/kemaolife-mobile/`（CI 覆盖）
+- [ ] CI（`.github/workflows/ci.yml`）通过：另含 PE GUI 子系统校验、Windows 安装脚本 BOM / CRLF 校验与移动端版本一致性检查
 
 补充说明（可选）：
 

@@ -1,6 +1,6 @@
 # Android App
 
-Kotlin + Compose 原生 App，给人「随手看」：四个 tab（**课表 / 速览 / 服务 / 设置**），提供 **Material 3 Expressive（默认）× Miuix** 双界面风格与跟随界面风格的底栏（支持悬浮胶囊 / 贴底导航切换，默认 MD3E 悬浮胶囊），进入「课程成绩」「空教室」「十项全能」「馆藏找书」「馆藏借阅」「个人书架」或设置二级页时底栏自动收起，支持系统与二级页预测性返回，应用内操作提示统一收敛至全局 `SnackbarHost`。打开即用，不申请自启动、不做后台定时。业务计算全部在 Go 核心（经 gomobile 门面），UI 只消费 DTO；门面契约见 [contract.md §6](contract.md#6-android-门面)，本地构建见 [android/README.md](../android/README.md)。
+Kotlin + Compose 原生 App，给人「随手看」：四个 tab（**课表 / 速览 / 服务 / 设置**），提供 **Material 3 Expressive（默认）× Miuix** 双界面风格与跟随界面风格的底栏（支持悬浮胶囊 / 贴底导航切换，默认 MD3E 悬浮胶囊），进入「课程成绩」「空教室」「十项全能」「馆藏找书」「馆藏借阅」「个人书架」或设置二级页时底栏自动收起，支持系统与二级页预测性返回，应用内操作提示统一收敛至全局 `SnackbarHost`。打开即用，不申请自启动、不做后台定时。业务计算全部在 Go 核心（经 gomobile 门面），UI 只消费 DTO；门面契约见 [contract.md §6](contract.md#6-移动端门面)，本地构建见 [android/README.md](../android/README.md)。
 
 ## 1. 安装
 
@@ -109,7 +109,7 @@ Kotlin + Compose 原生 App，给人「随手看」：四个 tab（**课表 / �
 
 交流、分享、身份码、NFC 碰一碰触发、检查更新都是 Kotlin 呈现层能力：不读门面、不新增 `op`、不携带本机私有数据。
 
-## 6. 校园网 WiFi 门控
+## 6. 校园网 Wi-Fi 门控
 
 校园网全手动、不后台、仅校园网 WiFi 可用。「仅在 WiFi 下探测」默认打开：非 WiFi 时**所有** `campusnet.*` 调用（判态 / 测试 / 登录 / 下线 / 重登）都不发请求，直接落 `offline` 并说明「需连接校园网 WiFi」，不误报为认证失败；打开开关时立即把残留的 `online` / `unauth` 状态置为 `offline` 并禁用动作按钮。设置页可关闭该限制。蜂窝数据下判 `offline` 属正常态。
 

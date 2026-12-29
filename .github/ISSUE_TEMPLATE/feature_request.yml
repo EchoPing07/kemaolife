@@ -6,8 +6,13 @@ body:
   - type: markdown
     attributes:
       value: |
-        提交前请先阅读 [README](https://github.com/EchoPing07/kemaolife/blob/main/README.md) 与 [docs/contract.md](https://github.com/EchoPing07/kemaolife/blob/main/docs/contract.md)。
-        本项目功能域包括课表、成绩、空教室、十项全能、图书馆、电费与校园网认证；CLI 目前支持 linux / darwin（macOS 提供 darwin amd64 / arm64 预编译包，未经签名 / 公证、未经过实机测试），windows 为后续计划；桌面端支持 Windows、macOS 与 Linux，移动端为 Android 与 iOS。不做多账号、代查、公开服务化、充值 / 绑房间、浏览器内核、Android / iOS 后台服务、Windows 课表主界面。
+        提交前请先阅读
+        README.md 与
+        docs/contract.md。
+        本项目功能域包括课表、成绩、空教室、十项全能、图书馆、电费与校园网认证；
+        CLI 支持 linux / darwin（macOS 预编译包未经签名 / 公证、未经过实机测试），windows 为后续计划；
+        桌面端支持 Windows、macOS 与 Linux，移动端为 Android 与 iOS。
+        不做多账号、代查、公开服务化、充值 / 绑房间、浏览器内核、Android / iOS 后台服务。
         按「背景 / 要求 / 验收」写，不记录对话过程；不要粘贴真实数据。
 
   - type: dropdown
@@ -42,7 +47,7 @@ body:
     id: requirements
     attributes:
       label: 要求
-      description: 逐条列出期望行为；涉及三端时分别说明
+      description: 逐条列出期望行为；涉及多端时分别说明
     validations:
       required: true
 
@@ -58,7 +63,9 @@ body:
     id: contract
     attributes:
       label: 契约影响
-      description: 是否触及 CLI 命令 / 退出码 / JSON 信封 / DTO 字段名 / 错误码 / Android 门面 op；如触及，说明为何需要先改 docs/contract.md
+      description: >-
+        是否触及 CLI 命令 / 退出码 / JSON 信封 / DTO 字段名 / 错误码 / 移动端门面 op；
+        如触及，说明为何需要先改 docs/contract.md
     validations:
       required: false
 
@@ -75,7 +82,9 @@ body:
     attributes:
       label: 提交确认
       options:
-        - label: 建议不涉及真实个人信息、凭据、非本人数据或对外服务化
+        - label: >-
+            建议不涉及真实个人信息、凭据、非本人数据或对外服务化
           required: true
-        - label: 我已阅读 CODE_OF_CONDUCT.md，讨论将聚焦问题本身
+        - label: >-
+            我已阅读 CODE_OF_CONDUCT.md，讨论将聚焦问题本身
           required: true

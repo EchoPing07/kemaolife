@@ -12,7 +12,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 # 发布串行化：补传资产与打 tag 触发不会并发覆盖同一批资产。
 concurrency:
@@ -20,8 +20,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  # 第一阶段：Linux 侧质量门 + CLI / Windows / Linux / Android / skill 打包。
+  # macOS 桌面与 iOS IPA 由 macos job 并行构建，publish 汇总后再发 Release。
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.meta.outputs.VERSION }}
+      version_code: ${{ steps.meta.outputs.VERSION_CODE }}
+      tag: ${{ steps.meta.outputs.TAG }}
+      commit: ${{ steps.meta.outputs.COMMIT }}
+      cert_sha256: ${{ steps.android-sign.outputs.CERT_SHA256 }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -29,6 +39,7 @@ jobs:
           ref: ${{ github.event.inputs.tag || github.ref }}
           fetch-depth: 0
           fetch-tags: true
+          persist-credentials: false
 
       - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
         with:
@@ -99,6 +110,11 @@ jobs:
           go vet ./...
           go test ./...
 
+          # 移动端版本必须与源码常量一致，避免装完 APK / IPA 后关于页显示旧版本。
+          python3 ios/scripts/sync-version.py --check
+          GOOS=ios GOARCH=arm64 CGO_ENABLED=0 go build \
+            -o /tmp/kemaolife-mobile-ios ./cmd/kemaolife-mobile
+
           # 与 ci.yml 同一口径：已知真实敏感值由仓库变量提供，未配置时只做占位模板自检。
           patterns='<把已知的真实学号/房间号写在这里>'
           if [[ -n "${SENSITIVE_VALUES:-}" ]]; then
@@ -138,61 +154,7 @@ jobs:
           rm -rf dist
           mkdir -p dist
 
-          cat > dist/INSTALL.txt <<'EOF'
-          kemaolife —— CLI 安装说明（Linux / macOS 预编译包）
-
-          本包是 Linux 或 macOS（darwin amd64 / arm64）CLI 预编译产物；桌面端另见
-          Windows / Linux 桌面包。移动端为 Android 与 iOS。macOS 包由 Linux CI 交叉编译，未经 Apple Developer ID 签名与公证，
-          且 macOS CLI 未经过实机测试，按试验性支持使用（见下「关于 macOS」）。
-
-          包内文件：
-            kemaolife     纯 Go 二进制（CGO_ENABLED=0），不依赖第三方运行时
-            LICENSE       MIT 许可证
-            INSTALL.txt   本文件
-
-          安装（在下载目录执行，把压缩包名换成自己下载的架构）：
-            Linux：sha256sum -c SHA256SUMS --ignore-missing
-            macOS：shasum -a 256 <压缩包名>，把结果与 SHA256SUMS 中对应行比对
-            tar -xzf kemaolife-cli_<版本>_linux_<架构>.tar.gz
-            mkdir -p ~/.local/bin
-            install -m 0755 kemaolife ~/.local/bin/kemaolife
-            kemaolife --version
-            kemaolife config init
-
-          config init 交互录入学号与教务密码，配置文件权限 0600。首次查询前可用
-          kemaolife --json timetable sync 生成一次快照；日常查询每次自动刷新，失败时
-          回落旧快照并标 stale:true。电费数据约 1 天延迟，输出中的「数据截至」不是实时值。
-
-          关于 macOS：下载 kemaolife-cli_<版本>_darwin_arm64.tar.gz（Apple Silicon / M1 及以后）
-          或 kemaolife-cli_<版本>_darwin_amd64.tar.gz（Intel Mac），解压后与 Linux 同样安装到
-          ~/.local/bin。包内文件与 Linux 包一致：kemaolife / LICENSE / INSTALL.txt。
-          macOS 没有 sha256sum，用 shasum 计算后与 SHA256SUMS 中对应行比对，再执行：
-            shasum -a 256 kemaolife-cli_<版本>_darwin_<架构>.tar.gz
-            tar -xzf kemaolife-cli_<版本>_darwin_<架构>.tar.gz
-            xattr -d com.apple.quarantine kemaolife
-            mkdir -p ~/.local/bin
-            install -m 0755 kemaolife ~/.local/bin/kemaolife
-          xattr 仅用于清除浏览器下载的隔离属性；若系统未提示 Gatekeeper 拦截可跳过，
-          不要对来历不明的二进制执行此操作。也可按 go.mod 要求的 Go 版本自行构建：
-          go build -o kemaolife ./cmd/kemaolife。
-          macOS 二进制由 Linux CI 交叉编译，未经 Apple Developer ID 签名、未经 Apple 公证；
-          arm64 包带 Go 链接器自动生成的 ad-hoc 代码签名（Apple Silicon 要求），不等于 Apple 签名。
-          macOS CLI 未经过实机测试：darwin amd64 / arm64 只完成交叉编译、静态审查与自动化单测，
-          未在真实 Mac 上运行；真实终端回显控制、Gatekeeper quarantine、根证书链、本地时区
-          与 arm64 首次执行均未实机确认，请按试验性支持使用。
-          凭据与缓存沿用 ~/.config/kemaolife/config.json（目录 0700 /
-          文件 0600 / 原子写，XDG 环境变量优先）与 ~/.cache/kemaolife/；config init 默认关闭
-          回显，用 BSD termios（TIOCGETA / TIOCSETA），不引 Keychain 或 golang.org/x/term；
-          终端不支持关闭回显时会先在 stderr 明确警告「输入可能被看到」再继续读取；命令与
-          输出、退出码与 Linux 完全一致。windows CLI 为后续计划，不在本期。
-
-          agent skill 单独发布为 kemaolife-skill_<版本>.zip，解压后把 kemaolife/ 放进
-          agent 的 skills 目录；skill 不含二进制，也不含凭据。skill 存放位置（D2）尚未
-          定稿，由使用者决定。
-
-          本工具只查本人数据；CLI 不提供校园网状态查询，也不存校园网凭据。请勿在
-          Issue / 交流群提交学号、密码、Cookie 或课表快照。
-          EOF
+          cp packaging/cli/INSTALL.txt dist/INSTALL.txt
 
           build_one() {
             arch="$1"
@@ -220,9 +182,7 @@ jobs:
           build_one arm64 arm64
           build_one armv7 arm 7
 
-          # macOS 预编译包：darwin amd64 / arm64，与 Linux 包同构（三文件 tar.gz）。
-          # 二进制由 Linux runner 交叉编译，无 Apple Developer ID 签名与公证；arm64 带
-          # Go 链接器自动生成的 ad-hoc 代码签名（Apple Silicon 要求），校验见 Verify assets。
+          # macOS CLI 包：darwin amd64 / arm64，与 Linux 包同构（三文件 tar.gz）。
           build_darwin() {
             arch="$1"
             goarch="$2"
@@ -243,8 +203,7 @@ jobs:
           build_darwin amd64 amd64
           build_darwin arm64 arm64
 
-          # Windows 便携包：amd64 / arm64。GUI 子系统是形态要求（docs/windows.md），
-          # 漏掉 -H=windowsgui 会挂控制台窗口，不符合托盘常驻形态。
+          # Windows 便携包：amd64 / arm64。GUI 子系统是形态要求（docs/windows.md）。
           build_win() {
             arch="$1"
             goarch="$2"
@@ -276,7 +235,7 @@ jobs:
           build_win amd64 amd64
           build_win arm64 arm64
 
-          # Linux 桌面便携包：amd64 / arm64。运行依赖系统 GTK 3；托盘另需 AppIndicator。
+          # Linux 桌面便携包：amd64 / arm64，与 packaging/linux/build-tar.sh 同一产物结构。
           build_linux_desktop() {
             arch="$1"
             goarch="$2"
@@ -286,15 +245,20 @@ jobs:
               go build -trimpath -tags=mygo_nowebview \
               -ldflags "-s -w -X main.commit=${COMMIT}" \
               -o "$stage/kemaolife-desktop" ./cmd/kemaolife-desktop
-            cp cmd/kemaolife-desktop/ui/assets/icon.png "$stage/kemaolife-desktop.png"
+            cp cmd/kemaolife-desktop/ui/assets/icon.png \
+              "$stage/kemaolife-desktop.png"
             cp packaging/linux/install.sh "$stage/install.sh"
             cp packaging/linux/uninstall.sh "$stage/uninstall.sh"
-            cp packaging/linux/kemaolife-desktop.desktop "$stage/kemaolife-desktop.desktop"
+            cp packaging/linux/kemaolife-desktop.desktop \
+              "$stage/kemaolife-desktop.desktop"
             cp packaging/linux/INSTALL.txt "$stage/INSTALL.txt"
             cp LICENSE "$stage/LICENSE"
-            chmod 0755 "$stage/kemaolife-desktop" "$stage/install.sh" "$stage/uninstall.sh"
-            tar -C "$stage" -czf "dist/kemaolife-desktop_${VERSION}_linux_${arch}.tar.gz" \
-              kemaolife-desktop kemaolife-desktop.png kemaolife-desktop.desktop \
+            chmod 0755 "$stage/kemaolife-desktop" "$stage/install.sh" \
+              "$stage/uninstall.sh"
+            tar -C "$stage" -czf \
+              "dist/kemaolife-desktop_${VERSION}_linux_${arch}.tar.gz" \
+              kemaolife-desktop kemaolife-desktop.png \
+              kemaolife-desktop.desktop \
               install.sh uninstall.sh INSTALL.txt LICENSE
           }
 
@@ -315,8 +279,7 @@ jobs:
               print(out)
           PY
 
-          # Android：按 ABI 出 4 个已签名 release APK。签名密钥由 GitHub Secrets 注入，
-          # 跨 release 复用同一把私钥，保证用户能直接覆盖安装而不丢 Keystore 凭据 / 快照。
+          # Android：按 ABI 出 4 个已签名 release APK。
           : "${ANDROID_KEYSTORE_BASE64:?缺少 Secret ANDROID_KEYSTORE_BASE64}"
           : "${ANDROID_KEYSTORE_PASSWORD:?缺少 Secret ANDROID_KEYSTORE_PASSWORD}"
           : "${ANDROID_KEY_ALIAS:?缺少 Secret ANDROID_KEY_ALIAS}"
@@ -346,15 +309,46 @@ jobs:
             cp "$src" "dist/kemaolife-mobile_${VERSION}_android_${abi}.apk"
           done
 
+          mkdir -p dist/skill/kemaolife
+          cp skills/kemaolife/SKILL.md dist/skill/kemaolife/SKILL.md
+          cat > dist/skill/kemaolife/README.txt <<'EOF'
+          kemaolife agent skill
+
+          包内文件：
+            kemaolife/SKILL.md      skill 正文（与仓库 skills/kemaolife/SKILL.md 一致）
+            kemaolife/README.txt    本文件
+
+          安装：解压后把 kemaolife/ 整个目录放进所用 agent 的 skills 目录。
+          skill 依赖同机已安装的 kemaolife 二进制，本身不含二进制、不含凭据，
+          也不会写入任何配置。所有查询固定带 --json，只读 stdout。
+
+          二进制与校验和见同版 Release 的 kemaolife-cli_<版本>_linux_<架构>.tar.gz
+          （Linux）或 kemaolife-cli_<版本>_darwin_<架构>.tar.gz（macOS）与 SHA256SUMS；
+          skill 本身不含二进制。macOS CLI 包未经 Apple Developer ID 签名与公证，
+          按试验性支持使用。
+          EOF
+
+          "$PY" - <<'PY'
+          import os, zipfile
+
+          version = os.environ["VERSION"]
+          out = f"dist/kemaolife-skill_{version}.zip"
+          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+              for name in ("SKILL.md", "README.txt"):
+                  z.write(f"dist/skill/kemaolife/{name}", f"kemaolife/{name}")
+          print(out)
+          PY
+
+      - name: Extract Android signing fingerprint
+        id: android-sign
+        env:
+          VERSION: ${{ steps.meta.outputs.VERSION }}
+        run: |
+          set -euo pipefail
           APKSIGNER="${KEMAOLIFE_BUILD_TOOLS}/apksigner"
           CERT_SHA256=""
           for apk in dist/kemaolife-mobile_${VERSION}_android_*.apk; do
             "$APKSIGNER" verify --min-sdk-version 24 "$apk" > /dev/null
-            # 某些 build-tools 版本把 --print-certs 结果写到 stderr，统一并流后再取值；
-            # tr -d '\r' 避免 Windows 构建工具输出 CRLF 时留下尾随回车。
-            # build-tools 35 及更早输出 'Signer #1 certificate SHA-256 digest: …'，
-            # build-tools 37 起改为 'V2 Signer: certificate SHA-256 digest: …'，
-            # 统一按行尾的 digest 字段取指纹，不绑定前缀。
             fp="$("$APKSIGNER" verify --print-certs "$apk" 2>&1 | tr -d '\r' \
               | sed -nE 's/^.*certificate SHA-256 digest: *//p' \
               | head -1)"
@@ -369,272 +363,183 @@ jobs:
               exit 1
             fi
           done
-          echo "ANDROID_CERT_SHA256=$CERT_SHA256" >> "$GITHUB_ENV"
+          echo "CERT_SHA256=$CERT_SHA256" >> "$GITHUB_OUTPUT"
           echo "Android 签名证书 SHA-256：$CERT_SHA256"
 
-          mkdir -p dist/skill/kemaolife
-          cp skills/kemaolife/SKILL.md dist/skill/kemaolife/SKILL.md
-          cat > dist/skill/kemaolife/README.txt <<'EOF'
-          kemaolife agent skill
-
-          包内文件：
-            kemaolife/SKILL.md      skill 正文（与仓库 skills/kemaolife/SKILL.md 一致）
-            kemaolife/README.txt    本文件
-
-          安装：解压后把 kemaolife/ 整个目录放进所用 agent 的 skills 目录。
-          skill 依赖同机已安装的 kemaolife 二进制，本身不含二进制、不含凭据，
-          也不会写入任何配置。所有查询固定带 --json，只读 stdout。
-
-          skill 存放位置（D2）仍是待确认项，由使用者自行决定，本包不指定安装路径。
-          二进制与校验和见同版 Release 的 kemaolife-cli_<版本>_linux_<架构>.tar.gz
-          （Linux）、kemaolife-cli_<版本>_darwin_<架构>.tar.gz（macOS，darwin amd64 / arm64）
-          与 SHA256SUMS；skill 本身不含二进制。macOS 包未经 Apple Developer ID 签名与公证，
-          且 macOS CLI 未经过实机测试，按试验性支持使用。
-          EOF
-
-          "$PY" - <<'PY'
-          import os, zipfile
-
-          version = os.environ["VERSION"]
-          out = f"dist/kemaolife-skill_{version}.zip"
-          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-              for name in ("SKILL.md", "README.txt"):
-                  z.write(f"dist/skill/kemaolife/{name}", f"kemaolife/{name}")
-          print(out)
-          PY
-
-          (cd dist && sha256sum \
-            "kemaolife-cli_${VERSION}_linux_amd64.tar.gz" \
-            "kemaolife-cli_${VERSION}_linux_arm64.tar.gz" \
-            "kemaolife-cli_${VERSION}_linux_armv7.tar.gz" \
-            "kemaolife-cli_${VERSION}_darwin_amd64.tar.gz" \
-            "kemaolife-cli_${VERSION}_darwin_arm64.tar.gz" \
-            "kemaolife-desktop_${VERSION}_windows_amd64.zip" \
-            "kemaolife-desktop_${VERSION}_windows_arm64.zip" \
-            "kemaolife-desktop_${VERSION}_linux_amd64.tar.gz" \
-            "kemaolife-desktop_${VERSION}_linux_arm64.tar.gz" \
-            "kemaolife-mobile_${VERSION}_android_armeabi-v7a.apk" \
-            "kemaolife-mobile_${VERSION}_android_arm64-v8a.apk" \
-            "kemaolife-mobile_${VERSION}_android_x86.apk" \
-            "kemaolife-mobile_${VERSION}_android_x86_64.apk" \
-            "kemaolife-skill_${VERSION}.zip" > SHA256SUMS)
-          cat dist/SHA256SUMS
-
-      - name: Verify assets
+      - name: Verify build artifacts
         env:
           VERSION: ${{ steps.meta.outputs.VERSION }}
           COMMIT: ${{ steps.meta.outputs.COMMIT }}
         run: |
           set -euo pipefail
-          PY="$(command -v python3 2>/dev/null || true)"
-          if [[ -z "$PY" ]] ||
-            ! "$PY" -c 'import sys; sys.exit(0)' > /dev/null 2>&1; then
-            PY="$(command -v python)"
-          fi
-          (cd dist && sha256sum -c SHA256SUMS)
-
-          # Android 四个包逐一验证 v2/v3 签名，且证书指纹必须与发版时记录的一致。
+          # KEMAOLIFE_BUILD_TOOLS 由 setup-android-gomobile 写入 GITHUB_ENV，
+          # 需在 shell 内读取（env 上下文不含运行期 GITHUB_ENV 变量）。
           : "${KEMAOLIFE_BUILD_TOOLS:?未定位 Android build-tools}"
-          : "${ANDROID_CERT_SHA256:?未记录 Android 签名证书指纹}"
-          APKSIGNER="${KEMAOLIFE_BUILD_TOOLS}/apksigner"
-          for abi in armeabi-v7a arm64-v8a x86 x86_64; do
-            apk="dist/kemaolife-mobile_${VERSION}_android_${abi}.apk"
-            test -s "$apk"
-            "$APKSIGNER" verify --min-sdk-version 24 "$apk" > /dev/null
-            # 指纹格式随 build-tools 版本变化（见上），同样按行尾 digest 字段取值。
-            fp="$("$APKSIGNER" verify --print-certs "$apk" 2>&1 | tr -d '\r' \
-              | sed -nE 's/^.*certificate SHA-256 digest: *//p' \
-              | head -1)"
-            if [[ -z "$fp" || "$fp" != "$ANDROID_CERT_SHA256" ]]; then
-              echo "::error::$apk 签名证书指纹与发版记录不一致"
-              exit 1
-            fi
-          done
-          echo 'Android APK signature OK'
+          export APKSIGNER="${KEMAOLIFE_BUILD_TOOLS}/apksigner"
+          python3 .github/scripts/verify_release_assets.py --linux
+      - name: Upload Linux-built assets
+        # upload-artifact v4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dist-linux
+          path: |
+            dist/*.apk
+            dist/*.zip
+            dist/*.tar.gz
+          if-no-files-found: error
 
-          # 读 ELF 头判架构，避免依赖 file 的输出文案；二进制按 CGO_ENABLED=0 构建。
-          "$PY" - <<'PY'
-          import os, struct
+  # 第二阶段：macOS runner 原生构建 macOS 桌面 .app zip（arm64 / amd64）
+  # 与 iOS 未签名 IPA（gomobile bind 需 macOS + Xcode SDK）。
+  macos:
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    needs: build
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.build.outputs.tag }}
+          fetch-depth: 1
+          persist-credentials: false
 
-          version = os.environ["VERSION"]
-          expected = {"amd64": (2, 62), "arm64": (2, 183), "armv7": (1, 40)}
-          for arch, (ei_class, e_machine) in expected.items():
-              path = f"dist/stage/{arch}/kemaolife"
-              with open(path, "rb") as f:
-                  head = f.read(20)
-              assert head[:4] == b"\x7fELF", (path, "not ELF")
-              assert head[4] == ei_class and head[5] == 1, (
-                  path, "class/endian")
-              machine = struct.unpack_from("<H", head, 18)[0]
-              assert machine == e_machine, (path, machine)
-              print(f"{arch}: ELF class={head[4]} machine={machine} OK")
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
 
-          for arch in expected:
-              archive = f"dist/kemaolife-cli_{version}_linux_{arch}.tar.gz"
-              with __import__("tarfile").open(archive) as t:
-                  names = sorted(m.name for m in t.getmembers())
-              assert names == ["INSTALL.txt", "LICENSE", "kemaolife"], (
-                  arch, names)
-
-          # macOS 包读 Mach-O 头判 CPU 类型与代码签名。纯 Go 二进制不依赖系统动态库；
-          # arm64 必须带 Go 链接器自动生成的 LC_CODE_SIGNATURE（ad-hoc），否则 Apple Silicon
-          # 首次执行会被系统拒绝；amd64 无该 load command 是正常现象。
-          # 这里只校验结构与 ad-hoc 段，不代表经过 Apple Developer ID 签名或公证。
-          darwin_expected = {
-              "amd64": (0x01000007, False),
-              "arm64": (0x0100000C, True),
-          }
-          for arch, (cpu_type, want_signature) in darwin_expected.items():
-              path = f"dist/darwin-stage/{arch}/kemaolife"
-              with open(path, "rb") as f:
-                  head = f.read(32)
-              magic = struct.unpack_from("<I", head, 0)[0]
-              assert magic == 0xFEEDFACF, (path, "not Mach-O 64-bit")
-              found = struct.unpack_from("<I", head, 4)[0]
-              assert found == cpu_type, (path, hex(found))
-              ncmds, sizeofcmds = struct.unpack_from("<II", head, 16)
-              with open(path, "rb") as f:
-                  body = f.read(32 + sizeofcmds)
-              off, cmds = 32, []
-              for _ in range(ncmds):
-                  cmd, size = struct.unpack_from("<II", body, off)
-                  cmds.append(cmd)
-                  off += size
-              has_signature = 0x1D in cmds  # LC_CODE_SIGNATURE
-              assert has_signature == want_signature, (path, cmds)
-              print(f"darwin {arch}: Mach-O cpu={hex(found)} "
-                    f"ad-hoc-signature={has_signature} OK")
-
-              with __import__("tarfile").open(
-                      f"dist/kemaolife-cli_{version}_darwin_{arch}.tar.gz") as t:
-                  names = sorted(m.name for m in t.getmembers())
-              assert names == ["INSTALL.txt", "LICENSE", "kemaolife"], (
-                  arch, names)
-
-          # Windows 包读 PE 头判架构，避免依赖 file 的输出文案。
-          win_expected = {"amd64": 0x8664, "arm64": 0xAA64}
-          win_entries = sorted([
-              "INSTALL.txt", "LICENSE", "install.bat", "install.ps1",
-              "kemaolife-desktop.exe", "uninstall.bat", "uninstall.ps1",
-          ])
-          for arch, machine in win_expected.items():
-              path = f"dist/win-stage/{arch}/kemaolife-desktop.exe"
-              with open(path, "rb") as f:
-                  head = f.read(0x400)
-              assert head[:2] == b"MZ", (path, "not PE")
-              pe = struct.unpack_from("<I", head, 0x3c)[0]
-              assert head[pe:pe+4] == b"PE\x00\x00", (path, "no PE signature")
-              found = struct.unpack_from("<H", head, pe + 4)[0]
-              assert found == machine, (path, hex(found))
-              # GUI 子系统 = 2；写成 console(3) 会多挂一个黑框。
-              # Subsystem 在 PE32 与 PE32+ 里都是 optional header +0x44：
-              # PE32+ 把 ImageBase 撑到 8 字节，但后面的字段又对齐回来了。
-              opt = pe + 24
-              magic = struct.unpack_from("<H", head, opt)[0]
-              assert magic in (0x10b, 0x20b), (path, hex(magic))
-              subsystem = struct.unpack_from("<H", head, opt + 0x44)[0]
-              assert subsystem == 2, (
-                  path, f"subsystem={subsystem}, want GUI(2)")
-              print(f"windows {arch}: PE machine={hex(found)} "
-                    f"subsystem={subsystem} OK")
-
-              archive = f"dist/kemaolife-desktop_{version}_windows_{arch}.zip"
-              with __import__("zipfile").ZipFile(archive) as z:
-                  names = sorted(z.namelist())
-                  assert names == win_entries, (arch, names)
-                  # .bat 必须是 CRLF，否则 cmd.exe 解析会吃掉行尾。
-                  for bat in ("install.bat", "uninstall.bat"):
-                      data = z.read(bat)
-                      assert data.count(b"\n") == data.count(b"\r\n"), (
-                          bat, "bare LF")
-                  # .ps1 必须带 UTF-8 BOM：PowerShell 5.1 读无 BOM 的 UTF-8 会按
-                  # 系统 ANSI 解码，中文变乱码并触发语法错误。
-                  for ps in ("install.ps1", "uninstall.ps1"):
-                      data = z.read(ps)
-                      assert data.startswith(b"\xef\xbb\xbf"), (ps, "no BOM")
-                      assert data.count(b"\n") == data.count(b"\r\n"), (
-                          ps, "bare LF")
-
-          linux_desktop_expected = {"amd64": (2, 62), "arm64": (2, 183)}
-          linux_desktop_entries = sorted([
-              "INSTALL.txt", "LICENSE", "install.sh", "kemaolife-desktop",
-              "kemaolife-desktop.desktop", "kemaolife-desktop.png", "uninstall.sh",
-          ])
-          for arch, (ei_class, e_machine) in linux_desktop_expected.items():
-              path = f"dist/linux-desktop-stage/{arch}/kemaolife-desktop"
-              with open(path, "rb") as f:
-                  head = f.read(20)
-              assert head[:4] == b"\x7fELF", (path, "not ELF")
-              assert head[4] == ei_class and head[5] == 1, (
-                  path, "class/endian")
-              machine = struct.unpack_from("<H", head, 18)[0]
-              assert machine == e_machine, (path, machine)
-              print(f"linux desktop {arch}: ELF class={head[4]} machine={machine} OK")
-
-              archive = f"dist/kemaolife-desktop_{version}_linux_{arch}.tar.gz"
-              with __import__("tarfile").open(archive) as t:
-                  names = sorted(m.name for m in t.getmembers())
-              assert names == linux_desktop_entries, (arch, names)
-
-          skill_archive = f"dist/kemaolife-skill_{version}.zip"
-          with __import__("zipfile").ZipFile(skill_archive) as z:
-              names = sorted(z.namelist())
-          assert names == ["kemaolife/README.txt", "kemaolife/SKILL.md"], names
-
-          # 每个 ABI 包必须只含自己的 lib/<abi>/*.so，确认 splits 真的生效。
-          for abi in ("armeabi-v7a", "arm64-v8a", "x86", "x86_64"):
-              path = f"dist/kemaolife-mobile_{version}_android_{abi}.apk"
-              with __import__("zipfile").ZipFile(path) as z:
-                  names = z.namelist()
-              assert "AndroidManifest.xml" in names, (path, "no manifest")
-              assert any(n == "classes.dex" for n in names), (path, "no dex")
-              assert any(n.startswith(f"lib/{abi}/") and n.endswith(".so")
-                         for n in names), (path, "missing ABI lib")
-              assert not any(
-                  n.startswith("lib/") and not n.startswith(f"lib/{abi}/")
-                  for n in names), (path, "foreign ABI lib")
-              print(f"android {abi}: ABI split OK")
-          print("archive contents OK")
-          PY
-
-          # --version 不联网、不读配置，amd64 产物可在 runner 直接实跑。
-          ./dist/stage/amd64/kemaolife --version
-          ./dist/stage/amd64/kemaolife --help > /dev/null
-          ./dist/stage/amd64/kemaolife --version --json > dist/version.json
-          "$PY" - <<'PY'
-          import json, os
-
-          with open("dist/version.json", encoding="utf-8") as f:
-              env = json.load(f)
-          assert env["ok"] is True, env
-          assert env["data"]["version"] == os.environ["VERSION"], env
-          assert env["data"]["commit"] == os.environ["COMMIT"], env
-          print("version/commit OK")
-          PY
-
-      - name: Render release notes
+      - name: Build macOS desktop zip (arm64 / amd64)
         env:
-          TAG: ${{ steps.meta.outputs.TAG }}
-          VERSION: ${{ steps.meta.outputs.VERSION }}
+          VERSION: ${{ needs.build.outputs.version }}
+          COMMIT: ${{ needs.build.outputs.commit }}
         run: |
           set -euo pipefail
-          PY="$(command -v python3 2>/dev/null || true)"
-          if [[ -z "$PY" ]] ||
-            ! "$PY" -c 'import sys; sys.exit(0)' > /dev/null 2>&1; then
-            PY="$(command -v python)"
+          for arch in arm64 amd64; do
+            GOARCH="$arch" COMMIT="$COMMIT" \
+              ./packaging/macos/build-local-app.sh --zip
+            zip_path="dist/kemaolife-desktop_${VERSION}_darwin_${arch}.zip"
+            unzip -l "$zip_path"
+          done
+          # .app 必须在打包前通过 codesign 校验（脚本内已执行 --verify --deep --strict）。
+          file "dist/科贸生活.app/Contents/MacOS/kemaolife-desktop"
+
+      - name: Build iOS unsigned IPA
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          VERSION_CODE: ${{ needs.build.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          # XcodeGen 未预装在 runner 时通过 Homebrew 安装（工具链口径见 ios/README.md）。
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
           fi
-          # 正文结构与覆盖文件机制见 docs/release.md §6；
-          # ANDROID_CERT_SHA256 已由签名步骤写入 GITHUB_ENV。
-          PREV_TAG="$(git describe --tags --abbrev=0 \
-            "${TAG}^" 2>/dev/null || true)"
+          GOPATH_BIN="$(go env GOPATH)/bin"
+          export PATH="$PATH:$GOPATH_BIN"
+          ./ios/scripts/build-ipa.sh
+          # 确认 Info.plist 版本号与 tag 一致。
+          PRODUCTS="ios/DerivedData/Build/Products/Release-iphoneos"
+          APP_PLIST="$PRODUCTS/Kemaolife.app/Info.plist"
+          PB=/usr/libexec/PlistBuddy
+          plist_version="$("$PB" -c \
+            'Print :CFBundleShortVersionString' "$APP_PLIST")"
+          plist_build="$("$PB" -c 'Print :CFBundleVersion' "$APP_PLIST")"
+          echo "iOS bundle version=$plist_version ($plist_build)"
+          test "$plist_version" = "$VERSION"
+          test "$plist_build" = "$VERSION_CODE"
+
+      - name: Verify macOS archives (Mach-O / IPA structure)
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/verify_release_assets.py --macos
+
+      - name: Upload macOS-built assets
+        # upload-artifact v4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dist-macos
+          path: |
+            dist/*.apk
+            dist/*.zip
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  # 第三阶段：汇总 17 个安装包，统一生成 SHA256SUMS、渲染正文并发布 Release。
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    # macOS job 若失败必须阻断发布，避免发出缺少 macOS/iOS 资产的半成品版本。
+    needs: [build, macos]
+    if: success() && needs.build.result == 'success' &&
+      needs.macos.result == 'success'
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      TAG: ${{ needs.build.outputs.tag }}
+      ANDROID_CERT_SHA256: ${{ needs.build.outputs.cert_sha256 }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.build.outputs.tag }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      # download-artifact v4.3.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: dist-linux
+          path: dist
+
+      # download-artifact v4.3.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: dist-macos
+          path: dist
+
+      - name: Render release notes and SHA256SUMS
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, os
+
+          v = os.environ["VERSION"]
+          assets = [
+              f"kemaolife-cli_{v}_linux_amd64.tar.gz",
+              f"kemaolife-cli_{v}_linux_arm64.tar.gz",
+              f"kemaolife-cli_{v}_linux_armv7.tar.gz",
+              f"kemaolife-cli_{v}_darwin_amd64.tar.gz",
+              f"kemaolife-cli_{v}_darwin_arm64.tar.gz",
+              f"kemaolife-desktop_{v}_windows_amd64.zip",
+              f"kemaolife-desktop_{v}_windows_arm64.zip",
+              f"kemaolife-desktop_{v}_darwin_amd64.zip",
+              f"kemaolife-desktop_{v}_darwin_arm64.zip",
+              f"kemaolife-desktop_{v}_linux_amd64.tar.gz",
+              f"kemaolife-desktop_{v}_linux_arm64.tar.gz",
+              f"kemaolife-mobile_{v}_android_armeabi-v7a.apk",
+              f"kemaolife-mobile_{v}_android_arm64-v8a.apk",
+              f"kemaolife-mobile_{v}_android_x86.apk",
+              f"kemaolife-mobile_{v}_android_x86_64.apk",
+              f"kemaolife-mobile_{v}_ios.ipa",
+              f"kemaolife-skill_{v}.zip",
+          ]
+          lines = []
+          for name in assets:
+              data = open(f"dist/{name}", "rb").read()
+              assert data, f"empty asset: {name}"
+              lines.append(f"{hashlib.sha256(data).hexdigest()}  {name}")
+          with open("dist/SHA256SUMS", "w", encoding="utf-8") as f:
+              f.write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          PY
+
+          PREV_TAG="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
           export PREV_TAG
-          "$PY" .github/scripts/render_release_notes.py
+          python3 .github/scripts/render_release_notes.py
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.meta.outputs.TAG }}
-          VERSION: ${{ steps.meta.outputs.VERSION }}
         run: |
           set -euo pipefail
           ASSETS=(
@@ -645,12 +550,15 @@ jobs:
             "dist/kemaolife-cli_${VERSION}_darwin_arm64.tar.gz"
             "dist/kemaolife-desktop_${VERSION}_windows_amd64.zip"
             "dist/kemaolife-desktop_${VERSION}_windows_arm64.zip"
+            "dist/kemaolife-desktop_${VERSION}_darwin_amd64.zip"
+            "dist/kemaolife-desktop_${VERSION}_darwin_arm64.zip"
             "dist/kemaolife-desktop_${VERSION}_linux_amd64.tar.gz"
             "dist/kemaolife-desktop_${VERSION}_linux_arm64.tar.gz"
             "dist/kemaolife-mobile_${VERSION}_android_armeabi-v7a.apk"
             "dist/kemaolife-mobile_${VERSION}_android_arm64-v8a.apk"
             "dist/kemaolife-mobile_${VERSION}_android_x86.apk"
             "dist/kemaolife-mobile_${VERSION}_android_x86_64.apk"
+            "dist/kemaolife-mobile_${VERSION}_ios.ipa"
             "dist/kemaolife-skill_${VERSION}.zip"
             "dist/SHA256SUMS"
           )
@@ -662,11 +570,10 @@ jobs:
           done
 
           if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "Release $TAG 已存在，只补传同名资产"
+            echo "Release $TAG 已存在，补传同名资产并更新正文"
             gh release upload "$TAG" "${ASSETS[@]}" --clobber
+            gh release edit "$TAG" --notes-file dist/RELEASE_NOTES.md
           else
-            # 正文由 render_release_notes.py 渲染，已含 Full Changelog 链接，
-            # 不用 --generate-notes 追加重复的自动清单。
             gh release create "$TAG" \
               --verify-tag \
               --title "kemaolife $TAG" \

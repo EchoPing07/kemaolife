@@ -27,4 +27,4 @@
 2. 检查日志、测试夹具、构建产物与配置示例是否同源泄露。
 3. 如涉及凭据，按平台加密存储要求重新实现，并提示使用者轮换相关凭据。
 
-下载预编译产物时先核对 `SHA256SUMS` 再运行；macOS 包未签名未公证，处理 Gatekeeper 前请阅读 [CLI 手册 §6](docs/cli.md#6-macos-注意事项试验性支持)，不要为来历不明的二进制绕过 Gatekeeper。
+下载预编译产物时先核对 `SHA256SUMS` 再运行。macOS 桌面 `.app` 仅做 ad-hoc 签名、未经 Apple Developer ID 签名与公证；macOS CLI 预编译包未经签名与公证且未实机测试（见 [CLI 手册 §6](docs/cli.md#6-macos-注意事项试验性支持)）；iOS IPA 未签名，需用户自行签名安装。请只为确认来自本项目官方 Releases 且校验和一致的产物放行 Gatekeeper 或执行 `xattr`，不要为来历不明的二进制绕过 Gatekeeper。

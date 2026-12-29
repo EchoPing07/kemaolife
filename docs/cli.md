@@ -1,6 +1,6 @@
 # CLI 手册（linux / darwin）
 
-`kemaolife` 是给 agent 用的单二进制命令行工具：**课表查询**、**课程成绩查询**、**空教室查询**、**十项全能查询**、**图书馆公开馆藏检索**与**电费查询**。CLI 被问、Windows 主动说、Android 随手看——三端共用一份 Go 核心，CLI 是其中「被问」的形态。
+`kemaolife` 是给 agent 用的单二进制命令行工具：**课表查询**、**课程成绩查询**、**空教室查询**、**十项全能查询**、**图书馆公开馆藏检索**与**电费查询**。CLI 被问、三桌面端（Windows / macOS / Linux）主动提醒、Android / iOS 随手看——各端共用一份 Go 核心，CLI 是其中「被问」的形态。
 
 CLI **没有校园网能力**：不判态、不认证、不存校园网凭据；图书馆仅提供公开馆藏检索与详情查询，不存图书馆凭据、不做借阅与书架读写。命令、退出码与字段的完整契约见 [contract.md](contract.md)。
 
@@ -175,7 +175,7 @@ agent 固定带 `--json`、只解析 `stdout`；`stderr` 只有诊断与交互�
 
 ## 6. macOS 注意事项（试验性支持）
 
-**macOS CLI 未经过实机测试。** 仓库无 macOS 真机，darwin amd64 / arm64 仅交叉编译 + 静态审查 + 自动化单测通过，未在真实 Mac 上运行。以下五项均未实机确认：
+**macOS CLI 未经过实机测试。** macOS CLI 的 darwin amd64 / arm64 二进制在 Linux CI 交叉编译 + 静态审查 + 自动化单测通过，未在真实 Mac 上运行。以下五项均未实机确认：
 
 1. 真实终端 `TIOCGETA` / `TIOCSETA` 回显控制与恢复；
 2. Gatekeeper `com.apple.quarantine` 拦截与 `xattr -d` 处理；

@@ -6,7 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        对外契约以 [docs/contract.md](https://github.com/EchoPing07/kemaolife/blob/main/docs/contract.md) 为准，协议事实只以 `api-docs/` 为准。若协议与实测不一致，请指出具体条目与差异，**不要自行纠偏或改写协议文档**。
+        对外契约以仓库内 docs/contract.md 为准，
+        协议事实只以 `api-docs/` 为准。
+        若协议与实测不一致，请指出具体条目与差异，**不要自行纠偏或改写协议文档**。
         所有示例值必须是占位符，`api-docs/**` 的示例代码必须是 Go。
 
   - type: dropdown
@@ -16,7 +18,7 @@ body:
       options:
         - docs/contract.md 对外契约
         - docs/architecture.md 架构
-        - docs/cli.md · windows.md · android.md 端文档
+        - 端文档（cli / windows / macos / linux / android / ios）
         - docs/release.md 构建与发布
         - docs/privacy.md 隐私与合规
         - api-docs/001 课表协议
@@ -49,7 +51,8 @@ body:
     id: proposal
     attributes:
       label: 建议改法
-      description: 只写结论与理由；涉及契约字段时说明三端如何同步
+      description: >-
+        只写结论与理由；涉及契约字段时说明涉及的各端如何同步
     validations:
       required: true
 
@@ -57,7 +60,9 @@ body:
     id: evidence
     attributes:
       label: 证据（已脱敏）
-      description: 可选。可引用文档条目或本地夹具；禁止粘贴真实响应体、Cookie、凭据、内网地址
+      description: >-
+        可选。可引用文档条目或本地夹具；
+        禁止粘贴真实响应体、Cookie、凭据、内网地址
     validations:
       required: false
 
@@ -66,5 +71,6 @@ body:
     attributes:
       label: 提交确认
       options:
-        - label: 内容不含真实个人信息、凭据或会话值（学校代码与协议 IP 除外）
+        - label: >-
+            内容不含真实个人信息、凭据或会话值（学校代码与协议 IP 除外）
           required: true

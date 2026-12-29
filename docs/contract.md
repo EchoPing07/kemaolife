@@ -1,8 +1,8 @@
 # 对外契约参考
 
-本文定义三端共享的**对外契约**：命名、CLI 命令、退出码、JSON 信封、门面 `op`、数据结构、错误码。实现必须与本文一致；协议细节见 [api-docs/](../api-docs/)，架构见 [architecture.md](architecture.md)。
+本文定义各端共享的**对外契约**：命名、CLI 命令、退出码、JSON 信封、门面 `op`、数据结构、错误码。实现必须与本文一致；协议细节见 [api-docs/](../api-docs/)，架构见 [architecture.md](architecture.md)。
 
-契约变更纪律：改命令、退出码、信封字段、DTO 字段名、错误码、门面 `op` 时，**先改本文再改代码**，三端同步；新增字段必须可选（零值有明确语义）；快照结构变更必须升 `Version`，旧版本直接丢弃重拉，不做兼容迁移。
+契约变更纪律：改命令、退出码、信封字段、DTO 字段名、错误码、门面 `op` 时，**先改本文再改代码**，涉及端同步；新增字段必须可选（零值有明确语义）；快照结构变更必须升 `Version`，旧版本直接丢弃重拉，不做兼容迁移。
 
 ## 1. 命名基线
 
@@ -75,18 +75,25 @@ kemaolife electricity [--month YYYY-MM]            # wanxiao 返回余额 + 每�
 kemaolife electricity today                        # 仅 wanxiao 支持（1 请求）；qydkcz 下报 1001
 ```
 
-版本号取自 `internal/version.Version`（仓库唯一来源，三端共用），不由构建参数覆盖；`commit` 由编译期 `-ldflags "-X main.commit=<提交号>"` 注入。`--version` 不联网、不读配置；带 `--json` 时走 §5 信封，`data` 为 `{"version":"<版本号>","commit":"<提交号>"}`，否则输出一行纯文本。`--help` / `help` 输出纯文本帮助，不进信封。
+版本号取自 `internal/version.Version`（仓库唯一来源，各端共用），不由构建参数覆盖；`commit` 由编译期 `-ldflags "-X main.commit=<提交号>"` 注入。`--version` 不联网、不读配置；带 `--json` 时走 §5 信封，`data` 为 `{"version":"<版本号>","commit":"<提交号>"}`，否则输出一行纯文本。`--help` / `help` 输出纯文本帮助，不进信封。
 
 **配置分域**
 
 | 域 | 字段 | 来源 |
 |---|---|---|
 | 教务 | 学号、教务密码 | `config init` 交互录入（亦用于同源 CAS 认证的空教室与十项全能）；默认关闭回显（无法关闭时 `stderr` 明确警告并继续读取，输入可能被看到）、不进命令行参数、不写日志 |
-| 电费 | 楼栋体系 `electricityProvider`（`"wanxiao"`｜`"qydkcz"`）、继承开关、独立电费学号 / 密码（`electricityPassword`）、房间号（`electricityRoom`）、微信 OpenID（`electricityOpenId`，Go `model.Config.ElectricityOpenID` `json:"electricityOpenId,omitempty"`）、学校代码 `customercode` | `electricityProvider` 默认 `"wanxiao"`（1–6 栋 / 11 栋，完美校园），可选 `"qydkcz"`（7–10 栋，清远电控）。独立开关「继承教务账号与密码」默认开启：开启时复用教务学号（`qydkcz` 同时复用教务密码）；关闭时使用独立电费学号（`qydkcz` 同时使用独立电费密码），**绝不混用独立学号与教务密码**。`qydkcz` 需配置宿舍房间号 `electricityRoom`（对应 `electricUserUid`，格式 `<楼栋>-<房间>`）与微信 OpenID `electricityOpenId`（持久化值为**干净的 `openId`**，由保存入口从用户粘贴的链接或纯 `openId` 提取；不支持直接把 24 位加密 `wechatUserId` 密文作为配置输入，密文由客户端调 `index` 换取并缓存在 `electricity/qydkcz_identity`），二者均走平台加密存储（Windows DPAPI / Android Keystore / CLI `0600`）；`electricityOpenId` 回显恒脱敏。链接输入归一化与房间号联动规则见 §7.3。学校代码仅用于 `wanxiao`（有内置默认值，支持覆盖）。CLI 通过 `config set electricity-provider` / `electricity-room` / `electricity-open-id` / `electricity-account` 配置（密码交互录入不进命令行参数；`electricity-open-id` 支持 `<链接|openId>` 参数，也支持不传参数走终端交互输入，空值报 `2001`、退出码 `2`）。设置 `electricity-open-id` 后同时清理 `electricity/qydkcz_session` |
-| 图书馆 | 图书馆账号、密码（Windows 与 Android 独立配置，CLI 不存） | 独立凭据，不复用教务密码；CLI 的 `library search` / `detail` 为公开检索，不读取/写入图书馆凭据 |
+| 电费 | 楼栋体系 `electricityProvider`（`"wanxiao"` 或 `"qydkcz"`）、继承开关、独立电费学号 / 密码（`electricityPassword`）、房间号（`electricityRoom`）、微信 OpenID（`electricityOpenId`，Go `model.Config.ElectricityOpenID` `json:"electricityOpenId,omitempty"`）、学校代码 `customercode` | `electricityProvider` 默认 `"wanxiao"`（1–6 栋 / 11 栋，完美校园），可选 `"qydkcz"`（7–10 栋，清远电控）。独立开关「继承教务账号与密码」默认开启：开启时复用教务学号（`qydkcz` 同时复用教务密码）；关闭时使用独立电费学号（`qydkcz` 同时使用独立电费密码），**绝不混用独立学号与教务密码**。`qydkcz` 需配置宿舍房间号 `electricityRoom`（对应 `electricUserUid`，格式 `<楼栋>-<房间>`）与微信 OpenID `electricityOpenId`（持久化值为**干净的 `openId`**，由保存入口从用户粘贴的链接或纯 `openId` 提取；不支持直接把 24 位加密 `wechatUserId` 密文作为配置输入，密文由客户端调 `index` 换取并缓存在 `electricity/qydkcz_identity`），二者均走平台加密存储（Windows DPAPI / Android Keystore / iOS Keychain / macOS 与 Linux 桌面及 CLI `0600`）；`electricityOpenId` 回显恒脱敏。链接输入归一化与房间号联动规则见 §7.3。学校代码仅用于 `wanxiao`（有内置默认值，支持覆盖）。CLI 通过 `config set electricity-provider` / `electricity-room` / `electricity-open-id` / `electricity-account` 配置（密码交互录入不进命令行参数；`electricity-open-id` 支持 `<链接|openId>` 参数，也支持不传参数走终端交互输入，空值报 `2001`、退出码 `2`）。设置 `electricity-open-id` 后同时清理 `electricity/qydkcz_session` |
+| 图书馆 | 图书馆账号、密码（三桌面端、Android 与 iOS 各自独立配置，CLI 不存） | 独立凭据，不复用教务密码；CLI 的 `library search` / `detail` 为公开检索，不读取/写入图书馆凭据 |
 | 校园网 | 不存 | CLI 无校园网功能 |
 
-Windows 配置与 CLI 分域独立，不共享文件：学号、教务密码、学校代码、图书馆凭据、校园网独立凭据及轮询 / 告警设置统一经用户级 DPAPI 加密后存于 `%LOCALAPPDATA%\Kemaolife\`，课表快照、共享教务会话、十项全能会话与图书馆会话同样加密存储。主窗口 / 托盘只消费本机状态和既有 DTO，不新增配置门面或对外字段。
+各端配置与 CLI 分域独立，不共享文件：
+
+- **Windows 桌面**：学号、教务密码、学校代码、图书馆凭据、校园网独立凭据及轮询 / 告警设置统一经用户级 DPAPI 加密后存于 `%LOCALAPPDATA%\Kemaolife\`，课表快照、共享教务会话、十项全能会话与图书馆会话同样加密存储。
+- **macOS 桌面**：同一套设置与快照存于 `~/Library/Application Support/Kemaolife/`（目录 `0700` / 文件 `0600`），不使用 Keychain。
+- **Linux 桌面**：同一套设置与快照存于 `$XDG_DATA_HOME/Kemaolife/`（默认 `~/.local/share/Kemaolife/`，目录 `0700` / 文件 `0600`），不使用系统密钥环。
+- **iOS**：凭据（教务 / 电费 / 图书馆 / 校园网）由 Swift 写入 Keychain，`Init` 时解密注入 Go 进程内存；Go 快照存 App Group 容器（`group.com.github.echoping07.kemaolife`）内私有目录。
+
+桌面主窗口 / 托盘与移动端只消费本机状态和既有 DTO，不新增配置门面或对外字段。
 
 学校代码默认值 **3126**（学校事实，非个人隐私），写在 `cmd` 层并支持 `-ldflags -X main.defaultCustomerCode=...` 覆盖；用户可 `config set customercode <学校代码>` 再覆盖。**禁止**写成 `internal/core` 包级常量或对外发布的通用常量。`config show` 用 `customerCodeSource: "default" | "custom" | "missing"` 标注来源；`missing` 仅在默认值与用户配置都为空时出现。
 
@@ -206,7 +213,7 @@ CLI `--json` 与移动端门面共用同一信封，字段名一致。
 | `data` | object | 业务数据，`ok:false` 时缺省 |
 | `error` | object | `{code, message}`，`ok:false` 时存在 |
 | `ts` | string | 响应生成时间（RFC3339，本地时区） |
-| `stale` | bool | 课表、成绩、十项全能与图书馆在借/书架查询恒给出。`RefreshFirst`（CLI）刷新失败沿用旧快照时为 `true`，否则 `false`；`CacheOnly`（Windows 主窗口与 Android / iOS `timetable.*` / `grades.list` / `tenskills.report` / `library.loans` / `library.shelves`）**恒 `false`**——纯读缓存没有「本次刷新失败」这回事，Windows 页面与 Android / iOS UI 的同步错误依据独立刷新结果单独维护。非快照查询命令可缺省 |
+| `stale` | bool | 课表、成绩、十项全能与图书馆在借/书架查询恒给出。`RefreshFirst`（CLI）刷新失败沿用旧快照时为 `true`，否则 `false`；`CacheOnly`（三桌面端与 Android / iOS `timetable.*` / `grades.list` / `tenskills.report` / `library.loans` / `library.shelves`）**恒 `false`**——纯读缓存没有「本次刷新失败」这回事，各端页面与 UI 的同步错误依据独立刷新结果单独维护。非快照查询命令可缺省 |
 | `syncedAt` | string | 快照同步时间；课表、成绩、十项全能与图书馆在借/书架查询恒给出（`RefreshFirst` 刷新成功时是本次时间、`stale:true` 或 `CacheOnly` 时是本地快照的同步时间）；`timetable.sync` / `grades.sync` / `tenskills.sync` / `library.sync` 与写入后回刷动作也给出 |
 
 `error.code` 使用 §8 的 `1001`–`5001` 域；CLI 退出码 `0/1/2/3/4` 由该域映射得出，**JSON 信封内不出现退出码**。`ok:false` 时 `data` 缺省，`ok:true` 时 `error` 缺省。所有示例按 Go 强类型 DTO 编解码。
@@ -244,20 +251,20 @@ func Call(reqJSON string) string { /* ... */ }
 | `classroom.query` | `term`（可选）、`campusId`（可选）、`buildingId`（可选）、`week`（可选）、`weekday`（可选）、`date`（可选）、`slots`（可选）、`keyword`（可选） | `kemaolife classroom` | 实时查询空教室，返回 `ClassroomReport` |
 | `tenskills.sync` | — | `kemaolife tenskills sync` | 联网刷新十项全能快照，返回 `TenSkillsSyncResult` |
 | `tenskills.report` | `module`（可选）、`kind`（可选，`all`/`regular`/`required`） | `kemaolife tenskills` | `CacheOnly`（0 请求，纯读本地十项全能快照），返回 `TenSkillsReport` |
-| `library.branches` | — | — | 返回 `{ "branches": [<LibraryBranchOption>] }` |
-| `library.hotwords` | — | — | 返回 `{ "items": [<LibraryHotKeyword>] }` |
+| `library.branches` | — | — | 返回 `{ "branches": [<LibraryBranchOption>] }`（门面支持；iOS 当前 UI 未调用） |
+| `library.hotwords` | — | — | 返回 `{ "items": [<LibraryHotKeyword>] }`（门面支持；iOS 当前 UI 未调用） |
 | `library.search` | `keyword`、`field`（可选，默认 `title`）、`availableOnly`（可选 bool，缺省 `false`）、`branchId`（可选）、`page`（可选，默认 `1`）、`pageSize`（可选，默认 `20`） | `kemaolife library search` | 实时公开馆藏检索，返回 `LibrarySearchResult` |
-| `library.detail` | `refcode` | `kemaolife library detail` | 实时公开查询书目详情与全部馆藏复本，返回 `LibraryBookDetail` |
+| `library.detail` | `refcode` | `kemaolife library detail` | 实时公开查询书目详情与全部馆藏复本，返回 `LibraryBookDetail`（门面支持；iOS 当前 UI 未调用） |
 | `library.sync` | — | — | 登录并同步在借、借阅历史与书架明细至 `library/snapshot`，返回 `LibrarySyncResult` |
 | `library.probe` | — | — | 设置页「图书馆」详情页「测试」（验证账号密码与 `getLoading`） |
 | `library.loans` | — | — | `CacheOnly`（0 请求，纯读本地 `library/snapshot`），返回 `LibraryLoansReport` |
 | `library.shelves` | — | — | `CacheOnly`（0 请求，纯读本地 `library/snapshot`），返回 `LibraryShelvesReport` |
 | `library.loan.renew` | `refcode`（在借记录的 `renewRefcode`） | — | 续借指定图书并回刷快照，返回 `LibraryActionResult` |
 | `library.shelf.create` | `name`、`remark`（可选） | — | 新建个人书架并回刷快照，返回 `LibraryActionResult` |
-| `library.shelf.update` | `shelfId`、`name`、`remark`（可选） | — | 编辑个人书架名称与备注并回刷快照，返回 `LibraryActionResult` |
-| `library.shelf.delete` | `shelfId` | — | 删除个人书架并回刷快照，返回 `LibraryActionResult` |
-| `library.shelf.addBook` | `shelfId`、`bookRefcode` | — | 收藏书目至指定书架（前置 `getLoading == "1"` 判活）并回刷快照，返回 `LibraryActionResult` |
-| `library.shelf.removeBook` | `shelfId`、`itemId` | — | 从指定书架移出单本书并回刷快照，返回 `LibraryActionResult` |
+| `library.shelf.update` | `shelfId`、`name`、`remark`（可选） | — | 编辑个人书架名称与备注并回刷快照，返回 `LibraryActionResult`（门面支持；iOS 当前 UI 未调用） |
+| `library.shelf.delete` | `shelfId` | — | 删除个人书架并回刷快照，返回 `LibraryActionResult`（门面支持；iOS 当前 UI 未调用） |
+| `library.shelf.addBook` | `shelfId`、`bookRefcode` | — | 收藏书目至指定书架（前置 `getLoading == "1"` 判活）并回刷快照，返回 `LibraryActionResult`（门面支持；iOS 当前 UI 未调用） |
+| `library.shelf.removeBook` | `shelfId`、`itemId` | — | 从指定书架移出单本书并回刷快照，返回 `LibraryActionResult`（门面支持；iOS 当前 UI 未调用） |
 | `electricity.report` | `month`（`YYYY-MM`，可选） | `kemaolife electricity` | `qydkcz` 下不传 `month` 返回剩余电量（`usage: null`）；传 `month` 报 `1001` |
 | `electricity.probe` | `month`（可选） | — | 设置页「电费」详情页「测试」 |
 | `electricity.alert` | `status`、`mode`（可选）、`balanceThreshold`、`daysThreshold`、`state`（可选） | — | 电费低阈值提醒判定（纯计算，0 请求，复用 `core/alert.Evaluate`） |
@@ -268,8 +275,8 @@ func Call(reqJSON string) string { /* ... */ }
 | `campusnet.relogin` | — | — | |
 | `log.enable` | `enabled`（bool） | — | 设置页「日志」开关 |
 | `log.list` | `limit`（可选，默认 100） | — | 设置页「日志」列表 |
-| `log.detail` | `seq`（int） | — | 设置页「日志」单条详情 |
-| `log.clear` | — | — | 设置页「日志」清空 |
+| `log.detail` | `seq`（int） | — | 设置页「日志」单条详情（门面支持；iOS 当前 UI 未调用） |
+| `log.clear` | — | — | 设置页「日志」清空（门面支持；iOS 当前 UI 未调用） |
 
 ### 6.2 Init 字段
 
@@ -284,7 +291,7 @@ func Call(reqJSON string) string { /* ... */ }
 | `electricitySeparateAuth` | 可选 bool，缺省 `false`（表示继承教务学号与密码；`true` 时改用 `electricityStudentId` 与 `electricityPassword`，绝不混用独立学号与教务密码） |
 | `electricityPassword` | 可选，独立电费密码（仅 `qydkcz` 且 `electricitySeparateAuth=true` 时使用，只存在于 Go 进程内存） |
 | `electricityRoom` | 可选，`qydkcz` 宿舍房间号（对应 `electricUserUid`，格式 `<楼栋>-<房间>`，只存在于 Go 进程内存；保存含 `meterId` 的链接输入时会以链接中的 `meterId` 覆盖该值） |
-| `electricityOpenId` | 可选 string，默认 `""`，`qydkcz` 必填的微信 OpenID（Go `model.Config.ElectricityOpenID`，桌面 `Settings.ElectricityOpenID` `json:"electricityOpenId,omitempty"`）；持久化语义为干净的 `openId`（保存入口从链接提取纯 `openId` 或取去空白纯 `openId` 字符串；仅兼容未预解析调用方在查询时传入链接），不支持 24 位加密 `wechatUserId` 密文作为配置输入；非空时由平台加密存储（Android Keystore / Windows DPAPI / CLI `0600`）落盘，配置展示恒不回显明文 |
+| `electricityOpenId` | 可选 string，默认 `""`，`qydkcz` 必填的微信 OpenID（Go `model.Config.ElectricityOpenID`，桌面 `Settings.ElectricityOpenID` `json:"electricityOpenId,omitempty"`）；持久化语义为干净的 `openId`（保存入口从链接提取纯 `openId` 或取去空白纯 `openId` 字符串；仅兼容未预解析调用方在查询时传入链接），不支持 24 位加密 `wechatUserId` 密文作为配置输入；非空时由平台加密存储（Android Keystore / iOS Keychain / Windows DPAPI / macOS 与 Linux 桌面及 CLI `0600`）落盘，配置展示恒不回显明文 |
 | `libraryUser` / `libraryPassword` | 图书馆独立凭据（一般为学号，初始密码通常为身份证后 6 位），不复用教务密码，只存在于 Go 进程内存 |
 | `campusUser` / `campusPassword` / `campusFingerprint` | 校园网独立凭据，不复用教务密码 |
 | `timeZone` / `timeZoneOffsetSeconds` | 设备时区名与偏移兜底；`time.Local` 只在进程内校准一次 |
@@ -299,8 +306,8 @@ func Call(reqJSON string) string { /* ... */ }
 ### 6.3 规则
 
 1. `op` 统一功能域命名（`timetable.*` / `grades.*` / `classroom.*` / `tenskills.*` / `library.*` / `electricity.*` / `campusnet.*` / `log.*`），不使用别名。
-2. 不提供 `config.*`：Android 设置页由 Kotlin 直接写 Keystore 后重新 `Init(configJSON)`，凭据不经过门面回传。`resetSnapshot=true` 时在新会话发布、旧请求取消之后同时删除本地课表快照、成绩快照（`grades/snapshot`）、共享教务会话（`jw/session`）、空教室元数据（`classroom/meta`）、十项全能快照（`tenskills/snapshot`）、十项全能会话（`sxqn/session`）与 `electricity/qydkcz_session`；`resetElectricitySession=true` 时独立同时删除 `electricity/qydkcz_session` 与 `electricity/qydkcz_identity`（用于变更电费账号 / 密码 / 楼栋、`electricityOpenId` 或 `electricityRoom` 场景；`ClearElectricitySession` 与桌面 `Settings.ElectricityShouldResetSession` 同口径同时清理这两个键）；`resetLibrarySnapshot=true` 时独立删除本地图书馆快照（`library/snapshot`）与图书馆会话（`library/session`），两域身份互不干扰；`resetLibrarySession=true` 时仅删除图书馆会话（`library/session`）并保留本地快照，用于同账号改密场景。
-3. 校园网 `op` **全部手动触发**；不提供自动登录 `op`（自动模式仅 Windows）。探测失败属正常 `offline` 状态（§7.4），不是错误。
+2. 不提供 `config.*`：Android 设置页由 Kotlin 直接写 Keystore、iOS 设置页由 Swift 直接写 Keychain 后重新 `Init(configJSON)`，凭据不经过门面回传。`resetSnapshot=true` 时在新会话发布、旧请求取消之后同时删除本地课表快照、成绩快照（`grades/snapshot`）、共享教务会话（`jw/session`）、空教室元数据（`classroom/meta`）、十项全能快照（`tenskills/snapshot`）、十项全能会话（`sxqn/session`）与 `electricity/qydkcz_session`；`resetElectricitySession=true` 时独立同时删除 `electricity/qydkcz_session` 与 `electricity/qydkcz_identity`（用于变更电费账号 / 密码 / 楼栋、`electricityOpenId` 或 `electricityRoom` 场景；`ClearElectricitySession` 与桌面 `Settings.ElectricityShouldResetSession` 同口径同时清理这两个键）；`resetLibrarySnapshot=true` 时独立删除本地图书馆快照（`library/snapshot`）与图书馆会话（`library/session`），两域身份互不干扰；`resetLibrarySession=true` 时仅删除图书馆会话（`library/session`）并保留本地快照，用于同账号改密场景。
+3. 校园网 `op` **全部手动触发**；不提供自动登录 `op`（自动模式仅三桌面端 Windows / macOS / Linux）。探测失败属正常 `offline` 状态（§7.4），不是错误。
 4. 响应一律使用 §5 信封；`error.code` 取 `1001`–`5001`，不输出 CLI 退出码。
 5. 未实现 / 未知 `op` 返回参数错误 `2001`，不得静默返回空数据。
 6. **课表、成绩、十项全能与图书馆在借/书架查询类 `op` 只读本地快照**（`CacheOnly`，0 请求，`stale` 恒 `false`）：刷新分别是独立动作 `timetable.sync`、`grades.sync`、`tenskills.sync` 与 `library.sync`。查询不要求 HTTP 端口，只依赖 `Clock` / `KVStore`；`timetable.export` 同理。`CacheOption` 只接受 `RefreshFirst` / `CacheOnly`，其他值返回 `2001`。无快照时：仅「快照文件不存在 / 无内容」映射 `3001`（文案为「先刷新一次」）以引导首次同步；快照损坏、版本不匹配、内容不完整或读取失败仍保留 `3003`（文案提示「请重新同步」），不压成配置问题。`timetable.week` 的 `week=0`（或省略）表示当周；正 / 负整数均表示显式周次，负数用于学期开始前的周，Java/Kotlin 侧切周不会跳回当周。空教室 `classroom.query` 与图书馆公开检索/详情（`library.search` / `library.detail` / `library.hotwords`）为按需实时查询（不缓存结果）。
@@ -513,9 +520,9 @@ Windows 端不暴露 CLI / JSON 信封，八页主窗口、托盘菜单、悬浮
 
 `state`：`online`（已在线）｜`unauth`（未认证）｜`offline`（不在校园网 / 探测失败）。
 
-- 该 DTO 供 **Windows 主窗口与托盘**及 **Android「速览」页**使用；**CLI 不暴露**。`checkedAt` 由 `app.GetCampusNetworkStatus` 用注入的 `Clock` 补齐；托盘 UI 本身不展示该时刻。`errorMsg` 来自上游 `Location`，必须经已知安全短语白名单过滤后才进入 DTO，未命中时置空；该字段是历史提示，不参与三态判定，Windows 主窗口 / 托盘菜单与 Android「速览」页校园网卡片均不渲染它，手动判态 / 动作失败原因另由各端错误提示呈现；自动判态失败归 `offline`，不展示失败原因。
+- 该 DTO 供 **三桌面端主窗口与托盘/菜单栏**及 **Android / iOS「速览」页**使用；**CLI 不暴露**。`checkedAt` 由 `app.GetCampusNetworkStatus` 用注入的 `Clock` 补齐；托盘/菜单栏 UI 本身不展示该时刻。`errorMsg` 来自上游 `Location`，必须经已知安全短语白名单过滤后才进入 DTO，未命中时置空；该字段是历史提示，不参与三态判定，桌面主窗口 / 托盘菜单与 Android / iOS「速览」页校园网卡片均不渲染它，手动判态 / 动作失败原因另由各端错误提示呈现；自动判态失败归 `offline`，不展示失败原因。
 - `brasName` / `brasAddress` / `vlan` 是可选的学校侧接入信息，`deviceIp` / `mac` 是可选的本机探测详情，旧客户端可忽略；展示与隐私边界见 [privacy.md §4](privacy.md)。
-- 探测失败（超时 / 非 302 / 无 `Location`）返回 `ok:true` + `state:"offline"`，**不是错误**；`campusnet.login` / `logout` / `relogin` 在 `offline` 态调用返回 `4001`。Windows 主窗口与托盘的手动动作绕过门面直接调 `app` 用例，仍按同一语义处理。
+- 探测失败（超时 / 非 302 / 无 `Location`）返回 `ok:true` + `state:"offline"`，**不是错误**；`campusnet.login` / `logout` / `relogin` 在 `offline` 态调用返回 `4001`。三桌面端主窗口与托盘的手动动作绕过门面直接调 `app` 用例，仍按同一语义处理。
 - 「下线」为统一术语（`api-docs/003`），不写「登出」；「重登」= 先探测判态，若已在线则下线并复探（约 2~3s 生效等待），若原本未认证则跳过下线；随后登录并复探确认。`distoken` 由每次下线前的探测现取。
 
 ### 7.5 课程成绩
@@ -759,7 +766,7 @@ Windows 端不暴露 CLI / JSON 信封，八页主窗口、托盘菜单、悬浮
 
 ### 7.8 图书馆
 
-图书馆直接分为**找书 / 借阅（在借 + 续借 + 借阅历史） / 书架（列表 + 架内书目 + 新建/编辑/删除 + 收藏/移出）**三块，不设「我的图书馆」二级包装。**找书**（检索、热门词、分馆列表、书目详情与复本）为公开实时查询，无需登录；**借阅与书架**使用独立的图书馆凭据（`libraryUser` / `libraryPassword`，一般为学号，初始密码通常为身份证后 6 位），不复用教务密码。
+图书馆领域完整能力直接分为**找书 / 借阅（在借 + 续借 + 借阅历史） / 书架（列表 + 架内书目 + 新建/编辑/删除 + 收藏/移出）**三块，不设「我的图书馆」二级包装（各端实际开放范围不同：Android 与三桌面端完整开放；iOS 开放找书检索、借阅续借、书架列表与新建，差异见 [ios.md §4](ios.md#4-tab3-服务与-tab4-设置)）。**找书**（检索、热门词、分馆列表、书目详情与复本）为公开实时查询，无需登录；**借阅与书架**使用独立的图书馆凭据（`libraryUser` / `libraryPassword`，一般为学号，初始密码通常为身份证后 6 位），不复用教务密码。
 
 - 会话与快照存储：`library/session`（`Version=1`，含 `ASP.NET_SessionId`，**等同凭据**）与 `library/snapshot`（`Version=1`，含在借、借阅历史、个人书架及架内书目与 `syncedAt`，**不含 Cookie 与读者个人资料**）。
 - 写操作（`library.loan.renew`、`library.shelf.*`）在服务端提交成功（`200 ""`）后，自动刷新并回写本地 `library/snapshot`，确保切回 `CacheOnly` 页面即刻一致；涉及 `/SJXQ/getMySJ` 或 `/SJXQ/insertMySJ` 前必须先调用 `/WDTSG/LoginWindow?action=getLoading` 校验结果为 `"1"`。

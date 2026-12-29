@@ -22,7 +22,10 @@ jobs:
         run: go test ./...
       - name: No browser engine
         run: |
-          if grep -rniE 'webview|wails|electron|tauri|(^|[^a-zA-Z0-9])((lib)?cef|pwa)([^a-zA-Z0-9]|$)' \
+          P1='webview|wails|electron|tauri'
+          P2='(^|[^a-zA-Z0-9])((lib)?cef|pwa)([^a-zA-Z0-9]|$)'
+          PAT="$P1|$P2"
+          if grep -rniE "$PAT" \
               --include='*.go' --include='*.kt' .; then
             echo 'FAIL: browser engine reference found'; exit 1
           fi
@@ -125,12 +128,22 @@ jobs:
           python3 .github/scripts/test_install_sh.py
           echo 'CLI install script OK'
 
-      - name: Linux desktop packaging scripts
+      - name: Desktop and iOS packaging scripts
         run: |
           set -euo pipefail
-          sh -n packaging/linux/install.sh packaging/linux/uninstall.sh packaging/linux/build-tar.sh
-          shellcheck -s sh packaging/linux/install.sh packaging/linux/uninstall.sh packaging/linux/build-tar.sh
-          echo 'Linux desktop packaging scripts OK'
+          scripts=(
+            packaging/linux/install.sh
+            packaging/linux/uninstall.sh
+            packaging/linux/build-tar.sh
+            packaging/macos/build-local-app.sh
+            ios/scripts/bind.sh
+            ios/scripts/build-ipa.sh
+          )
+          sh -n "${scripts[@]}"
+          shellcheck -s sh "${scripts[@]}"
+          # 移动端版本号必须与 internal/version.Version 一致（docs/release.md §1）。
+          python3 ios/scripts/sync-version.py --check
+          echo 'Desktop and iOS packaging scripts OK'
 
       - name: Android cross build
         run: |
@@ -141,9 +154,13 @@ jobs:
 
       - name: iOS platform compile check
         run: |
-          # Linux CI 无法链接 iOS SDK；这里只确认 iOS build tag 文件语法可被解析。
+          # Linux CI 无法链接 iOS SDK / 跑 gomobile bind；这里用 CGO_ENABLED=0 交叉编译
+          # 校验 iOS 门面与 internal/platform 的 build tag（不能误拉桌面 mygo 包）。
           test -f internal/platform/portal_ios.go
           grep -q 'go:build ios' internal/platform/portal_ios.go
+          GOOS=ios GOARCH=arm64 CGO_ENABLED=0 go build \
+            -o /tmp/kemaolife-mobile-ios ./cmd/kemaolife-mobile
+          echo 'iOS Go cross build OK（完整 IPA 在 macOS release runner 构建）'
 
       # 个人隐私（学号 / 房间号 / Cookie / 会话值 / 凭据 / 指纹）不得入仓。
       # 学校代码 3126、学校公开 Portal / 探测 IP、BRAS 名称属学校事实，不在此检查范围。

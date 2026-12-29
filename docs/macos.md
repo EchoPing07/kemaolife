@@ -2,7 +2,7 @@
 
 `kemaolife-desktop` 的 macOS 形态是给人用的原生桌面程序：**主窗口 + 菜单栏常驻**。功能与主窗口布局对齐 Windows 桌面端八页，界面采用参考 [shadcn/ui](https://github.com/shadcn-ui/ui) 的 Luma / Rhea 实色风格。业务计算仍在 Go 的 `core` / `app` / `desktop`，UI 只消费 DTO。
 
-本阶段只保证本机可运行的未签名 `.app`，不做 Developer ID 签名、公证与正式发布包。
+Releases 提供 `darwin_arm64`（Apple Silicon）与 `darwin_amd64`（Intel）两种 zip，内含经 ad-hoc 签名的 `科贸生活.app`；不做 Apple Developer ID 正式签名与公证。完整签名与产物口径见 [release.md](release.md)。
 
 ## 1. 形态与生命周期
 
@@ -15,16 +15,30 @@
 - 启动先读取本地课表快照，再后台同步课表；同时立即查一次电费并判一次校园网状态。行为口径与 [windows.md](windows.md) 的缓存优先、独立刷新、轮询与告警规则相同。
 - 首次启动无学号时显示主窗口并定位到「设置」。
 
-## 2. 本机运行
+## 2. 安装与运行
 
-开发阶段用本地脚本生成未签名 `.app`：
+从 [Releases](https://github.com/EchoPing07/kemaolife/releases) 按芯片下载对应 zip（Apple Silicon / M 系列选 `arm64`，Intel Mac 选 `amd64`）：
 
 ```bash
-./packaging/macos/build-local-app.sh
+# Apple Silicon
+unzip kemaolife-desktop_<版本>_darwin_arm64.zip
+# Intel Mac 改用 kemaolife-desktop_<版本>_darwin_amd64.zip
+```
+
+解压得到 `科贸生活.app`，拖到 `/Applications`（或留在当前目录）后首次打开：
+
+- 因为只做 ad-hoc 签名、未经 Apple 公证，首次从浏览器下载的包可能触发 Gatekeeper 提示「无法验证开发者」。请确认包来自官方 Releases 且 SHA-256 与 `SHA256SUMS` 一致（`shasum -a 256 kemaolife-desktop_<版本>_darwin_<架构>.zip`），然后**右键 `科贸生活.app` →「打开」→「打开」**，或在「系统设置 → 隐私与安全性」底部点「仍要打开」。
+- 若系统直接报「已损坏」，多为下载工具加上的隔离属性与 ad-hoc 签名叠加导致；确认来源可信后可在 `科贸生活.app` 所在目录执行 `xattr -cr 科贸生活.app` 清除隔离属性再打开。不要对来历不明的应用执行此命令。
+
+本地开发自测也可用脚本构建：
+
+```bash
+GOARCH=arm64 ./packaging/macos/build-local-app.sh          # 仅生成 dist/科贸生活.app
+GOARCH=arm64 ./packaging/macos/build-local-app.sh --zip    # 同时打出 darwin_<GOARCH>.zip
 open "dist/科贸生活.app"
 ```
 
-脚本会以 `-tags=mygo_nowebview` 构建，写入 `Info.plist` 与图标，并做 ad-hoc 签名，便于 Apple Silicon 启动。系统通知与开机自启需要以 `.app` 运行；直接 `go run` 不能作为完整验证。
+脚本以 `-tags=mygo_nowebview` 构建并注入 `-X main.commit`、写入 `Info.plist` 与图标，执行 ad-hoc 签名和 `codesign --verify`（非 macOS 环境无 `codesign` 时跳过签名校验，仅交叉编译自测用）。系统通知与开机自启需要以 `.app` 运行；直接 `go run` 不能作为完整验证。
 
 数据目录：`~/Library/Application Support/Kemaolife/`。目录 `0700`，文件 `0600`，原子写。不使用 Keychain，也不读取 CLI 的 `~/.config/kemaolife`。
 
@@ -45,4 +59,4 @@ open "dist/科贸生活.app"
 
 ## 5. 不做的事
 
-多账号、云端同步、浏览器内核、保活与后台守护、Keychain、与 CLI 共享配置、本阶段的签名公证与自动更新安装。
+多账号、云端同步、浏览器内核、保活与后台守护、Keychain、与 CLI 共享配置、Developer ID 正式签名与公证、自动更新安装。

@@ -1,12 +1,15 @@
 name: 使用疑问
-description: 用法、范围或工具链疑问（缺陷请用问题报告，新能力请用功能建议）
+description: 用法、范围或工具链疑问（缺陷请用问题报告）
 title: "[question] "
 labels: ["question"]
 body:
   - type: markdown
     attributes:
       value: |
-        先查 [README](https://github.com/EchoPing07/kemaolife/blob/main/README.md) 与对应端文档（[CLI](https://github.com/EchoPing07/kemaolife/blob/main/docs/cli.md) / [Windows](https://github.com/EchoPing07/kemaolife/blob/main/docs/windows.md) / [Android](https://github.com/EchoPing07/kemaolife/blob/main/docs/android.md)）。
+        先查 README.md 与对应端文档（仓库内 docs/ 目录）：
+        docs/cli.md / docs/windows.md /
+        docs/macos.md / docs/linux.md /
+        docs/android.md / docs/ios.md。
         若是可复现的缺陷请用「问题报告」，若是明确的新能力请用「功能建议」。
 
   - type: input
@@ -30,7 +33,9 @@ body:
     id: options
     attributes:
       label: 候选方案与影响（可选）
-      description: 若涉及行为变更：逐条列出候选、对三端 / 契约 / 工具链的影响；工具链或第三方依赖变更需单独确认
+      description: >-
+        若涉及行为变更：逐条列出候选、对各端 / 契约 / 工具链的影响；
+        工具链或第三方依赖变更需单独确认
     validations:
       required: false
 
@@ -39,7 +44,9 @@ body:
     attributes:
       label: 提交确认
       options:
-        - label: 内容不含真实个人信息、凭据或会话值（学校代码与协议 IP 除外）
+        - label: >-
+            内容不含真实个人信息、凭据或会话值（学校代码与协议 IP 除外）
           required: true
-        - label: 我已阅读 CODE_OF_CONDUCT.md，讨论将聚焦问题本身
+        - label: >-
+            我已阅读 CODE_OF_CONDUCT.md，讨论将聚焦问题本身
           required: true

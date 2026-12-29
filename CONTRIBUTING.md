@@ -1,6 +1,6 @@
 # 贡献指南
 
-谢谢参与。贡献以三端改进、文档契约审阅与 Issue 为主。参与前请先阅读 [README.md](README.md)；需求与契约以 `docs/` 为准，协议事实只以 `api-docs/` 为准；两者冲突时**不要自行纠偏**，开 Issue 说明具体条目。
+谢谢参与。贡献以各端（Android / iOS / Windows / macOS / Linux / CLI）改进、文档契约审阅与 Issue 为主。参与前请先阅读 [README.md](README.md)；需求与契约以 `docs/` 为准，协议事实只以 `api-docs/` 为准；两者冲突时**不要自行纠偏**，开 Issue 说明具体条目。
 
 ## 1. 适用范围与隐私前置条件
 
@@ -32,11 +32,11 @@
 
 ### 2.4 标签
 
-维护者按端与类型打标签：`linux` / `darwin` / `windows` / `android`、`core` / `app` / `platform`、`docs` / `api-docs` / `protocol`、`bug` / `enhancement` / `question`、`contract`、`good first issue`。贡献者可建议标签，不必自行设置。
+维护者按端与类型打标签：`linux` / `darwin` / `windows` / `android` / `ios`、`core` / `app` / `platform`、`docs` / `api-docs` / `protocol`、`bug` / `enhancement` / `question`、`contract`、`good first issue`。贡献者可建议标签，不必自行设置。
 
 ### 2.5 不在本项目范围内
 
-- 新增第五个查询域、多学校 / 多账号抽象、代查他人数据。
+- 新增第八个查询域、多学校 / 多账号抽象、代查他人数据。
 - 电费充值、绑房间、解绑房间；教务平时分明细与等级考试成绩。
 - 浏览器内核方案（WebView / CEF / Wails / PWA / Electron / Tauri）。
 - Android / iOS 后台服务 / 自启动、统计图表、TUI / GUI 富文本输出（CLI 端）。Windows 主窗口按 [windows.md](docs/windows.md) 提供八页原生界面；macOS 桌面按 [macos.md](docs/macos.md) 提供对齐的八页主窗口与菜单栏；Linux 桌面按 [linux.md](docs/linux.md) 提供对齐的八页主窗口与托盘。
@@ -70,13 +70,13 @@ Fork 后从 `main` 建短生命周期分支，命名 `<类型>/<简述>`，例�
 | `build` | 构建与工具链 |
 | `chore` | 杂项维护 |
 
-范围用 `core` / `app` / `platform` / `cli` / `windows` / `android` / `api` / `docs` / `readme` 等。示例：`feat(core): 快照版本升级到 2`、`docs(api): 电费示例改为 Go`。提交信息同样受隐私约束。
+范围用 `core` / `app` / `platform` / `cli` / `desktop` / `windows` / `macos` / `linux` / `android` / `ios` / `contract` / `api` / `docs` / `readme` 等（平台范围仅对应相关端改动，`desktop` 用于三桌面端共用部分；自动更新日志中 `android` / `ios` 归入 Mobile，`desktop` / `windows` / `macos` / `linux` 归入 Desktop）。示例：`feat(core): 快照版本升级到 2`、`docs(api): 电费示例改为 Go`。提交信息同样受隐私约束。
 
 ### 3.4 契约变更纪律
 
-改动 CLI 子命令 / 参数 / 退出码、JSON 信封字段、DTO 字段名、错误码、Android 门面 `op` 时，**先改 [docs/contract.md](docs/contract.md) 再改代码**，并在 PR 描述与提交信息中注明。规则：
+改动 CLI 子命令 / 参数 / 退出码、JSON 信封字段、DTO 字段名、错误码、移动端门面（Android / iOS 共用）`op` 时，**先改 [docs/contract.md](docs/contract.md) 再改代码**，并在 PR 描述与提交信息中注明。规则：
 
-1. 禁止只有一端改字段名；要么三端同步改，要么不改。
+1. 禁止只有一端改字段名；要么涉及的各端同步改，要么不改。
 2. 新增字段必须可选，零值有明确语义，不让老快照 / 老客户端解析失败。
 3. 快照结构变更必须升 `Version`，旧版本直接丢弃重拉，不做兼容迁移。
 4. 退出码与 `error.code` 必须同域映射，不得出现「退出码 0 但 `ok:false`」。
@@ -108,8 +108,8 @@ go test ./...
 # core 不得依赖平台 / UI 包
 go list -deps ./internal/core/... | grep -E 'x/sys/windows|gioui|fyne|android' && echo FAIL
 
-# 三端硬约束：无浏览器内核
-grep -rniE 'webview|cef|wails|pwa|electron|tauri' --include='*.go' --include='*.kt' . && echo FAIL
+# 全端硬约束：无浏览器内核（与 ci.yml 同一词边界写法，避免误伤 Degrades / FollowRedirects 等单词）
+if grep -rniE 'webview|wails|electron|tauri|(^|[^a-zA-Z0-9])((lib)?cef|pwa)([^a-zA-Z0-9]|$)' --include='*.go' --include='*.kt' --include='*.swift' .; then echo FAIL; fi
 
 # 分层：core / app / desktop 里不该有平台判断
 grep -rn 'runtime.GOOS' internal/core internal/app internal/desktop && echo FAIL
@@ -127,25 +127,29 @@ printf '%s\n' "$SENSITIVE_VALUES" | while IFS= read -r value; do
   fi
 done
 
-# 交叉编译
+# 交叉编译（输出到临时目录，避免在仓库根目录留下二进制）
+TMP_OUT="$(mktemp -d)"
+trap 'rm -rf "$TMP_OUT"' EXIT
 GOOS=linux   GOARCH=amd64 go build ./internal/... ./cmd/kemaolife/...
-GOOS=linux   GOARCH=amd64 go build -tags=mygo_nowebview -o kemaolife-desktop ./cmd/kemaolife-desktop/
-GOOS=linux   GOARCH=arm64 go build -tags=mygo_nowebview -o kemaolife-desktop-linux-arm64 ./cmd/kemaolife-desktop/
+GOOS=linux   GOARCH=amd64 go build -tags=mygo_nowebview -o "$TMP_OUT/kemaolife-desktop-linux-amd64" ./cmd/kemaolife-desktop/
+GOOS=linux   GOARCH=arm64 go build -tags=mygo_nowebview -o "$TMP_OUT/kemaolife-desktop-linux-arm64" ./cmd/kemaolife-desktop/
 GOOS=darwin  GOARCH=amd64 go build ./internal/... ./cmd/kemaolife/...
 GOOS=darwin  GOARCH=arm64 go build ./internal/... ./cmd/kemaolife/...
 GOOS=darwin  GOARCH=amd64 go vet ./cmd/kemaolife/... ./internal/platform/...
 GOOS=darwin  GOARCH=arm64 go vet ./cmd/kemaolife/... ./internal/platform/...
-GOOS=darwin  GOARCH=amd64 go build -tags=mygo_nowebview -o kemaolife-desktop-darwin-amd64 ./cmd/kemaolife-desktop/
-GOOS=darwin  GOARCH=arm64 go build -tags=mygo_nowebview -o kemaolife-desktop-darwin-arm64 ./cmd/kemaolife-desktop/
+GOOS=darwin  GOARCH=amd64 go build -tags=mygo_nowebview -o "$TMP_OUT/kemaolife-desktop-darwin-amd64" ./cmd/kemaolife-desktop/
+GOOS=darwin  GOARCH=arm64 go build -tags=mygo_nowebview -o "$TMP_OUT/kemaolife-desktop-darwin-arm64" ./cmd/kemaolife-desktop/
 GOOS=windows GOARCH=amd64 go build ./internal/...
 GOOS=windows GOARCH=arm64 go build ./internal/...
-# 托盘端必须是 GUI 子系统（见 docs/windows.md）
-GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui" -o kemaolife-desktop.exe ./cmd/kemaolife-desktop/
+# 托盘端必须是 GUI 子系统（见 docs/windows.md），同样带 mygo_nowebview
+GOOS=windows GOARCH=amd64 go build -tags=mygo_nowebview -ldflags "-H=windowsgui" -o "$TMP_OUT/kemaolife-desktop.exe" ./cmd/kemaolife-desktop/
 GOOS=android GOARCH=arm64 go build ./internal/... ./cmd/kemaolife-mobile/
-# iOS 门面需在 macOS 上用 Xcode SDK 交叉编译，见 ios/README.md
+# iOS 门面纯 Go 交叉编译检查（iOS 完整 gomobile bind + Xcode 编译见下文说明）
+GOOS=ios     GOARCH=arm64 CGO_ENABLED=0 go build -o "$TMP_OUT/kemaolife-mobile-ios" ./cmd/kemaolife-mobile/
+python3 ios/scripts/sync-version.py --check
 ```
 
-CI 还校验托盘 PE 的 GUI 子系统（Subsystem=2）与 `packaging/windows/*.ps1` / `*.bat` 的 UTF-8 BOM、CRLF；完整 Android AAR / APK 由 `ci-android.yml` 在 Android 路径变更时构建并跑单测。权威清单见 `.github/workflows/ci.yml` 与 `.github/workflows/ci-android.yml`，发布流程见 [构建与发布](docs/release.md)。
+CI 还校验托盘 PE 的 GUI 子系统（Subsystem=2）与 `packaging/windows/*.ps1` / `*.bat` 的 UTF-8 BOM、CRLF、Linux / macOS 桌面与 iOS 脚本 `shellcheck`；完整 Android AAR / APK 由 `ci-android.yml` 在 Android 路径变更时构建并跑单测；iOS 在 PR CI 中做 `GOOS=ios` 交叉编译检查，完整 IPA 由 `release.yml` 的 `macos` job 构建，本机验证可跑 `./ios/scripts/build-ipa.sh`（须在 macOS 上，见 [ios/README.md](ios/README.md)）。改 `internal/version.Version` 发版前先跑 `python3 ios/scripts/sync-version.py` 同步移动端版本展示。权威清单见 `.github/workflows/ci.yml` 与 `.github/workflows/ci-android.yml`，发布流程见 [构建与发布](docs/release.md)。
 
 任一项失败先修完再提交，不要用 `//nolint`、注释掉检查或 `--no-verify` 绕过。纯文档改动只需执行隐私与占位符相关检查。
 
