@@ -248,7 +248,10 @@
     <string name="field_electricity_password_hint">填写 7–10 栋统一认证密码</string>
     <string name="field_electricity_room">宿舍房间号</string>
     <string name="field_electricity_room_placeholder">例如 7-1001</string>
-    <string name="field_electricity_room_hint">例如 7-1001（格式为楼栋-房间号）</string>
+    <string name="field_electricity_room_hint">例如 7-1001（格式为楼栋-房间号）；链接含 meterId 时可留空自动补全</string>
+    <string name="field_electricity_wechat_id">微信电费凭证</string>
+    <string name="field_electricity_wechat_id_placeholder">粘贴微信电费页面链接</string>
+    <string name="field_electricity_wechat_id_hint">粘贴微信电费页面链接、openId 或 24 位凭证串；链接含 meterId 时自动补全房间号，经 Keystore 加密存储</string>
     <string name="alert_balance_threshold_hint_qydkcz">7–10 栋仅支持按剩余电量阈值提醒，低于或等于该值时通知（默认 %1$s 度）</string>
     <string name="notification_channel_electricity_name">电费提醒</string>
     <string name="notification_channel_electricity_desc">宿舍电费低于设定阈值时发送通知</string>

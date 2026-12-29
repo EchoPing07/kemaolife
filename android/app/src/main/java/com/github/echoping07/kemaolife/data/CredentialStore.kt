@@ -137,6 +137,7 @@ class CredentialStore(private val context: Context) {
                     next.electricityPassword.ifBlank { previous.electricityPassword }
                 },
                 electricityRoom = next.electricityRoom.trim(),
+                electricityWechatId = next.electricityWechatId.trim(),
                 eduPassword = next.eduPassword.ifBlank { previous.eduPassword },
                 libraryPassword = if (next.libraryUser.isBlank()) {
                     ""
@@ -155,6 +156,7 @@ class CredentialStore(private val context: Context) {
             .put("electricityStudentId", credentials.electricityStudentId)
             .put("electricityPassword", credentials.electricityPassword)
             .put("electricityRoom", credentials.electricityRoom)
+            .put("electricityWechatId", credentials.electricityWechatId)
             .put("customerCode", credentials.customerCode)
             .put("libraryUser", credentials.libraryUser)
             .put("libraryPassword", credentials.libraryPassword)
@@ -176,6 +178,7 @@ class CredentialStore(private val context: Context) {
             electricityStudentId = obj.optString("electricityStudentId"),
             electricityPassword = obj.optString("electricityPassword"),
             electricityRoom = obj.optString("electricityRoom"),
+            electricityWechatId = obj.optString("electricityWechatId"),
             customerCode = obj.optString("customerCode").ifBlank { Credentials.DEFAULT_CUSTOMER_CODE },
             libraryUser = obj.optString("libraryUser"),
             libraryPassword = obj.optString("libraryPassword"),

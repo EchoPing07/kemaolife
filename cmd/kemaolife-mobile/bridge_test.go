@@ -1539,7 +1539,7 @@ func TestQydkczElectricityReportProbeAndDualStackLog(t *testing.T) {
 	resetRequestLog(t)
 	var srv *httptest.Server
 	var loginHits, queryHits atomic.Int32
-	var gotUser, gotPass, gotRoom string
+	var gotUser, gotPass, gotRoom, gotWechatID string
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/rump_frontend/login/", func(w http.ResponseWriter, r *http.Request) {
@@ -1571,6 +1571,7 @@ func TestQydkczElectricityReportProbeAndDualStackLog(t *testing.T) {
 		}
 		_ = r.ParseForm()
 		gotRoom = r.Form.Get("electricUserUid")
+		gotWechatID = r.Form.Get("wechatUserId")
 		fmt.Fprint(w, `{"code":0,"msg":"ok","data":{"querycode":"1","querymsg":"ok","shengyu":"42.50","zhuangtai":"正常"}}`)
 	})
 	srv = httptest.NewServer(mux)
@@ -1585,6 +1586,7 @@ func TestQydkczElectricityReportProbeAndDualStackLog(t *testing.T) {
 		ElectricityStudentID:    "<电费学号>",
 		ElectricityPassword:     "",
 		ElectricityRoom:         "<楼栋>-<房间>",
+		ElectricityWechatID:     "AAAAAAAAAAAAAAAAAAAAAA==",
 	})
 	sMissingPass.deps.QydkczBaseURL = srv.URL
 	missingEnv := decode(t, Call(`{"op":"electricity.report"}`))
@@ -1604,6 +1606,7 @@ func TestQydkczElectricityReportProbeAndDualStackLog(t *testing.T) {
 		ElectricityStudentID:    "<电费学号>",
 		ElectricityPassword:     "<电费密码>",
 		ElectricityRoom:         "<楼栋>-<房间>",
+		ElectricityWechatID:     "AAAAAAAAAAAAAAAAAAAAAA==",
 	})
 	if s.dualStackDoer == nil || s.deps.DualStackHTTP != s.dualStackDoer {
 		t.Fatalf("Init 必须注入 DualStackHTTP")
@@ -1624,6 +1627,9 @@ func TestQydkczElectricityReportProbeAndDualStackLog(t *testing.T) {
 	}
 	if gotUser != "<电费学号>" || gotPass != "<电费密码>" || gotRoom != "<楼栋>-<房间>" {
 		t.Errorf("凭据/房间号不对: user=%q pass=%q room=%q", gotUser, gotPass, gotRoom)
+	}
+	if gotWechatID != "AAAAAAAAAAAAAAAAAAAAAA==" {
+		t.Errorf("查询应携带 Init 传入的加密 wechatUserId，got %q", gotWechatID)
 	}
 	repData := repEnv["data"].(map[string]any)
 	if repData["usage"] != nil {
@@ -1696,8 +1702,11 @@ func TestInitResetElectricitySession(t *testing.T) {
 	if err := s.deps.Store.Put(app.QydkczSessionKey, []byte(`{"version":1,"ticket":"t1"}`)); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.deps.Store.Put(app.QydkczIdentityKey, []byte(`{"version":1,"wechatUserId":"AAAAAAAAAAAAAAAAAAAAAA=="}`)); err != nil {
+		t.Fatal(err)
+	}
 
-	// 1. 仅 resetElectricitySession=true：清电费会话，保留课表快照。
+	// 1. 仅 resetElectricitySession=true：清电费会话与身份缓存，保留课表快照。
 	onlyElec, _ := json.Marshal(initConfig{CacheDir: dir, ResetElectricitySession: true})
 	if env := decode(t, Init(string(onlyElec))); env["ok"] != true {
 		t.Fatalf("resetElectricitySession Init 失败: %v", env)
@@ -1706,12 +1715,18 @@ func TestInitResetElectricitySession(t *testing.T) {
 	if _, err := s2.deps.Store.Get(app.QydkczSessionKey); !errors.Is(err, core.ErrKeyNotFound) {
 		t.Errorf("resetElectricitySession 应删除 qydkcz_session, got err=%v", err)
 	}
+	if _, err := s2.deps.Store.Get(app.QydkczIdentityKey); !errors.Is(err, core.ErrKeyNotFound) {
+		t.Errorf("resetElectricitySession 应删除 qydkcz_identity, got err=%v", err)
+	}
 	if weekEnv := decode(t, Call(`{"op":"timetable.week","week":1}`)); weekEnv["ok"] != true {
 		t.Errorf("resetElectricitySession 不应删除课表快照: %v", weekEnv)
 	}
 
-	// 2. resetSnapshot=true：同时删除 qydkcz_session。
+	// 2. resetSnapshot=true：同时删除 qydkcz_session 与 qydkcz_identity。
 	if err := s2.deps.Store.Put(app.QydkczSessionKey, []byte(`{"version":1,"ticket":"t2"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s2.deps.Store.Put(app.QydkczIdentityKey, []byte(`{"version":1,"wechatUserId":"BBBBBBBBBBBBBBBBBBBBBB=="}`)); err != nil {
 		t.Fatal(err)
 	}
 	allReset, _ := json.Marshal(initConfig{CacheDir: dir, ResetSnapshot: true})
@@ -1721,6 +1736,9 @@ func TestInitResetElectricitySession(t *testing.T) {
 	s3 := currentSession()
 	if _, err := s3.deps.Store.Get(app.QydkczSessionKey); !errors.Is(err, core.ErrKeyNotFound) {
 		t.Errorf("resetSnapshot 应同步删除 qydkcz_session, got err=%v", err)
+	}
+	if _, err := s3.deps.Store.Get(app.QydkczIdentityKey); !errors.Is(err, core.ErrKeyNotFound) {
+		t.Errorf("resetSnapshot 应同步删除 qydkcz_identity, got err=%v", err)
 	}
 }
 
