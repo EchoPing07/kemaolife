@@ -29,7 +29,7 @@ type Settings struct {
 	// 电费与教务：学号、教务密码与电费双体系配置（docs/windows.md §3.7、docs/contract.md §7.3）。
 	// ElectricityProvider 取 "" / "wanxiao"（1–6 栋 / 11 栋，默认）或 "qydkcz"（7–10 栋）。
 	// ElectricitySeparateAuth 为 false 时继承教务学号与密码；为 true 时使用独立电费学号与密码，绝不混用。
-	// ElectricityPassword 与 ElectricityRoom 经 DPAPI 加密落盘，绝不进日志、通知或错误信息（P1/P2/P5）。
+	// ElectricityPassword、ElectricityRoom 与 ElectricityWechatID 经 DPAPI 加密落盘，绝不进日志、通知或错误信息（P1/P2/P5）。
 	StudentID               string `json:"studentId"`
 	CustomerCode            string `json:"customerCode,omitempty"`
 	ElectricityProvider     string `json:"electricityProvider,omitempty"`
@@ -37,6 +37,7 @@ type Settings struct {
 	ElectricityStudentID    string `json:"electricityStudentId,omitempty"`
 	ElectricityPassword     string `json:"electricityPassword,omitempty"`
 	ElectricityRoom         string `json:"electricityRoom,omitempty"`
+	ElectricityWechatID     string `json:"electricityWechatId,omitempty"`
 
 	// 教务：可选；留空时仍能使用完美校园电费与校园网功能。
 	EduPassword string `json:"eduPassword,omitempty"`
@@ -254,6 +255,7 @@ func (s Settings) ElectricityConfig(defaultCustomerCode string) model.Config {
 		ElectricityProvider:     s.NormalizedElectricityProvider(),
 		ElectricitySeparateAuth: s.ElectricitySeparateAuth,
 		ElectricityRoom:         strings.TrimSpace(s.ElectricityRoom),
+		ElectricityWechatID:     strings.TrimSpace(s.ElectricityWechatID),
 	}
 	if s.ElectricitySeparateAuth {
 		cfg.ElectricityStudentID = strings.TrimSpace(s.ElectricityStudentID)
@@ -264,8 +266,8 @@ func (s Settings) ElectricityConfig(defaultCustomerCode string) model.Config {
 
 // ElectricitySettingsChanges 判断设置变更后是否需要清理 qydkcz 会话或清空内存中的旧电费报告。
 //
-//   - clearSession：楼栋体系、继承开关、独立电费账号/密码、教务账号/密码或房间号任一变更；
-//   - clearReport：切换楼栋、房间号、继承开关，或当前生效的电费学号变更，避免旧楼栋/旧房间数据残留。
+//   - clearSession：楼栋体系、继承开关、独立电费账号/密码、教务账号/密码、房间号或微信电费凭证任一变更；
+//   - clearReport：切换楼栋、房间号、继承开关、微信电费凭证变更，或当前生效的电费学号变更，避免旧数据残留。
 func ElectricitySettingsChanges(prev, next Settings) (clearSession, clearReport bool) {
 	providerChanged := prev.NormalizedElectricityProvider() != next.NormalizedElectricityProvider()
 	separateChanged := prev.ElectricitySeparateAuth != next.ElectricitySeparateAuth
@@ -274,12 +276,13 @@ func ElectricitySettingsChanges(prev, next Settings) (clearSession, clearReport 
 	eduStudentChanged := strings.TrimSpace(prev.StudentID) != strings.TrimSpace(next.StudentID)
 	eduPassChanged := prev.EduPassword != next.EduPassword
 	roomChanged := strings.TrimSpace(prev.ElectricityRoom) != strings.TrimSpace(next.ElectricityRoom)
+	wechatIDChanged := strings.TrimSpace(prev.ElectricityWechatID) != strings.TrimSpace(next.ElectricityWechatID)
 
 	clearSession = providerChanged || separateChanged || elecStudentChanged || elecPassChanged ||
-		eduStudentChanged || eduPassChanged || roomChanged
+		eduStudentChanged || eduPassChanged || roomChanged || wechatIDChanged
 	effectiveStudentChanged := (next.ElectricitySeparateAuth && elecStudentChanged) ||
 		(!next.ElectricitySeparateAuth && eduStudentChanged)
-	clearReport = providerChanged || roomChanged || separateChanged || effectiveStudentChanged
+	clearReport = providerChanged || roomChanged || separateChanged || effectiveStudentChanged || wechatIDChanged
 	return clearSession, clearReport
 }
 

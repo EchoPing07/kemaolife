@@ -947,6 +947,27 @@ func TestHandleElectricitySettingsChangeClearsSessionAndReport(t *testing.T) {
 	base.EduPassword = "<教务密码>"
 	base.ElectricityProvider = model.ElectricityProviderQydkcz
 	base.ElectricityRoom = "<楼栋>-<房间>"
+	base.ElectricityWechatID = "AAAAAAAAAAAAAAAAAAAAAA=="
+
+	t.Run("wechat credential change clears session and identity cache and report", func(t *testing.T) {
+		a, store := seed(t, base)
+		if err := store.Put(app.QydkczIdentityKey, []byte(`{"version":1,"wechatUserId":"AAAAAAAAAAAAAAAAAAAAAA=="}`)); err != nil {
+			t.Fatal(err)
+		}
+		next := base
+		next.ElectricityWechatID = "BBBBBBBBBBBBBBBBBBBBBB=="
+		a.handleElectricitySettingsChange(base, next)
+
+		if _, err := store.Get(app.QydkczSessionKey); err == nil {
+			t.Fatal("变更微信电费凭证应清理 electricity/qydkcz_session")
+		}
+		if _, err := store.Get(app.QydkczIdentityKey); err == nil {
+			t.Fatal("变更微信电费凭证应清理 electricity/qydkcz_identity")
+		}
+		if a.engine.Status().HasReport || a.electricityErr != "" {
+			t.Fatalf("变更微信电费凭证应清空旧电费报告与错误: status=%+v err=%q", a.engine.Status(), a.electricityErr)
+		}
+	})
 
 	t.Run("provider switch clears session and memory report", func(t *testing.T) {
 		a, store := seed(t, base)

@@ -43,6 +43,7 @@ func ToSettingsForm(s Settings) SettingsForm {
 		ElectricitySeparateAuth: s.ElectricitySeparateAuth,
 		ElectricityStudentID:    s.ElectricityStudentID,
 		ElectricityRoom:         s.ElectricityRoom,
+		ElectricityWechatID:     s.ElectricityWechatID,
 		LibraryUser:             s.LibraryUser,
 		CampusUser:              s.CampusUser,
 		CampusFingerprint:       s.CampusFingerprint,
@@ -81,6 +82,7 @@ func ParseSettingsResult(res SettingsResult, base Settings) (Settings, error) {
 		next.ElectricityPassword = ""
 	}
 	next.ElectricityRoom = strings.TrimSpace(res.ElectricityRoom)
+	next.ElectricityWechatID = strings.TrimSpace(res.ElectricityWechatID)
 	// 密码输入留空表示不修改。旧版设置窗口没有教务密码控件，保存时也会
 	// 回传空字符串，因此必须保留 base 中的密码，不能意外清空。
 	if res.EduPassword != "" {
@@ -180,6 +182,7 @@ type SettingsForm struct {
 	ElectricityStudentID    string
 	ElectricityPassword     string
 	ElectricityRoom         string
+	ElectricityWechatID     string `json:"electricityWechatId,omitempty"`
 	EduPassword             string
 	LibraryUser             string
 	LibraryPassword         string
@@ -211,6 +214,7 @@ type SettingsResult struct {
 	ElectricityStudentID    string
 	ElectricityPassword     string
 	ElectricityRoom         string
+	ElectricityWechatID     string `json:"electricityWechatId,omitempty"`
 	EduPassword             string
 	LibraryUser             string
 	LibraryPassword         string

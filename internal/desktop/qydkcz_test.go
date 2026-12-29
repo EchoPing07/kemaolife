@@ -203,6 +203,18 @@ func TestElectricitySettingsChangesAndClearEduAccountData(t *testing.T) {
 		t.Fatalf("仅改教务密码应清会话: cs=%v cr=%v", cs, cr)
 	}
 
+	// 改微信电费凭证：清会话且清报告；仅首尾空白差异不算变更。
+	wx := base
+	wx.ElectricityWechatID = "AAAAAAAAAAAAAAAAAAAAAA=="
+	if cs, cr := desktop.ElectricitySettingsChanges(base, wx); !cs || !cr {
+		t.Fatalf("变更微信电费凭证应清会话与报告: cs=%v cr=%v", cs, cr)
+	}
+	wxSpace := wx
+	wxSpace.ElectricityWechatID = "  AAAAAAAAAAAAAAAAAAAAAA==  "
+	if cs, cr := desktop.ElectricitySettingsChanges(wx, wxSpace); cs || cr {
+		t.Fatalf("微信电费凭证仅首尾空白差异不应清理: cs=%v cr=%v", cs, cr)
+	}
+
 	// ClearEduAccountData 在换学号与改密码时都清理 electricity/qydkcz_session。
 	for _, tc := range []struct {
 		name           string
@@ -220,6 +232,30 @@ func TestElectricitySettingsChangesAndClearEduAccountData(t *testing.T) {
 				t.Fatalf("ClearEduAccountData(%s) 应清理 %s", tc.name, app.QydkczSessionKey)
 			}
 		})
+	}
+}
+
+func TestQydkczWechatIDSettingsMapping(t *testing.T) {
+	base := desktop.DefaultSettings()
+	base.ElectricityProvider = model.ElectricityProviderQydkcz
+	base.ElectricityWechatID = "<旧凭证>"
+
+	res := validSettingsResult()
+	res.ElectricityProvider = model.ElectricityProviderQydkcz
+	res.ElectricityWechatID = "  AAAAAAAAAAAAAAAAAAAAAA==  "
+	next, err := desktop.ParseSettingsResult(res, base)
+	if err != nil {
+		t.Fatalf("ParseSettingsResult: %v", err)
+	}
+	if next.ElectricityWechatID != "AAAAAAAAAAAAAAAAAAAAAA==" {
+		t.Fatalf("ParseSettingsResult 未 trim 透传 ElectricityWechatID: %q", next.ElectricityWechatID)
+	}
+	if form := desktop.ToSettingsForm(next); form.ElectricityWechatID != "AAAAAAAAAAAAAAAAAAAAAA==" {
+		t.Fatalf("ToSettingsForm 未透传 ElectricityWechatID: %q", form.ElectricityWechatID)
+	}
+	cfg := next.ElectricityConfig("3126")
+	if cfg.ElectricityWechatID != "AAAAAAAAAAAAAAAAAAAAAA==" {
+		t.Fatalf("ElectricityConfig 未 trim 透传 ElectricityWechatID: %q", cfg.ElectricityWechatID)
 	}
 }
 
@@ -289,6 +325,7 @@ func TestEngineQydkczPollQueryAlertAndClearReport(t *testing.T) {
 	cur.EduPassword = "<教务密码>"
 	cur.ElectricityProvider = model.ElectricityProviderQydkcz
 	cur.ElectricityRoom = "<楼栋>-<房间>"
+	cur.ElectricityWechatID = "AAAAAAAAAAAAAAAAAAAAAA=="
 	cur.BalanceThreshold = 10
 
 	eng := desktop.NewEngine(app.Deps{
