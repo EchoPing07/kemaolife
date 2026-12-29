@@ -22,16 +22,22 @@ struct OverviewView: View {
                     }
                 }
 
-                Section("今日课程") {
+                Section {
                     todayContent
+                } header: {
+                    ListSectionHeader(title: "今日课程")
                 }
 
-                Section("电费") {
+                Section {
                     electricityContent
+                } header: {
+                    ListSectionHeader(title: "电费")
                 }
 
-                Section("校园网") {
+                Section {
                     campusContent
+                } header: {
+                    ListSectionHeader(title: "校园网")
                 }
             }
             .navigationTitle("速览")
@@ -100,35 +106,49 @@ struct OverviewView: View {
     private var electricityContent: some View {
         if let report = model.electricity {
             let unit = report.status.unit.isEmpty ? "度" : report.status.unit
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(String(format: "%.2f", report.status.balance))
-                        .font(.largeTitle.weight(.semibold))
-                        .monospacedDigit()
-                    Text(unit)
-                        .font(.headline)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    if !report.status.meterStatus.isEmpty {
-                        Text(report.status.meterStatus)
-                            .font(.caption)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(String(format: "%.2f", report.status.balance))
+                                .font(.largeTitle.weight(.semibold))
+                                .monospacedDigit()
+                            Text(unit)
+                                .font(.headline)
+                                .foregroundStyle(.secondary)
+                        }
+                        Text("剩余电量")
+                            .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
+                    Spacer(minLength: 8)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        if let days = report.status.estimatedDays, !report.status.isQydkcz {
+                            Text("\(days)")
+                                .font(.title.weight(.semibold))
+                                .monospacedDigit()
+                            Text("可用天数")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        if !report.status.meterStatus.isEmpty {
+                            Text(report.status.meterStatus)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
-                Text("剩余电量")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
 
                 if !report.status.isQydkcz {
-                    HStack(spacing: 16) {
-                        if let days = report.status.estimatedDays {
-                            MetricTile(value: "\(days)", label: "可用天数")
-                        }
+                    HStack(spacing: 12) {
                         if let month = report.monthUse {
                             MetricTile(value: String(format: "%.2f", month), label: "本月已用")
                         }
                         if let todayUse = report.status.todayUse {
                             MetricTile(value: String(format: "%.2f", todayUse), label: "今日已用")
+                        }
+                        if let dailyAvg = report.status.dailyAvg {
+                            MetricTile(value: String(format: "%.2f", dailyAvg), label: "日均用电")
                         }
                     }
                     ElectricityBars(days: report.usageDays, todayUse: report.status.todayUse, selected: $selectedUsage)
@@ -157,52 +177,56 @@ struct OverviewView: View {
 
     @ViewBuilder
     private var campusContent: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(campusText)
-                    .font(.title3.weight(.semibold))
-                if !model.campus.checkedAt.isEmpty {
-                    Text("探测于 \(IOSFormat.shortStamp(model.campus.checkedAt))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else if Preferences.shared.wifiOnlyCampus {
-                    Text("仅在 Wi-Fi 下探测")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(campusText)
+                        .font(.title3.weight(.semibold))
+                    if !model.campus.checkedAt.isEmpty {
+                        Text("探测于 \(IOSFormat.shortStamp(model.campus.checkedAt))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if Preferences.shared.wifiOnlyCampus {
+                        Text("仅在 Wi-Fi 下探测")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                if model.campusHasDetails {
+                    Button("详情") { showCampusDetail = true }
                 }
             }
-            Spacer()
-            if model.campusHasDetails {
-                Button("详情") { showCampusDetail = true }
-            }
-        }
 
-        if model.campus.state != "offline" {
-            HStack(spacing: 12) {
+            if model.campus.state != "offline" {
                 if #available(iOS 26, *) {
-                    GlassEffectContainer(spacing: 12) {
-                        campusActions
+                    GlassEffectContainer(spacing: 10) {
+                        HStack(spacing: 10) {
+                            campusActions
+                        }
                     }
                 } else {
-                    campusActions
+                    HStack(spacing: 10) {
+                        campusActions
+                    }
                 }
             }
-            .padding(.vertical, 4)
         }
+        .padding(.vertical, 4)
     }
 
     @ViewBuilder
     private var campusActions: some View {
         if model.campus.state == "unauth" {
-            GlassActionButton(title: "登录", prominent: true) {
+            GlassActionButton(title: "登录", prominent: true, fillsWidth: true) {
                 Task { await model.campusAction("campusnet.login") }
             }
         } else {
-            GlassActionButton(title: "下线", prominent: true) {
+            GlassActionButton(title: "下线", prominent: true, fillsWidth: true) {
                 Task { await model.campusAction("campusnet.logout") }
             }
         }
-        GlassActionButton(title: "重登") {
+        GlassActionButton(title: "重登", fillsWidth: true) {
             Task { await model.campusAction("campusnet.relogin") }
         }
     }
@@ -296,17 +320,16 @@ struct ElectricityBars: View {
     var body: some View {
         let items = Array(days.suffix(14))
         let maxUse = max(items.map(\.use).max() ?? 1, todayUse ?? 0, 0.1)
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .bottom, spacing: 6) {
-                ForEach(items) { day in
-                    bar(day: day, maxUse: maxUse, tint: Color.accentColor.opacity(selected?.id == day.id ? 1 : 0.75), label: String(day.date.suffix(2)))
-                }
-                if let todayUse {
-                    let today = DayUsage(date: "今日", use: todayUse)
-                    bar(day: today, maxUse: maxUse, tint: Color.orange, label: "今日")
-                }
+        HStack(alignment: .bottom, spacing: 4) {
+            ForEach(items) { day in
+                bar(day: day, maxUse: maxUse, tint: Color.accentColor.opacity(selected?.id == day.id ? 1 : 0.75), label: String(day.date.suffix(2)))
+            }
+            if let todayUse {
+                let today = DayUsage(date: "今日", use: todayUse)
+                bar(day: today, maxUse: maxUse, tint: Color.orange, label: "今日")
             }
         }
+        .frame(maxWidth: .infinity)
         .frame(height: 108)
         .onAppear {
             if selected == nil {
@@ -326,11 +349,15 @@ struct ElectricityBars: View {
             VStack(spacing: 4) {
                 Capsule()
                     .fill(tint)
-                    .frame(width: 10, height: max(6, CGFloat(day.use / maxUse) * 72))
+                    .frame(maxWidth: 12)
+                    .frame(height: max(6, CGFloat(day.use / maxUse) * 72))
                 Text(label)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(day.date) 用电 \(String(format: "%.2f", day.use)) 度")

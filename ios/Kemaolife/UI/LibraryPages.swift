@@ -119,7 +119,7 @@ struct LibraryShelvesView: View {
             } else {
                 List {
                     ForEach(model.libraryShelves) { shelf in
-                        Section("\(shelf.name) · \(shelf.bookCount)") {
+                        Section {
                             if shelf.items.isEmpty {
                                 Text("这个书架还是空的")
                                     .foregroundStyle(.secondary)
@@ -135,6 +135,8 @@ struct LibraryShelvesView: View {
                                     }
                                 }
                             }
+                        } header: {
+                            ListSectionHeader(title: "\(shelf.name) · \(shelf.bookCount)")
                         }
                     }
                 }

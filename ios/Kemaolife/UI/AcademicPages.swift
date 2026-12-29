@@ -55,7 +55,7 @@ struct GradesView: View {
                     }
 
                     ForEach(visibleSummaries(grades)) { summary in
-                        Section("\(summary.term) · \(summary.courseCount) 门 · \(String(format: "%.1f", summary.credits)) 学分") {
+                        Section {
                             ForEach(grades.items.filter { $0.term == summary.term }) { item in
                                 Button {
                                     selected = item
@@ -78,6 +78,8 @@ struct GradesView: View {
                                     }
                                 }
                             }
+                        } header: {
+                            ListSectionHeader(title: "\(summary.term) · \(summary.courseCount) 门 · \(String(format: "%.1f", summary.credits)) 学分")
                         }
                     }
                 }
@@ -152,7 +154,7 @@ struct ClassroomView: View {
                 }
             } else {
                 List {
-                    Section("筛选") {
+                    Section {
                         Picker("校区", selection: $campusId) {
                             ForEach(model.classroomMetaCampuses) { Text($0.name).tag($0.id) }
                         }
@@ -170,10 +172,12 @@ struct ClassroomView: View {
                         Picker("星期", selection: $weekday) {
                             ForEach(1...7, id: \.self) { Text(weekdayNames[$0 - 1]).tag($0) }
                         }
+                    } header: {
+                        ListSectionHeader(title: "筛选")
                     }
 
                     if !model.classroomSlots.isEmpty {
-                        Section("节次") {
+                        Section {
                             ForEach(model.classroomSlots) { slot in
                                 Toggle(isOn: Binding(
                                     get: { selectedSlots.contains(slot.code) },
@@ -189,6 +193,8 @@ struct ClassroomView: View {
                                     }
                                 }
                             }
+                        } header: {
+                            ListSectionHeader(title: "节次")
                         }
                     }
 
@@ -226,7 +232,7 @@ struct ClassroomView: View {
                     }
 
                     if didQuery, model.classroomError.isEmpty {
-                        Section(model.classroomSummary.isEmpty ? "查询结果" : model.classroomSummary) {
+                        Section {
                             if model.classroomItems.isEmpty {
                                 Text("该时段暂无空闲教室")
                                     .foregroundStyle(.secondary)
@@ -240,6 +246,8 @@ struct ClassroomView: View {
                                     }
                                 }
                             }
+                        } header: {
+                            ListSectionHeader(title: model.classroomSummary.isEmpty ? "查询结果" : model.classroomSummary)
                         }
                     }
                 }
@@ -291,7 +299,7 @@ struct TenSkillsView: View {
                 }
             } else {
                 List {
-                    Section("汇总") {
+                    Section {
                         Text(model.tenSkillsSummary)
                             .font(.headline)
                         if !model.tenSkillsWarning.isEmpty {
@@ -299,9 +307,11 @@ struct TenSkillsView: View {
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
+                    } header: {
+                        ListSectionHeader(title: "汇总")
                     }
                     if !model.tenSkillsModules.isEmpty {
-                        Section("模块") {
+                        Section {
                             ForEach(model.tenSkillsModules) { item in
                                 VStack(alignment: .leading, spacing: 6) {
                                     HStack {
@@ -317,6 +327,8 @@ struct TenSkillsView: View {
                                 }
                                 .padding(.vertical, 2)
                             }
+                        } header: {
+                            ListSectionHeader(title: "模块")
                         }
                     }
                     Section {
@@ -328,7 +340,7 @@ struct TenSkillsView: View {
                         .pickerStyle(.segmented)
                         .onChange(of: kind) { _, _ in Task { await model.loadTenSkills(module: "", kind: kind) } }
                     }
-                    Section("明细") {
+                    Section {
                         if model.tenSkillsItems.isEmpty {
                             Text("没有符合筛选的记录")
                                 .foregroundStyle(.secondary)
@@ -346,6 +358,8 @@ struct TenSkillsView: View {
                                 }
                             }
                         }
+                    } header: {
+                        ListSectionHeader(title: "明细")
                     }
                 }
             }

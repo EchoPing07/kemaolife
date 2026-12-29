@@ -7,7 +7,7 @@ struct ServicesView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("教务") {
+                Section {
                     NavigationLink {
                         GradesView()
                     } label: {
@@ -23,8 +23,10 @@ struct ServicesView: View {
                     } label: {
                         ServiceRow(title: "十项全能", subtitle: tenSkillsSubtitle, systemImage: "trophy")
                     }
+                } header: {
+                    ListSectionHeader(title: "教务")
                 }
-                Section("图书馆") {
+                Section {
                     NavigationLink {
                         LibrarySearchView()
                     } label: {
@@ -40,8 +42,10 @@ struct ServicesView: View {
                     } label: {
                         ServiceRow(title: "个人书架", subtitle: shelvesSubtitle, systemImage: "bookmark")
                     }
+                } header: {
+                    ListSectionHeader(title: "图书馆")
                 }
-                Section("快递取件") {
+                Section {
                     Button {
                         PickupOpener.openTaobao()
                     } label: {
@@ -54,8 +58,10 @@ struct ServicesView: View {
                         pickupRow(title: "拼多多身份码", subtitle: "打开拼多多取件页")
                     }
                     .foregroundStyle(.primary)
+                } header: {
+                    ListSectionHeader(title: "快递取件")
                 }
-                Section("NFC") {
+                Section {
                     NavigationLink {
                         NfcListView()
                     } label: {
@@ -65,6 +71,8 @@ struct ServicesView: View {
                             systemImage: "wave.3.right"
                         )
                     }
+                } header: {
+                    ListSectionHeader(title: "NFC")
                 }
             }
             .navigationTitle("服务")

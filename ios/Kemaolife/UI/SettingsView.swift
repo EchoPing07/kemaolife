@@ -8,7 +8,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("账号与服务") {
+                Section {
                     NavigationLink {
                         EducationSettingsView()
                     } label: {
@@ -29,17 +29,19 @@ struct SettingsView: View {
                     } label: {
                         ServiceRow(title: "校园网", subtitle: campusStatus, systemImage: "wifi")
                     }
+                } header: {
+                    ListSectionHeader(title: "账号与服务")
                 }
-                Section("颜色模式") {
+                Section {
                     Picker("颜色模式", selection: $colorModeRaw) {
                         Text("系统").tag(ColorMode.system.rawValue)
                         Text("浅色").tag(ColorMode.light.rawValue)
                         Text("深色").tag(ColorMode.dark.rawValue)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                } header: {
+                    ListSectionHeader(title: "个性化")
                 }
-                Section("关于与支持") {
+                Section {
                     NavigationLink {
                         AboutView()
                     } label: {
@@ -58,6 +60,8 @@ struct SettingsView: View {
                         ServiceRow(title: "分享", subtitle: "分享官网与项目地址", systemImage: "square.and.arrow.up")
                     }
                     .foregroundStyle(.primary)
+                } header: {
+                    ListSectionHeader(title: "关于与支持")
                 }
             }
             .navigationTitle("设置")
@@ -108,28 +112,34 @@ struct EducationSettingsView: View {
 
     var body: some View {
         Form {
-            Section("账号") {
+            Section {
                 TextField("学号", text: $studentId)
                     .textInputAutocapitalization(.never)
                     .keyboardType(.asciiCapable)
                 SecureField(model.credentials.eduPassword.isEmpty ? "教务密码" : "留空则保持原密码", text: $password)
+            } header: {
+                ListSectionHeader(title: "账号")
             }
-            Section("课表显示") {
+            Section {
                 Toggle("课室显示优化", isOn: Binding(get: { Preferences.shared.optimizeLocation }, set: { Preferences.shared.optimizeLocation = $0 }))
                 Toggle("课室前显示 @", isOn: Binding(get: { Preferences.shared.prefixAt }, set: { Preferences.shared.prefixAt = $0 }))
                 Toggle("过长隐藏", isOn: Binding(get: { Preferences.shared.hideOverflow }, set: { Preferences.shared.hideOverflow = $0 }))
                 Toggle("导出优化课室", isOn: Binding(get: { Preferences.shared.exportOptimizeLocation }, set: { Preferences.shared.exportOptimizeLocation = $0 }))
+            } header: {
+                ListSectionHeader(title: "课表显示")
             }
             Section {
                 Stepper("最小查询间隔 \(interval) 分钟", value: $interval, in: 1...1440)
             } header: {
-                Text("高级")
+                ListSectionHeader(title: "高级")
             } footer: {
                 Text("课表、成绩和十项全能共用这个间隔。开关会立即生效，账号需要保存。")
             }
             if !probe.isEmpty {
-                Section("测试结果") {
+                Section {
                     Text(probe).font(.footnote)
+                } header: {
+                    ListSectionHeader(title: "测试结果")
                 }
             }
         }
@@ -183,13 +193,15 @@ struct ElectricitySettingsView: View {
 
     var body: some View {
         Form {
-            Section("楼栋") {
+            Section {
                 Picker("楼栋", selection: $provider) {
                     Text("1–6 栋 / 11 栋").tag("wanxiao")
                     Text("7–10 栋").tag("qydkcz")
                 }
+            } header: {
+                ListSectionHeader(title: "楼栋")
             }
-            Section("账号") {
+            Section {
                 Toggle("继承教务账号与密码", isOn: $inherit)
                 if inherit {
                     LabeledContent("当前学号", value: model.credentials.studentId.isEmpty ? "尚未填写教务学号" : model.credentials.studentId)
@@ -204,8 +216,10 @@ struct ElectricitySettingsView: View {
                 if provider == "qydkcz" {
                     TextField("房间号，如 7-1001", text: $room)
                 }
+            } header: {
+                ListSectionHeader(title: "账号")
             }
-            Section("通知") {
+            Section {
                 Toggle("低电费提醒", isOn: $alertEnabled)
                 if alertEnabled {
                     Picker("提醒方式", selection: $alertMode) {
@@ -220,8 +234,10 @@ struct ElectricitySettingsView: View {
                         Stepper("剩余电量 ≤ \(String(format: "%.0f", balanceThreshold)) 度", value: $balanceThreshold, in: 1...100)
                     }
                 }
+            } header: {
+                ListSectionHeader(title: "通知")
             }
-            Section("高级") {
+            Section {
                 if provider == "wanxiao" {
                     HStack {
                         Text("学校代码")
@@ -233,10 +249,14 @@ struct ElectricitySettingsView: View {
                     }
                 }
                 Stepper("最小查询间隔 \(interval) 分钟", value: $interval, in: 1...1440)
+            } header: {
+                ListSectionHeader(title: "高级")
             }
             if !probe.isEmpty {
-                Section("测试结果") {
+                Section {
                     Text(probe).font(.footnote)
+                } header: {
+                    ListSectionHeader(title: "测试结果")
                 }
             }
         }
@@ -306,16 +326,20 @@ struct LibrarySettingsView: View {
                     .textInputAutocapitalization(.never)
                 SecureField(model.credentials.libraryPassword.isEmpty ? "图书馆密码" : "留空则保持原密码", text: $password)
             } header: {
-                Text("账号")
+                ListSectionHeader(title: "账号")
             } footer: {
                 Text("一般为学号，初始密码通常为身份证后 6 位。")
             }
-            Section("高级") {
+            Section {
                 Stepper("最小查询间隔 \(interval) 分钟", value: $interval, in: 1...1440)
+            } header: {
+                ListSectionHeader(title: "高级")
             }
             if !probe.isEmpty {
-                Section("测试结果") {
+                Section {
                     Text(probe).font(.footnote)
+                } header: {
+                    ListSectionHeader(title: "测试结果")
                 }
             }
         }
@@ -361,12 +385,14 @@ struct CampusSettingsView: View {
 
     var body: some View {
         Form {
-            Section("账号") {
+            Section {
                 TextField("校园网账号", text: $user)
                     .textInputAutocapitalization(.never)
                 SecureField(model.credentials.campusPassword.isEmpty ? "校园网密码" : "留空则保持原密码", text: $password)
                 TextField("指纹（选填）", text: $fingerprint)
                     .textInputAutocapitalization(.never)
+            } header: {
+                ListSectionHeader(title: "账号")
             }
             Section {
                 Toggle("仅在 Wi-Fi 下探测", isOn: Binding(get: { Preferences.shared.wifiOnlyCampus }, set: { Preferences.shared.wifiOnlyCampus = $0 }))
@@ -374,8 +400,10 @@ struct CampusSettingsView: View {
                 Text("打开后，非 Wi-Fi 环境不会探测、登录或下线。这个开关会立即生效。")
             }
             if !probe.isEmpty {
-                Section("测试结果") {
+                Section {
                     Text(probe).font(.footnote)
+                } header: {
+                    ListSectionHeader(title: "测试结果")
                 }
             }
         }
@@ -483,7 +511,7 @@ struct LogsView: View {
                         .foregroundStyle(.secondary)
                 }
             } else {
-                Section("最近请求") {
+                Section {
                     ForEach(model.logs) { item in
                         VStack(alignment: .leading, spacing: 4) {
                             Text("\(item.method)  \(item.status)")
@@ -497,6 +525,8 @@ struct LogsView: View {
                         }
                         .padding(.vertical, 2)
                     }
+                } header: {
+                    ListSectionHeader(title: "最近请求")
                 }
             }
         }

@@ -44,25 +44,44 @@ struct SettingsJumpButton: View {
 struct GlassActionButton: View {
     var title: String
     var prominent: Bool = false
+    var fillsWidth: Bool = false
     var role: ButtonRole? = nil
     var action: () -> Void
 
     var body: some View {
-        if #available(iOS 26, *) {
-            if prominent {
-                Button(title, role: role, action: action)
-                    .buttonStyle(.glassProminent)
+        Group {
+            if #available(iOS 26, *) {
+                if prominent {
+                    actionButton
+                        .buttonStyle(.glassProminent)
+                } else {
+                    actionButton
+                        .buttonStyle(.glass)
+                }
+            } else if prominent {
+                actionButton
+                    .buttonStyle(.borderedProminent)
             } else {
-                Button(title, role: role, action: action)
-                    .buttonStyle(.glass)
+                actionButton
+                    .buttonStyle(.bordered)
             }
-        } else if prominent {
-            Button(title, role: role, action: action)
-                .buttonStyle(.borderedProminent)
-        } else {
-            Button(title, role: role, action: action)
-                .buttonStyle(.bordered)
         }
+    }
+
+    private var actionButton: some View {
+        Button(role: role, action: action) {
+            Text(title)
+                .frame(maxWidth: fillsWidth ? .infinity : nil)
+        }
+    }
+}
+
+struct ListSectionHeader: View {
+    var title: String
+
+    var body: some View {
+        Text(title)
+            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 6, trailing: 0))
     }
 }
 
