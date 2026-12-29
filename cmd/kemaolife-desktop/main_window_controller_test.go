@@ -962,13 +962,13 @@ func TestHandleElectricitySettingsChangeClearsSessionAndReport(t *testing.T) {
 		a.handleElectricitySettingsChange(base, next)
 
 		if _, err := store.Get(app.QydkczSessionKey); err == nil {
-			t.Fatal("变更微信电费凭证应清理 electricity/qydkcz_session")
+			t.Fatal("变更微信 OpenID应清理 electricity/qydkcz_session")
 		}
 		if _, err := store.Get(app.QydkczIdentityKey); err == nil {
-			t.Fatal("变更微信电费凭证应清理 electricity/qydkcz_identity")
+			t.Fatal("变更微信 OpenID应清理 electricity/qydkcz_identity")
 		}
 		if a.engine.Status().HasReport || a.electricityErr != "" {
-			t.Fatalf("变更微信电费凭证应清空旧电费报告与错误: status=%+v err=%q", a.engine.Status(), a.electricityErr)
+			t.Fatalf("变更微信 OpenID应清空旧电费报告与错误: status=%+v err=%q", a.engine.Status(), a.electricityErr)
 		}
 	})
 

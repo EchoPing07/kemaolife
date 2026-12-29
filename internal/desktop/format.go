@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/EchoPing07/kemaolife/internal/core/alert"
+	"github.com/EchoPing07/kemaolife/internal/core/electricity"
 	"github.com/EchoPing07/kemaolife/internal/core/model"
 )
 
@@ -82,7 +83,16 @@ func ParseSettingsResult(res SettingsResult, base Settings) (Settings, error) {
 		next.ElectricityPassword = ""
 	}
 	next.ElectricityRoom = strings.TrimSpace(res.ElectricityRoom)
-	next.ElectricityOpenID = strings.TrimSpace(res.ElectricityOpenID)
+	// 持久化只存干净的 openId；链接带 meterId 时以链接中的房间号覆盖表单值。
+	openID, meterID := electricity.ParseOpenIDInput(res.ElectricityOpenID)
+	if openID == "" && (strings.HasPrefix(strings.TrimSpace(res.ElectricityOpenID), "http://") ||
+		strings.HasPrefix(strings.TrimSpace(res.ElectricityOpenID), "https://")) {
+		return base, model.NewError(model.CodeInvalidArgument, "未能从链接中提取 OpenID，请确认粘贴的是微信电费页面链接")
+	}
+	next.ElectricityOpenID = openID
+	if meterID != "" {
+		next.ElectricityRoom = meterID
+	}
 	// 密码输入留空表示不修改。旧版设置窗口没有教务密码控件，保存时也会
 	// 回传空字符串，因此必须保留 base 中的密码，不能意外清空。
 	if res.EduPassword != "" {

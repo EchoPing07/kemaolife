@@ -203,16 +203,16 @@ func TestElectricitySettingsChangesAndClearEduAccountData(t *testing.T) {
 		t.Fatalf("仅改教务密码应清会话: cs=%v cr=%v", cs, cr)
 	}
 
-	// 改微信电费凭证：清会话且清报告；仅首尾空白差异不算变更。
+	// 改微信 OpenID：清会话（clearSession=true）且清报告；仅首尾空白差异不算变更。
 	wx := base
 	wx.ElectricityOpenID = "fake-open-id"
 	if cs, cr := desktop.ElectricitySettingsChanges(base, wx); !cs || !cr {
-		t.Fatalf("变更微信电费凭证应清会话与报告: cs=%v cr=%v", cs, cr)
+		t.Fatalf("变更微信 OpenID 应清会话与报告: cs=%v cr=%v", cs, cr)
 	}
 	wxSpace := wx
 	wxSpace.ElectricityOpenID = "  fake-open-id  "
 	if cs, cr := desktop.ElectricitySettingsChanges(wx, wxSpace); cs || cr {
-		t.Fatalf("微信电费凭证仅首尾空白差异不应清理: cs=%v cr=%v", cs, cr)
+		t.Fatalf("微信 OpenID 仅首尾空白差异不应清理: cs=%v cr=%v", cs, cr)
 	}
 
 	// ClearEduAccountData 在换学号与改密码时都清理 electricity/qydkcz_session。
@@ -235,27 +235,88 @@ func TestElectricitySettingsChangesAndClearEduAccountData(t *testing.T) {
 	}
 }
 
-func TestQydkczWechatIDSettingsMapping(t *testing.T) {
+func TestQydkczOpenIDSettingsMapping(t *testing.T) {
 	base := desktop.DefaultSettings()
 	base.ElectricityProvider = model.ElectricityProviderQydkcz
-	base.ElectricityOpenID = "<旧凭证>"
+	base.ElectricityRoom = "7-1001"
+	base.ElectricityOpenID = "oid-old"
 
+	// 纯 openId 去空白保存，并保留表单里的房间号。
 	res := validSettingsResult()
 	res.ElectricityProvider = model.ElectricityProviderQydkcz
+	res.ElectricityRoom = " <楼栋>-<房间> "
 	res.ElectricityOpenID = "  fake-open-id  "
 	next, err := desktop.ParseSettingsResult(res, base)
 	if err != nil {
 		t.Fatalf("ParseSettingsResult: %v", err)
 	}
 	if next.ElectricityOpenID != "fake-open-id" {
-		t.Fatalf("ParseSettingsResult 未 trim 透传 ElectricityOpenID: %q", next.ElectricityOpenID)
+		t.Fatalf("ParseSettingsResult 未归一化 ElectricityOpenID: %q", next.ElectricityOpenID)
+	}
+	if next.ElectricityRoom != "<楼栋>-<房间>" {
+		t.Fatalf("纯 openId 不应覆盖房间号: %q", next.ElectricityRoom)
 	}
 	if form := desktop.ToSettingsForm(next); form.ElectricityOpenID != "fake-open-id" {
 		t.Fatalf("ToSettingsForm 未透传 ElectricityOpenID: %q", form.ElectricityOpenID)
 	}
 	cfg := next.ElectricityConfig("3126")
 	if cfg.ElectricityOpenID != "fake-open-id" {
-		t.Fatalf("ElectricityConfig 未 trim 透传 ElectricityOpenID: %q", cfg.ElectricityOpenID)
+		t.Fatalf("ElectricityConfig 未透传 ElectricityOpenID: %q", cfg.ElectricityOpenID)
+	}
+
+	// 完整链接提取纯 openId，并用链接里的 meterId 覆盖旧房间号。
+	resLink := validSettingsResult()
+	resLink.ElectricityProvider = model.ElectricityProviderQydkcz
+	resLink.ElectricityRoom = "7-1001"
+	resLink.ElectricityOpenID = "http://qydkcz.gdkm.edu.cn/electricmeter/pages/meterlist/meterquery?wechatUserOpenid=oid-abc&meterId=8-205"
+	linked, err := desktop.ParseSettingsResult(resLink, base)
+	if err != nil {
+		t.Fatalf("ParseSettingsResult link: %v", err)
+	}
+	if linked.ElectricityOpenID != "oid-abc" || linked.ElectricityRoom != "8-205" {
+		t.Fatalf("链接提取结果异常: openID=%q room=%q", linked.ElectricityOpenID, linked.ElectricityRoom)
+	}
+
+	// 传纯 openId（不同值）时保留表单中的旧房间号。
+	resPure := validSettingsResult()
+	resPure.ElectricityProvider = model.ElectricityProviderQydkcz
+	resPure.ElectricityRoom = base.ElectricityRoom
+	resPure.ElectricityOpenID = "oid-xyz"
+	pure, err := desktop.ParseSettingsResult(resPure, base)
+	if err != nil {
+		t.Fatalf("ParseSettingsResult pure: %v", err)
+	}
+	if pure.ElectricityOpenID != "oid-xyz" || pure.ElectricityRoom != "7-1001" {
+		t.Fatalf("纯 openId 保存结果异常: openID=%q room=%q", pure.ElectricityOpenID, pure.ElectricityRoom)
+	}
+
+	// 空字符串显式清空 OpenID。
+	resEmpty := validSettingsResult()
+	resEmpty.ElectricityProvider = model.ElectricityProviderQydkcz
+	resEmpty.ElectricityOpenID = "  "
+	cleared, err := desktop.ParseSettingsResult(resEmpty, base)
+	if err != nil {
+		t.Fatalf("ParseSettingsResult empty: %v", err)
+	}
+	if cleared.ElectricityOpenID != "" {
+		t.Fatalf("空输入应清空 OpenID: %q", cleared.ElectricityOpenID)
+	}
+
+	// 无 openId 参数的 http(s) 链接报参数错误 2001，且不污染 base。
+	for _, bad := range []string{
+		"http://qydkcz.gdkm.edu.cn/electricmeter/pages/meterlist/meterquery?meterId=8-205",
+		"https://example.com/page",
+	} {
+		resBad := validSettingsResult()
+		resBad.ElectricityProvider = model.ElectricityProviderQydkcz
+		resBad.ElectricityOpenID = bad
+		got, err := desktop.ParseSettingsResult(resBad, base)
+		if model.CodeOf(err) != model.CodeInvalidArgument {
+			t.Fatalf("无效链接 %q 错误码 = %v (%v), want 2001", bad, model.CodeOf(err), err)
+		}
+		if got != base {
+			t.Fatalf("校验失败不应修改设置: %+v", got)
+		}
 	}
 }
 

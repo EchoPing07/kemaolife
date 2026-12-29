@@ -266,8 +266,8 @@ func (s Settings) ElectricityConfig(defaultCustomerCode string) model.Config {
 
 // ElectricitySettingsChanges 判断设置变更后是否需要清理 qydkcz 会话或清空内存中的旧电费报告。
 //
-//   - clearSession：楼栋体系、继承开关、独立电费账号/密码、教务账号/密码、房间号或微信电费凭证任一变更；
-//   - clearReport：切换楼栋、房间号、继承开关、微信电费凭证变更，或当前生效的电费学号变更，避免旧数据残留。
+//   - clearSession：楼栋体系、继承开关、独立电费账号/密码、教务账号/密码、房间号或微信 OpenID 任一变更；
+//   - clearReport：切换楼栋、房间号、继承开关、微信 OpenID 变更，或当前生效的电费学号变更，避免旧数据残留。
 func ElectricitySettingsChanges(prev, next Settings) (clearSession, clearReport bool) {
 	providerChanged := prev.NormalizedElectricityProvider() != next.NormalizedElectricityProvider()
 	separateChanged := prev.ElectricitySeparateAuth != next.ElectricitySeparateAuth

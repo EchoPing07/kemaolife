@@ -192,8 +192,8 @@ func (w *mainWindow) paintSettings(c *myui.Context) {
 							}
 
 							if isQydkcz {
-								w.settingsTextField(c, "electricity-room", "房间号", "7–10 栋宿舍房间号（格式 <楼栋>-<房间>），本地加密存储；链接含 meterId 时可留空自动补全", &w.settings.ElectricityRoom, "例如 7-1001", false, false)
-								w.settingsTextField(c, "electricity-wechat-id", "微信电费凭证", "粘贴微信电费页面链接、openId 或 24 位凭证串（本地 DPAPI 加密存储，链接含 meterId 时可自动补全房间号）", &w.settings.ElectricityOpenID, "粘贴微信电费页面链接", false, false)
+								w.settingsTextField(c, "electricity-room", "宿舍房间号", "7–10 栋宿舍房间号（格式：楼栋-房间，如 7-1001）", &w.settings.ElectricityRoom, "例如 7-1001", false, false)
+								w.settingsTextField(c, "electricity-open-id", "微信 OpenID", "微信电费页右上角「复制链接」粘贴即可，自动填入房间号", &w.settings.ElectricityOpenID, "粘贴链接或 OpenID", false, false)
 							} else {
 								w.settingsTextField(c, "customer-code", "学校代码", "留空使用内置默认 3126（仅 1–6 栋 / 11 栋完美校园使用）", &w.settings.CustomerCode, "默认 3126", false, true)
 							}

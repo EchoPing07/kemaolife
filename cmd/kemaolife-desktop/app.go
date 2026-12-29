@@ -213,7 +213,7 @@ func (a *desktopApp) handleEduAccountChange(previous, next desktop.Settings) {
 	}
 }
 
-// handleElectricitySettingsChange 在电费楼栋、继承开关、电费/教务凭据、房间号或微信电费凭证变更时
+// handleElectricitySettingsChange 在电费楼栋、继承开关、电费/教务凭据、房间号或微信 OpenID 变更时
 // 清理旧 qydkcz 会话，并在切换楼栋/房间号等场景清空内存中的旧电费报告，避免数据残留。
 func (a *desktopApp) handleElectricitySettingsChange(previous, next desktop.Settings) {
 	clearSession, clearReport := desktop.ElectricitySettingsChanges(previous, next)
