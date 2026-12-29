@@ -34,9 +34,9 @@ struct SettingsView: View {
                 }
                 Section {
                     Picker(selection: $colorModeRaw) {
-                        Label("系统", systemImage: "circle.lefthalf.filled").tag(ColorMode.system.rawValue)
-                        Label("浅色", systemImage: "sun.max.fill").tag(ColorMode.light.rawValue)
-                        Label("深色", systemImage: "moon.fill").tag(ColorMode.dark.rawValue)
+                        Text("系统").tag(ColorMode.system.rawValue)
+                        Text("浅色").tag(ColorMode.light.rawValue)
+                        Text("深色").tag(ColorMode.dark.rawValue)
                     } label: {
                         Label("颜色模式", systemImage: colorModeIcon)
                     }

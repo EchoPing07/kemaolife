@@ -123,17 +123,18 @@ struct OverviewView: View {
                     }
                     Spacer(minLength: 8)
                     VStack(alignment: .trailing, spacing: 4) {
-                        if let days = report.status.estimatedDays, !report.status.isQydkcz {
+                        if report.status.isQydkcz {
+                            if !report.status.meterStatus.isEmpty {
+                                Text(report.status.meterStatus)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                        } else if let days = report.status.estimatedDays {
                             Text("\(days)")
                                 .font(.title.weight(.semibold))
                                 .monospacedDigit()
                             Text("可用天数")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        if !report.status.meterStatus.isEmpty {
-                            Text(report.status.meterStatus)
-                                .font(.caption.weight(.semibold))
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -152,17 +153,20 @@ struct OverviewView: View {
                         }
                     }
                     ElectricityBars(days: report.usageDays, todayUse: report.status.todayUse, selected: $selectedUsage)
-                    if let selectedUsage {
-                        Text("\(selectedUsage.date) 用了 \(String(format: "%.2f", selectedUsage.use)) 度")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
                 }
 
-                if !report.status.collectedAt.isEmpty {
-                    Text(report.status.isQydkcz ? "查询于 \(IOSFormat.shortStamp(report.status.collectedAt))" : "数据截至 \(IOSFormat.shortStamp(report.status.collectedAt))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                if selectedUsage != nil || !report.status.collectedAt.isEmpty {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        if let selectedUsage, !report.status.isQydkcz {
+                            Text(usageCaption(selectedUsage))
+                        }
+                        Spacer(minLength: 8)
+                        if !report.status.collectedAt.isEmpty {
+                            Text(report.status.isQydkcz ? "查询于 \(IOSFormat.shortStamp(report.status.collectedAt))" : "数据截至 \(IOSFormat.shortStamp(report.status.collectedAt))")
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
             }
             .padding(.vertical, 4)
@@ -176,6 +180,15 @@ struct OverviewView: View {
             Text("尚未查询到电费")
                 .foregroundStyle(.secondary)
         }
+    }
+
+    private func usageCaption(_ day: DayUsage) -> String {
+        let amount = String(format: "%.2f", day.use)
+        if day.date == "今日" {
+            return "今日用了 \(amount) 度"
+        }
+        let stamp = day.date.count >= 10 ? String(day.date.suffix(5)).replacingOccurrences(of: "-", with: "/") : day.date
+        return "\(stamp) 用了 \(amount) 度"
     }
 
     @ViewBuilder
