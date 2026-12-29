@@ -1534,6 +1534,80 @@ func TestInitResetSnapshotClearsClassroomAndTenSkills(t *testing.T) {
 	}
 }
 
+// initConfig.electricityOpenId 支持链接或纯 openId：门面透传给 app 层，由 core ParseOpenIDInput 兜底解析 openId 与 meterId。
+func TestInitElectricityOpenIDLinkParsedByApp(t *testing.T) {
+	var gotRoom string
+	var indexOpenID string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/rump_frontend/login/", func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "my_client_ticket", Value: "init-ticket", Path: "/"})
+		fmt.Fprintf(w, `<html><body><a id="url" href="/cas/login">jump</a></body></html>`)
+	})
+	mux.HandleFunc("/cas/login", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Encoding", "")
+			fmt.Fprint(w, `<form action="/cas/login"><input name="signupInputUserName"/><input name="signupInputPassword"/><input type="hidden" name="lt" value="LT-1"/></form>`)
+			return
+		}
+		http.Redirect(w, r, "/rump_frontend/loginFromCas/?ticket=ST-QY1", http.StatusFound)
+	})
+	mux.HandleFunc("/rump_frontend/loginFromCas/", func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "my_client_ticket", Value: "authed-ticket", Path: "/"})
+		http.Redirect(w, r, "https://open.weixin.qq.com/connect/oauth2/authorize", http.StatusFound)
+	})
+	mux.HandleFunc("/kddz/electricmeterpost/index", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		indexOpenID = r.Form.Get("openId")
+		fmt.Fprint(w, `{"code":0,"data":{"wechatId":"QUFBQUFBQUFBQUFBQUFBQQ=="}}`)
+	})
+	mux.HandleFunc("/kddz/electricmeterpost/electricMeterQuery", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		gotRoom = r.Form.Get("electricUserUid")
+		fmt.Fprint(w, `{"code":0,"msg":"ok","data":{"querycode":"1","shengyu":"31.00","zhuangtai":"正常"}}`)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	// 直接传链接给 Init（绕过 Kotlin 保存层），room 留空：app 层 ParseOpenIDInput 兜底提取 openId 与 meterId。
+	link := "https://qydkcz.gdkm.edu.cn/kddz/wechat/accredit/electricmeter?wechatUserOpenid=oid-from-link&meterId=7-1009"
+	s := testSession(t, initConfig{
+		StudentID:               "<学号>",
+		EduPassword:             "<密码>",
+		ElectricityProvider:     model.ElectricityProviderQydkcz,
+		ElectricitySeparateAuth: false,
+		ElectricityOpenID:       link,
+	})
+	if s.cfg.ElectricityOpenID != link {
+		t.Fatalf("Init 应透传 ElectricityOpenID 给 app 层解析: %q", s.cfg.ElectricityOpenID)
+	}
+	s.deps.QydkczBaseURL = srv.URL
+	repEnv := decode(t, Call(`{"op":"electricity.report"}`))
+	if repEnv["ok"] != true {
+		t.Fatalf("链接形态 electricityOpenId 查询失败: %v", repEnv)
+	}
+	if indexOpenID != "oid-from-link" || gotRoom != "7-1009" {
+		t.Errorf("app 兜底解析不符: indexOpenID=%q room=%q", indexOpenID, gotRoom)
+	}
+
+	// 纯 openId 形态：s.cfg.ElectricityOpenID 为纯 openId，且 index 收到该 openId。
+	indexOpenID = ""
+	sPure := testSession(t, initConfig{
+		StudentID:           "<学号>",
+		EduPassword:         "<密码>",
+		ElectricityProvider: model.ElectricityProviderQydkcz,
+		ElectricityRoom:     "7-1010",
+		ElectricityOpenID:   "  oid-plain-1  ",
+	})
+	if sPure.cfg.ElectricityOpenID != "oid-plain-1" {
+		t.Fatalf("纯 openId 应 trim 保存到 cfg.ElectricityOpenID: %q", sPure.cfg.ElectricityOpenID)
+	}
+	sPure.deps.QydkczBaseURL = srv.URL
+	pureEnv := decode(t, Call(`{"op":"electricity.report"}`))
+	if pureEnv["ok"] != true || indexOpenID != "oid-plain-1" || gotRoom != "7-1010" {
+		t.Fatalf("纯 openId 查询异常: env=%v indexOpenID=%q room=%q", pureEnv, indexOpenID, gotRoom)
+	}
+}
+
 // 7–10 栋电费（qydkcz）：DualStackHTTP 注入 + 日志联动 + electricity.report / probe（usage=null、脱敏）+ 独立认证不混用教务密码。
 func TestQydkczElectricityReportProbeAndDualStackLog(t *testing.T) {
 	resetRequestLog(t)

@@ -614,7 +614,7 @@ private fun ElectricitySettings(
     val ownAccountState = rememberTextFieldState(state.credentials.electricityStudentId)
     val ownPasswordState = rememberTextFieldState()
     val roomState = rememberTextFieldState(state.credentials.electricityRoom)
-    val wechatIdState = rememberTextFieldState(state.credentials.electricityWechatId)
+    val openIdState = rememberTextFieldState(state.credentials.electricityOpenId)
     val customerCodeState = rememberTextFieldState(state.credentials.customerCode)
     val intervalState = rememberTextFieldState(state.electricityInterval.toString())
     val balanceThresholdState = rememberTextFieldState(
@@ -637,9 +637,9 @@ private fun ElectricitySettings(
             roomState.setTextAndPlaceCursorAtEnd(state.credentials.electricityRoom)
         }
     }
-    LaunchedEffect(state.credentials.electricityWechatId) {
-        if (wechatIdState.text.toString() != state.credentials.electricityWechatId) {
-            wechatIdState.setTextAndPlaceCursorAtEnd(state.credentials.electricityWechatId)
+    LaunchedEffect(state.credentials.electricityOpenId) {
+        if (openIdState.text.toString() != state.credentials.electricityOpenId) {
+            openIdState.setTextAndPlaceCursorAtEnd(state.credentials.electricityOpenId)
         }
     }
     LaunchedEffect(state.credentials.customerCode) {
@@ -741,7 +741,7 @@ private fun ElectricitySettings(
             val own = if (useInherit) "" else ownAccountState.text.toString().trim()
             val ownPwd = if (useInherit || !selectedIsQydkcz) "" else ownPasswordState.text.toString()
             val room = roomState.text.toString().trim()
-            val wechatId = wechatIdState.text.toString().trim()
+            val openId = openIdState.text.toString().trim()
             val code = customerCodeState.text.toString().trim().ifBlank { Credentials.DEFAULT_CUSTOMER_CODE }
             if (selectedIsQydkcz && state.electricityAlertMode == AppPreferences.ALERT_MODE_DAYS) {
                 viewModel.setElectricityAlertMode(AppPreferences.ALERT_MODE_BALANCE)
@@ -753,7 +753,7 @@ private fun ElectricitySettings(
                     electricityStudentId = own,
                     electricityPassword = if (selectedIsQydkcz) ownPwd else it.electricityPassword,
                     electricityRoom = room,
-                    electricityWechatId = wechatId,
+                    electricityOpenId = openId,
                     customerCode = code,
                 )
             }
@@ -863,14 +863,14 @@ private fun ElectricitySettings(
                         ),
                     )
                     Spacer(Modifier.height(14.dp))
-                    // 凭证含链接与 openId，不脱敏为圆点便于用户核对粘贴内容；绝不写入日志或 Snackbar。
+                    // OpenID 框正常显示字符便于核对粘贴链接 / OpenID；绝不写入日志或 Snackbar。
                     StyleTextField(
-                        state = wechatIdState,
-                        label = stringResource(R.string.field_electricity_wechat_id),
-                        placeholder = stringResource(R.string.field_electricity_wechat_id_placeholder),
-                        supportingText = stringResource(R.string.field_electricity_wechat_id_hint),
+                        state = openIdState,
+                        label = stringResource(R.string.field_electricity_open_id),
+                        placeholder = stringResource(R.string.field_electricity_open_id_placeholder),
+                        supportingText = stringResource(R.string.field_electricity_open_id_hint),
                         leadingIcon = { FieldLeadingIcon(TabIcons.Link) },
-                        trailingIcon = { FieldClearIcon(wechatIdState) },
+                        trailingIcon = { FieldClearIcon(openIdState) },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Text,
                             imeAction = ImeAction.Done,

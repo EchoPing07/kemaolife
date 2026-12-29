@@ -74,9 +74,9 @@ type initConfig struct {
 	// ElectricityPassword 仅在 qydkcz 且 ElectricitySeparateAuth=true 时生效，绝不混用教务密码。
 	ElectricityPassword string `json:"electricityPassword"`
 	// ElectricityRoom 为 7–10 栋宿舍房间号（格式 <楼栋>-<房间>），只存在于内存、不落盘不进日志。
-	// 留空时若 ElectricityOpenID 为含 meterId 的链接，由 app 层自动补全。
+	// 查询时若留空且 ElectricityOpenID 输入链接含 meterId，由 app 层临时补全本次查询。
 	ElectricityRoom string `json:"electricityRoom"`
-	// ElectricityOpenID 为 7–10 栋微信电费凭证（完整链接 / openId / 24 位加密 wechatUserId），
+	// ElectricityOpenID 为 7–10 栋微信 OpenID（链接或纯 openId），查询时由 core 解析。
 	// 由 Kotlin 经 Keystore 加密落盘，Go 侧只存内存、不进日志（P5 / P2，docs/contract.md §6.2）。
 	ElectricityOpenID string `json:"electricityOpenId"`
 
@@ -103,7 +103,7 @@ type initConfig struct {
 
 	// ResetElectricitySession 为 true 时独立删除 7–10 栋电费网关会话与身份缓存
 	//（electricity/qydkcz_session 与 electricity/qydkcz_identity）：
-	// 变更电费账号 / 密码 / 楼栋 / 房间号 / 微信电费凭证时避免继续复用旧会话与密文（docs/contract.md §6.2）。
+	// 变更电费账号 / 密码 / 楼栋 / 房间号 / OpenID 时避免继续复用旧会话与密文（docs/contract.md §6.2）。
 	ResetElectricitySession bool `json:"resetElectricitySession"`
 
 	// ResetLibrarySnapshot 为 true 时独立删除本地图书馆快照与会话（library/snapshot 与 library/session），

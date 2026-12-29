@@ -108,7 +108,7 @@ class EnvelopeAndDtoTest {
         assertTrue(legacy.electricityInheritEducation)
         assertTrue(legacy.hasCompleteElectricityConfig)
 
-        // 7–10 栋继承教务：需学号 + 教务密码 + 微信电费凭证（房间号可由链接 meterId 补全）。
+        // 7–10 栋继承教务：需学号 + 教务密码 + 微信 OpenID（保存链接时 meterId 自动写入房间号）。
         val qyInheritIncomplete = Credentials(
             studentId = "<学号>",
             eduPassword = "<密码>",
@@ -118,7 +118,8 @@ class EnvelopeAndDtoTest {
         )
         assertFalse(qyInheritIncomplete.hasCompleteElectricityConfig)
         val qyInheritComplete = qyInheritIncomplete.copy(
-            electricityWechatId = "https://example.invalid/page?meterId=<meter>",
+            electricityOpenId = "<openId>",
+            electricityRoom = "7-1001",
         )
         assertTrue(qyInheritComplete.hasCompleteElectricityConfig)
         assertEquals("<学号>", qyInheritComplete.electricityAccount)
@@ -133,7 +134,7 @@ class EnvelopeAndDtoTest {
             electricityStudentId = "<电费学号>",
             electricityPassword = "",
             electricityRoom = "<楼栋>-<房间>",
-            electricityWechatId = "<openId>",
+            electricityOpenId = "<openId>",
         )
         assertEquals("<电费学号>", qyOwnNoPass.electricityAccount)
         assertEquals("", qyOwnNoPass.electricityEffectivePassword)

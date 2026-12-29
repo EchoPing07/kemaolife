@@ -128,6 +128,7 @@ class CredentialStore(private val context: Context) {
         internal fun mergeForSave(next: Credentials, previous: Credentials): Credentials {
             val inherit = next.electricityInheritEducation
             val ownAccount = if (inherit) "" else next.electricityStudentId.trim()
+            val (openId, meterId) = parseOpenIdLinkInput(next.electricityOpenId)
             return next.copy(
                 electricityProvider = Credentials.normalizeElectricityProvider(next.electricityProvider),
                 electricityStudentId = ownAccount,
@@ -136,8 +137,8 @@ class CredentialStore(private val context: Context) {
                 } else {
                     next.electricityPassword.ifBlank { previous.electricityPassword }
                 },
-                electricityRoom = next.electricityRoom.trim(),
-                electricityWechatId = next.electricityWechatId.trim(),
+                electricityRoom = meterId.ifBlank { next.electricityRoom.trim() },
+                electricityOpenId = openId,
                 eduPassword = next.eduPassword.ifBlank { previous.eduPassword },
                 libraryPassword = if (next.libraryUser.isBlank()) {
                     ""
@@ -148,6 +149,29 @@ class CredentialStore(private val context: Context) {
             )
         }
 
+        /** 从链接 query 提取 openId（wechatUserOpenid 优先）与 meterId；纯字符串原样作为 openId。用 java.net.URI 保证 JVM 单测可跑。 */
+        private fun parseOpenIdLinkInput(raw: String): Pair<String, String> {
+            val trimmed = raw.trim()
+            if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+                return trimmed to ""
+            }
+            val query = runCatching { java.net.URI(trimmed).rawQuery }.getOrNull() ?: return "" to ""
+            val params = mutableMapOf<String, String>()
+            for (part in query.split('&')) {
+                val eq = part.indexOf('=')
+                if (eq <= 0) continue
+                val key = runCatching {
+                    java.net.URLDecoder.decode(part.substring(0, eq), java.nio.charset.StandardCharsets.UTF_8)
+                }.getOrNull() ?: continue
+                val value = runCatching {
+                    java.net.URLDecoder.decode(part.substring(eq + 1), java.nio.charset.StandardCharsets.UTF_8)
+                }.getOrNull() ?: continue
+                if (key !in params) params[key] = value
+            }
+            val openId = (params["wechatUserOpenid"].orEmpty().ifBlank { params["openId"].orEmpty() }).trim()
+            return openId to params["meterId"].orEmpty().trim()
+        }
+
         internal fun serializeToJson(credentials: Credentials): JSONObject = JSONObject()
             .put("studentId", credentials.studentId)
             .put("eduPassword", credentials.eduPassword)
@@ -156,7 +180,7 @@ class CredentialStore(private val context: Context) {
             .put("electricityStudentId", credentials.electricityStudentId)
             .put("electricityPassword", credentials.electricityPassword)
             .put("electricityRoom", credentials.electricityRoom)
-            .put("electricityWechatId", credentials.electricityWechatId)
+            .put("electricityOpenId", credentials.electricityOpenId)
             .put("customerCode", credentials.customerCode)
             .put("libraryUser", credentials.libraryUser)
             .put("libraryPassword", credentials.libraryPassword)
@@ -178,7 +202,7 @@ class CredentialStore(private val context: Context) {
             electricityStudentId = obj.optString("electricityStudentId"),
             electricityPassword = obj.optString("electricityPassword"),
             electricityRoom = obj.optString("electricityRoom"),
-            electricityWechatId = obj.optString("electricityWechatId"),
+            electricityOpenId = obj.optString("electricityOpenId"),
             customerCode = obj.optString("customerCode").ifBlank { Credentials.DEFAULT_CUSTOMER_CODE },
             libraryUser = obj.optString("libraryUser"),
             libraryPassword = obj.optString("libraryPassword"),

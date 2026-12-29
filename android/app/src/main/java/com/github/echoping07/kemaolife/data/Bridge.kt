@@ -64,7 +64,7 @@ class Bridge(private val context: Context) {
                     if (separateElectricityAuth) credentials.electricityPassword else "",
                 )
                 .put("electricityRoom", credentials.electricityRoom)
-                .put("electricityWechatId", credentials.electricityWechatId)
+                .put("electricityOpenId", credentials.electricityOpenId)
                 .put("libraryUser", credentials.libraryUser)
                 .put("libraryPassword", credentials.libraryPassword)
                 .put("campusUser", credentials.campusUser)

@@ -2659,23 +2659,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // 教务身份变更：清掉旧账号课表 / 成绩 / 空教室 / 十项全能缓存与 Go 快照（含 qydkcz 会话）。
                 val eduIdentityChanged = merged.studentId != previous.studentId ||
                     merged.eduPassword != previous.eduPassword
-                // 电费配置变更：切换楼栋、继承开关、电费学号 / 密码、房间号、微信电费凭证或学校代码时清空本地电费缓存。
+                // 电费配置变更：切换楼栋、继承开关、电费学号 / 密码、房间号、微信 OpenID 或学校代码时清空本地电费缓存。
                 val electricityCacheChanged =
                     merged.normalizedElectricityProvider != previous.normalizedElectricityProvider ||
                     merged.electricityInheritEducation != previous.electricityInheritEducation ||
                     merged.electricityAccount != previous.electricityAccount ||
                     merged.electricityEffectivePassword != previous.electricityEffectivePassword ||
                     merged.electricityRoom != previous.electricityRoom ||
-                    merged.electricityWechatId != previous.electricityWechatId ||
+                    merged.electricityOpenId != previous.electricityOpenId ||
                     merged.customerCode != previous.customerCode
-                // 变更电费账号 / 密码 / 楼栋 / 房间号 / 微信凭证时重置 qydkcz 网关会话与密文缓存（docs/contract.md §6.2）。
+                // 变更电费账号 / 密码 / 楼栋 / 房间号 / OpenID 时重置 qydkcz 网关会话与密文缓存（docs/contract.md §6.2）。
                 val resetElectricitySession =
                     merged.normalizedElectricityProvider != previous.normalizedElectricityProvider ||
                     merged.electricityInheritEducation != previous.electricityInheritEducation ||
                     merged.electricityAccount != previous.electricityAccount ||
                     merged.electricityEffectivePassword != previous.electricityEffectivePassword ||
                     merged.electricityRoom != previous.electricityRoom ||
-                    merged.electricityWechatId != previous.electricityWechatId
+                    merged.electricityOpenId != previous.electricityOpenId
                 // 切到 7–10 栋时若原为「按预计可用天数」提醒，自动回落为「按余额阈值」。
                 val fallbackAlertModeToBalance = merged.isQydkcz &&
                     _state.value.electricityAlertMode == AppPreferences.ALERT_MODE_DAYS
