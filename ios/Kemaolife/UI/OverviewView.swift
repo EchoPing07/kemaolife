@@ -167,8 +167,11 @@ struct OverviewView: View {
             }
             .padding(.vertical, 4)
         } else if model.electricityLoading {
-            ProgressView()
-                .frame(maxWidth: .infinity)
+            HStack {
+                ProgressView()
+                Text("正在查询电费")
+                    .foregroundStyle(.secondary)
+            }
         } else {
             Text("尚未查询到电费")
                 .foregroundStyle(.secondary)

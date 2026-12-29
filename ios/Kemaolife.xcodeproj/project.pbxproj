@@ -32,6 +32,7 @@
 		C7C27D417F289123B3A0F888 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A521AA6D4EA9AA68E1582170 /* AppModel.swift */; };
 		D055A8D0F207877DBD9F8972 /* JSONValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00AC5FEC17DB7BC1E7FE206F /* JSONValue.swift */; };
 		D6149EA3B5C898D28E76B7AA /* AcademicPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DB945E260C08652A3C9C62B /* AcademicPages.swift */; };
+		D8898FDE53D6DD298F6F6542 /* DisplayCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1967D9CD849E2C703DD1FCEF /* DisplayCache.swift */; };
 		E18EB1AB39497BB7CBECA767 /* KemaolifeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF0A6BB6F270E7F5FC791727 /* KemaolifeApp.swift */; };
 		E3D3897F1791FF3150E22D22 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E2A95B74B29DF7E8602C5F1 /* KeychainStore.swift */; };
 		EBE3F8F9576B1A5AEE0A443A /* NfcPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C802869229B2C3267EE0904 /* NfcPages.swift */; };
@@ -75,6 +76,7 @@
 /* Begin PBXFileReference section */
 		000E7184FA0B237A0828B59A /* AppShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppShortcuts.swift; sourceTree = "<group>"; };
 		00AC5FEC17DB7BC1E7FE206F /* JSONValue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSONValue.swift; sourceTree = "<group>"; };
+		1967D9CD849E2C703DD1FCEF /* DisplayCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayCache.swift; sourceTree = "<group>"; };
 		2DB945E260C08652A3C9C62B /* AcademicPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicPages.swift; sourceTree = "<group>"; };
 		2DCC2255257A0FF103A8F27F /* TimetableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableView.swift; sourceTree = "<group>"; };
 		3ABB516862F12EA4FA3A28C1 /* GoBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoBridge.swift; sourceTree = "<group>"; };
@@ -185,6 +187,7 @@
 			isa = PBXGroup;
 			children = (
 				9999282C804C6EF655CEC37F /* Credentials.swift */,
+				1967D9CD849E2C703DD1FCEF /* DisplayCache.swift */,
 				3ABB516862F12EA4FA3A28C1 /* GoBridge.swift */,
 				00AC5FEC17DB7BC1E7FE206F /* JSONValue.swift */,
 				5E2A95B74B29DF7E8602C5F1 /* KeychainStore.swift */,
@@ -323,6 +326,7 @@
 				5368E68DBC981785123304AE /* Chrome.swift in Sources */,
 				1E58EAD3F7BD450AA61A7002 /* CourseLayout.swift in Sources */,
 				75E7FBF97F95D18AE421FDBF /* Credentials.swift in Sources */,
+				D8898FDE53D6DD298F6F6542 /* DisplayCache.swift in Sources */,
 				21625FF8788E7839FBD49159 /* GoBridge.swift in Sources */,
 				D055A8D0F207877DBD9F8972 /* JSONValue.swift in Sources */,
 				E18EB1AB39497BB7CBECA767 /* KemaolifeApp.swift in Sources */,

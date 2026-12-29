@@ -33,10 +33,12 @@ struct SettingsView: View {
                     ListSectionHeader(title: "账号与服务")
                 }
                 Section {
-                    Picker("颜色模式", selection: $colorModeRaw) {
-                        Text("系统").tag(ColorMode.system.rawValue)
-                        Text("浅色").tag(ColorMode.light.rawValue)
-                        Text("深色").tag(ColorMode.dark.rawValue)
+                    Picker(selection: $colorModeRaw) {
+                        Label("系统", systemImage: "circle.lefthalf.filled").tag(ColorMode.system.rawValue)
+                        Label("浅色", systemImage: "sun.max.fill").tag(ColorMode.light.rawValue)
+                        Label("深色", systemImage: "moon.fill").tag(ColorMode.dark.rawValue)
+                    } label: {
+                        Label("颜色模式", systemImage: colorModeIcon)
                     }
                 } header: {
                     ListSectionHeader(title: "个性化")
@@ -65,6 +67,14 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("设置")
+        }
+    }
+
+    private var colorModeIcon: String {
+        switch ColorMode.resolve(colorModeRaw) {
+        case .light: return "sun.max.fill"
+        case .dark: return "moon.fill"
+        case .system: return "circle.lefthalf.filled"
         }
     }
 
@@ -107,8 +117,9 @@ struct EducationSettingsView: View {
     @State private var studentId = ""
     @State private var password = ""
     @State private var interval = 5
-    @State private var probe = ""
     @State private var probing = false
+    @State private var showProbe = false
+    @State private var probeResult: ProbeResult?
 
     var body: some View {
         Form {
@@ -135,13 +146,6 @@ struct EducationSettingsView: View {
             } footer: {
                 Text("课表、成绩和十项全能共用这个间隔。开关会立即生效，账号需要保存。")
             }
-            if !probe.isEmpty {
-                Section {
-                    Text(probe).font(.footnote)
-                } header: {
-                    ListSectionHeader(title: "测试结果")
-                }
-            }
         }
         .navigationTitle("教务")
         .serviceDestination()
@@ -151,6 +155,11 @@ struct EducationSettingsView: View {
                     .disabled(probing)
                 Button("保存") { save() }
                     .fontWeight(.semibold)
+            }
+        }
+        .sheet(isPresented: $showProbe) {
+            ProbeSheet(running: probing, result: probeResult) {
+                Task { await runProbe() }
             }
         }
         .onAppear {
@@ -169,8 +178,9 @@ struct EducationSettingsView: View {
     }
 
     private func runProbe() async {
+        showProbe = true
         probing = true
-        probe = await model.probe("timetable.probe")
+        probeResult = await model.probe("timetable.probe")
         probing = false
     }
 }
@@ -188,8 +198,9 @@ struct ElectricitySettingsView: View {
     @State private var alertMode = "balance"
     @State private var balanceThreshold = 10.0
     @State private var daysThreshold = 3
-    @State private var probe = ""
     @State private var probing = false
+    @State private var showProbe = false
+    @State private var probeResult: ProbeResult?
 
     var body: some View {
         Form {
@@ -252,16 +263,14 @@ struct ElectricitySettingsView: View {
             } header: {
                 ListSectionHeader(title: "高级")
             }
-            if !probe.isEmpty {
-                Section {
-                    Text(probe).font(.footnote)
-                } header: {
-                    ListSectionHeader(title: "测试结果")
-                }
-            }
         }
         .navigationTitle("电费")
         .serviceDestination()
+        .sheet(isPresented: $showProbe) {
+            ProbeSheet(running: probing, result: probeResult) {
+                Task { await runProbe() }
+            }
+        }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("测试") { Task { await runProbe() } }
@@ -305,8 +314,9 @@ struct ElectricitySettingsView: View {
     }
 
     private func runProbe() async {
+        showProbe = true
         probing = true
-        probe = await model.probe("electricity.probe")
+        probeResult = await model.probe("electricity.probe")
         probing = false
     }
 }
@@ -316,8 +326,9 @@ struct LibrarySettingsView: View {
     @State private var user = ""
     @State private var password = ""
     @State private var interval = 5
-    @State private var probe = ""
     @State private var probing = false
+    @State private var showProbe = false
+    @State private var probeResult: ProbeResult?
 
     var body: some View {
         Form {
@@ -335,16 +346,14 @@ struct LibrarySettingsView: View {
             } header: {
                 ListSectionHeader(title: "高级")
             }
-            if !probe.isEmpty {
-                Section {
-                    Text(probe).font(.footnote)
-                } header: {
-                    ListSectionHeader(title: "测试结果")
-                }
-            }
         }
         .navigationTitle("图书馆")
         .serviceDestination()
+        .sheet(isPresented: $showProbe) {
+            ProbeSheet(running: probing, result: probeResult) {
+                Task { await runProbe() }
+            }
+        }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("测试") { Task { await runProbe() } }
@@ -369,8 +378,9 @@ struct LibrarySettingsView: View {
     }
 
     private func runProbe() async {
+        showProbe = true
         probing = true
-        probe = await model.probe("library.probe")
+        probeResult = await model.probe("library.probe")
         probing = false
     }
 }
@@ -380,8 +390,9 @@ struct CampusSettingsView: View {
     @State private var user = ""
     @State private var password = ""
     @State private var fingerprint = ""
-    @State private var probe = ""
     @State private var probing = false
+    @State private var showProbe = false
+    @State private var probeResult: ProbeResult?
 
     var body: some View {
         Form {
@@ -399,16 +410,14 @@ struct CampusSettingsView: View {
             } footer: {
                 Text("打开后，非 Wi-Fi 环境不会探测、登录或下线。这个开关会立即生效。")
             }
-            if !probe.isEmpty {
-                Section {
-                    Text(probe).font(.footnote)
-                } header: {
-                    ListSectionHeader(title: "测试结果")
-                }
-            }
         }
         .navigationTitle("校园网")
         .serviceDestination()
+        .sheet(isPresented: $showProbe) {
+            ProbeSheet(running: probing, result: probeResult) {
+                Task { await runProbe() }
+            }
+        }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("测试") { Task { await runProbe() } }
@@ -432,8 +441,9 @@ struct CampusSettingsView: View {
     }
 
     private func runProbe() async {
+        showProbe = true
         probing = true
-        probe = await model.probe("campusnet.probe")
+        probeResult = await model.probe("campusnet.probe")
         probing = false
     }
 }

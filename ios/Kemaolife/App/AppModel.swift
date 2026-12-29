@@ -40,15 +40,19 @@ final class AppModel: ObservableObject {
     @Published var classroomError = ""
     @Published var classroomQuerying = false
 
-    private var lastTimetableSync = Date.distantPast
-    private var lastElectricitySync = Date.distantPast
-    private var lastGradesSync = Date.distantPast
-    private var lastTenSkillsSync = Date.distantPast
-    private var lastLibrarySync = Date.distantPast
+    private var lastTimetableSync = Preferences.shared.lastTimetableSyncAt
+    private var lastElectricitySync = Preferences.shared.lastElectricitySyncAt
+    private var lastGradesSync = Preferences.shared.lastGradesSyncAt
+    private var lastTenSkillsSync = Preferences.shared.lastTenSkillsSyncAt
+    private var lastLibrarySync = Preferences.shared.lastLibrarySyncAt
     private let monitor = NWPathMonitor()
     private var onWifi = true
+    private var started = false
+    private var opening = false
+    private var launchOpenUntil = Date.distantPast
 
     init() {
+        restoreDisplayCache()
         monitor.pathUpdateHandler = { [weak self] path in
             Task { @MainActor in
                 self?.onWifi = path.usesInterfaceType(.wifi)
@@ -58,14 +62,25 @@ final class AppModel: ObservableObject {
     }
 
     func start() async {
+        restoreDisplayCache()
         await initBridge(resetSnapshot: false, resetElectricity: false, resetLibrarySnapshot: false, resetLibrarySession: false)
         await loadCachedTimetable()
         await loadCachedElectricity()
+        await loadServiceSummaries()
+        started = true
+        launchOpenUntil = Date().addingTimeInterval(2)
+        await onAppOpen()
+    }
+
+    func onSceneActive() async {
+        guard started, Date() >= launchOpenUntil else { return }
         await onAppOpen()
     }
 
     func onAppOpen() async {
-        guard initReady else { return }
+        guard started, initReady, !opening else { return }
+        opening = true
+        defer { opening = false }
         await syncTimetable(force: true)
         await refreshElectricity(force: true)
         await refreshCampus(force: true)
@@ -110,6 +125,20 @@ final class AppModel: ObservableObject {
             weekView = nil
             today = nil
             grades = nil
+            tenSkillsSummary = ""
+            tenSkillsModules = []
+            tenSkillsItems = []
+            tenSkillsWarning = ""
+            DisplayCache.clearEducation()
+        }
+        if resetElectricity {
+            electricity = nil
+            DisplayCache.clearElectricity()
+        }
+        if resetLibrarySnapshot {
+            libraryLoans = []
+            libraryShelves = []
+            DisplayCache.clearLibrary()
         }
         await onAppOpen()
     }
@@ -123,12 +152,14 @@ final class AppModel: ObservableObject {
         }
         let todayEnv = await call("timetable.today")
         if todayEnv.ok { today = DaySchedule.from(todayEnv.data) }
+        if let weekView { DisplayCache.saveTimetable(week: weekView, today: today) }
         publishWidgetSnapshot()
     }
 
     func syncTimetable(force: Bool) async {
         if !force && Date().timeIntervalSince(lastTimetableSync) < Double(Preferences.shared.timetableIntervalMin * 60) { return }
         lastTimetableSync = Date()
+        Preferences.shared.lastTimetableSyncAt = lastTimetableSync
         syncing = true
         let env = await call("timetable.sync")
         syncing = false
@@ -152,17 +183,21 @@ final class AppModel: ObservableObject {
     }
 
     func loadCachedElectricity() async {
-        // Electricity is live-only; keep last in-memory report.
+        if electricity == nil, let cached = DisplayCache.loadElectricity() {
+            electricity = cached
+        }
     }
 
     func refreshElectricity(force: Bool) async {
         if !force && Date().timeIntervalSince(lastElectricitySync) < Double(Preferences.shared.electricityIntervalMin * 60) { return }
         lastElectricitySync = Date()
+        Preferences.shared.lastElectricitySyncAt = lastElectricitySync
         electricityLoading = true
         let env = await call("electricity.report")
         electricityLoading = false
         if env.ok {
             electricity = ElectricityReport.from(env.data)
+            if let electricity { DisplayCache.saveElectricity(electricity) }
             await evaluateElectricityAlert()
         }
     }
@@ -175,7 +210,10 @@ final class AppModel: ObservableObject {
         campusLoading = true
         let env = await call("campusnet.status")
         campusLoading = false
-        if env.ok { campus = CampusStatus.from(env.data) }
+        if env.ok {
+            campus = CampusStatus.from(env.data)
+            DisplayCache.saveCampus(campus)
+        }
     }
 
     func refreshOverview(force: Bool) async {
@@ -186,7 +224,10 @@ final class AppModel: ObservableObject {
 
     func loadServiceSummaries() async {
         let gradesEnv = await call("grades.list")
-        if gradesEnv.ok { grades = GradeReport.from(gradesEnv) }
+        if gradesEnv.ok {
+            grades = GradeReport.from(gradesEnv)
+            if let grades { DisplayCache.saveGrades(grades) }
+        }
         let tenEnv = await call("tenskills.report", ["kind": "all"])
         if tenEnv.ok { applyTenSkills(tenEnv) }
         await loadCachedLibraryLoans()
@@ -211,19 +252,31 @@ final class AppModel: ObservableObject {
         var params: [String: Any] = ["onlyFailed": gradesOnlyFailed, "onlyPassed": gradesOnlyPassed]
         if !gradesFilterTerm.isEmpty { params["term"] = gradesFilterTerm }
         let env = await call("grades.list", params)
-        if env.ok { grades = GradeReport.from(env) }
+        if env.ok {
+            grades = GradeReport.from(env)
+            if gradesFilterTerm.isEmpty && !gradesOnlyFailed && !gradesOnlyPassed, let grades {
+                DisplayCache.saveGrades(grades)
+            }
+        }
         if Date().timeIntervalSince(lastGradesSync) >= Double(Preferences.shared.timetableIntervalMin * 60) {
             lastGradesSync = Date()
+            Preferences.shared.lastGradesSyncAt = lastGradesSync
             let sync = await call("grades.sync")
             if sync.ok {
                 let again = await call("grades.list", params)
-                if again.ok { grades = GradeReport.from(again) }
+                if again.ok {
+                    grades = GradeReport.from(again)
+                    if gradesFilterTerm.isEmpty && !gradesOnlyFailed && !gradesOnlyPassed, let grades {
+                        DisplayCache.saveGrades(grades)
+                    }
+                }
             }
         }
     }
 
     func refreshGrades() async {
         lastGradesSync = Date()
+        Preferences.shared.lastGradesSyncAt = lastGradesSync
         let sync = await call("grades.sync")
         if !sync.ok { banner = sync.errorMessage }
         await loadGrades()
@@ -292,6 +345,7 @@ final class AppModel: ObservableObject {
         applyTenSkills(env)
         if Date().timeIntervalSince(lastTenSkillsSync) >= Double(Preferences.shared.timetableIntervalMin * 60) {
             lastTenSkillsSync = Date()
+            Preferences.shared.lastTenSkillsSyncAt = lastTenSkillsSync
             let sync = await call("tenskills.sync")
             if sync.ok {
                 applyTenSkills(await call("tenskills.report", params))
@@ -310,6 +364,7 @@ final class AppModel: ObservableObject {
             TenSkillsItem(kind: JSONValue.string($0["kind"]), module: JSONValue.string($0["module"]), name: JSONValue.string($0["name"]), score: JSONValue.double($0["score"]), awardedAt: JSONValue.string($0["awardedAt"]), direction: JSONValue.string($0["direction"]))
         }
         tenSkillsWarning = JSONValue.string(JSONValue.dict(env.data["warning"])["summaryText"])
+        DisplayCache.saveTenSkills(summary: tenSkillsSummary, warning: tenSkillsWarning, modules: tenSkillsModules, items: tenSkillsItems)
     }
 
     func searchLibrary(keyword: String) async {
@@ -325,12 +380,18 @@ final class AppModel: ObservableObject {
 
     func loadCachedLibraryLoans() async {
         let env = await call("library.loans")
-        if env.ok { libraryLoans = Self.parseLoans(env.data) }
+        if env.ok {
+            libraryLoans = Self.parseLoans(env.data)
+            DisplayCache.saveLibrary(loans: libraryLoans, shelves: libraryShelves)
+        }
     }
 
     func loadCachedLibraryShelves() async {
         let env = await call("library.shelves")
-        if env.ok { libraryShelves = Self.parseShelves(env.data) }
+        if env.ok {
+            libraryShelves = Self.parseShelves(env.data)
+            DisplayCache.saveLibrary(loans: libraryLoans, shelves: libraryShelves)
+        }
     }
 
     func loadLibraryLoans() async {
@@ -392,19 +453,59 @@ final class AppModel: ObservableObject {
         await loadLogs()
     }
 
-    func probe(_ op: String) async -> String {
-        let env = await call(op)
-        if !env.ok { return env.errorMessage }
-        let ok = JSONValue.bool(env.data["ok"])
-        let ms = JSONValue.int(env.data["elapsedMs"])
-        let message = JSONValue.string(env.data["message"])
-        return "\(ok ? "成功" : "失败") · \(ms) ms · \(message)"
+    func probe(_ op: String) async -> ProbeResult {
+        let result = ProbeResult.from(await call(op))
+        if let report = result.electricity {
+            electricity = report
+            DisplayCache.saveElectricity(report)
+            await evaluateElectricityAlert()
+        }
+        if let status = result.campus {
+            campus = status
+            DisplayCache.saveCampus(status)
+        }
+        if op == "timetable.probe", result.ok {
+            await loadCachedTimetable()
+        }
+        return result
+    }
+
+    private func restoreDisplayCache() {
+        if weekView == nil, let cached = DisplayCache.loadTimetable() {
+            weekView = cached.week
+            today = cached.today
+            if viewingWeek == 0 { viewingWeek = cached.week.week }
+        }
+        if electricity == nil {
+            electricity = DisplayCache.loadElectricity()
+        }
+        if campus.checkedAt.isEmpty, let cached = DisplayCache.loadCampus() {
+            campus = cached
+        }
+        if grades == nil {
+            grades = DisplayCache.loadGrades()
+        }
+        if tenSkillsSummary.isEmpty, let cached = DisplayCache.loadTenSkills() {
+            tenSkillsSummary = JSONValue.string(cached["summaryText"])
+            tenSkillsWarning = JSONValue.string(cached["warningText"])
+            tenSkillsModules = JSONValue.array(cached["modules"]).map {
+                TenSkillsModule(key: JSONValue.string($0["key"]), name: JSONValue.string($0["name"]), total: JSONValue.double($0["total"]), scoreLine: JSONValue.double($0["scoreLine"]), met: JSONValue.bool($0["met"]), deficit: JSONValue.double($0["deficit"]))
+            }
+            tenSkillsItems = JSONValue.array(cached["items"]).map {
+                TenSkillsItem(kind: JSONValue.string($0["kind"]), module: JSONValue.string($0["module"]), name: JSONValue.string($0["name"]), score: JSONValue.double($0["score"]), awardedAt: JSONValue.string($0["awardedAt"]), direction: JSONValue.string($0["direction"]))
+            }
+        }
+        if libraryLoans.isEmpty && libraryShelves.isEmpty, let cached = DisplayCache.loadLibrary() {
+            libraryLoans = cached.loans
+            libraryShelves = cached.shelves
+        }
     }
 
     private func syncLibraryIfNeeded() async {
         guard !credentials.libraryUser.isEmpty else { return }
         if Date().timeIntervalSince(lastLibrarySync) < Double(Preferences.shared.libraryIntervalMin * 60) { return }
         lastLibrarySync = Date()
+        Preferences.shared.lastLibrarySyncAt = lastLibrarySync
         _ = await call("library.sync")
     }
 

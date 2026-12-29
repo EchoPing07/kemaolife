@@ -17,7 +17,7 @@ struct KemaolifeApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
-                        Task { await model.onAppOpen() }
+                        Task { await model.onSceneActive() }
                     }
                 }
         }
