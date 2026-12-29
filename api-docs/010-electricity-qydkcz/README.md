@@ -19,7 +19,7 @@
 | 查询端点 | `POST /kddz/electricmeterpost/electricMeterQuery`（前端实际拼接出 `//kddz/...`，单斜杠 `/` 与双斜杠 `//` 均实测可用） |
 | Content-Type | `application/x-www-form-urlencoded` |
 | 鉴权最小集 | 网关 Cookie `my_client_ticket`（`Domain=gdkm.edu.cn`）+ 表单 `electricUserUid` + 表单 `wechatUserId`（24 字符加密 `wechatId`）。不需要 `JSESSIONID` |
-| 微信 OAuth | **无需微信 OAuth 会话**：通过 CAS 获取 `my_client_ticket` 后，用本人长期有效的 `openId` 调 `/kddz/electricmeterpost/index` 换取加密 `wechatId`（或直接持有 24 位加密 `wechatUserId`）；不需要微信会话 / 微信 token 有效，也不需要微信 `User-Agent`、`Origin`、`Referer` |
+| 微信 OAuth | **无需微信 OAuth 会话**：用户配置提供链接或 `openId`，客户端提取 `openId` 后调 `/kddz/electricmeterpost/index` 换取加密 `wechatUserId` 并缓存；不需要微信会话 / 微信 token 有效，也不需要微信 `User-Agent`、`Origin`、`Referer` |
 | 数据格式 | 单层 JSON（`{"msg":"操作成功","code":0,"data":{...}}`） |
 | 编码 | UTF-8 |
 
@@ -46,7 +46,7 @@
 执行 **① → ② → ③ → ④（停在 `loginFromCas/`，不再跟随跳转微信）→ ⑥（首次或缓存的 `wechatUserId` 失效时）→ ⑦**。
 
 - 从 ④ 返回 `302` 开始即已取得认证后的 `my_client_ticket`；不要继续跟随跳转，避免触发 `wechat/accredit` 和 `open.weixin.qq.com`。
-- ⑥ 仅携带 CAS 拿到的 `my_client_ticket` 与表单 `openId` 即可换取 `data.wechatId`，无需 `JSESSIONID` 或有效微信 token。若客户端已直接持有 24 位加密 `wechatUserId`，或缓存中已有对应密文，则跳过 ⑥，仅发 ⑦（1 次请求）。
+- ⑥ 仅携带 CAS 拿到的 `my_client_ticket` 与表单 `openId` 即可换取 `data.wechatId`，无需 `JSESSIONID` 或有效微信 token。若缓存 `electricity/qydkcz_identity` 中已有该 `openId` 对应的有效密文，则跳过 ⑥，仅发 ⑦（1 次请求）。
 
 ### 2.3 最小鉴权矩阵
 
@@ -134,11 +134,12 @@ Location: /rump_frontend/login/?next=http%3A%2F%2Fqydkcz.gdkm.edu.cn%2Fkddz%2Fel
   - 客户端**只读取 `data.wechatId`**；`data` 中其余昵称、头像、`wechatUserAccessToken` / `wechatUserRefreshToken` 等字段严禁读取落盘、写日志或透出。
   - `openId` 无效时返回 `HTTP 200` + `code:500`，`msg` 为 `"获取用户失败请重新打开!"`（客户端映射为凭据/配置缺失类错误，提示重新从微信复制链接，不透出原始 `msg`）。
 
-用户侧提供的「微信电费凭证」支持三种形态，客户端自动识别：
+用户配置（`electricityOpenId`）对外输入**只支持两种形态**：
 
-1. **完整链接**：形如 `http://qydkcz.gdkm.edu.cn/electricmeter/pages/meterlist/meterquery?wechatUserOpenid=<openId>&meterId=<楼栋>-<房间>`。query 中 `openId` 或 `wechatUserOpenid` 任一含 `openId` 即可识别；若含 `meterId` 参数，可在房间号为空时补全 `electricityRoom`。
-2. **纯 `openId` 字符串**：一般 28 位、非 16 字节 Base64 解码长度的文本，作为 `index` 的 `openId` 参数。
-3. **24 位加密 `wechatUserId` 密文本体**：Base64 解码恰好 16 字节时直接使用，不再调用 `index`。
+1. **完整链接**：形如 `http://qydkcz.gdkm.edu.cn/electricmeter/pages/meterlist/meterquery?wechatUserOpenid=<openId>&meterId=<楼栋>-<房间>`。query 中 `wechatUserOpenid` 或 `openId` 任一含 `openId` 即可识别；若含非空 `meterId` 参数，保存时**覆盖填入 `electricityRoom`**（以链接房间号为准），无 `meterId` 则保留原房间号。
+2. **纯 `openId` 字符串**：去首尾空白后作为 `index` 的 `openId` 参数。
+
+配置输入**不支持直接拿 24 位加密 `wechatUserId` 密文作为配置值**。统一链路为：**客户端在保存入口用 `ParseOpenIDInput` 从输入中提取干净 `openId` 写入 `electricityOpenId`（查询入口再兜底提取一次）→ 用 `openId` 调 `index` 换取加密 `wechatUserId` 并缓存到 `electricity/qydkcz_identity` → `electricMeterQuery` 只使用加密 `wechatUserId` 发起查询**。提取后 `openId` 为空（链接不含 openId 参数或乱码输入）时报 `3001`，提示重新粘贴链接或 OpenID。
 
 ### 4.3 其他已知端点（供排查，查询路径无需调用）
 
@@ -279,7 +280,7 @@ type MeterResult struct {
 	LeiJi     string
 }
 
-// Query 中 credential 支持完整链接 / 纯 openId / 24 位加密 wechatUserId 三种形态；cachedWechatID 为已缓存的加密密文（可为空）。
+// Query 中 credential 支持完整链接 / 纯 openId 两种形态（配置字段 electricityOpenId 持久化干净 openId）；cachedWechatID 为已缓存的加密密文（可为空）。
 func Query(ctx context.Context, user, pass, meterUID, credential, cachedWechatID string) (*MeterResult, error) {
 	jar, _ := cookiejar.New(nil)
 	dialer := &net.Dialer{Timeout: 8 * time.Second}
@@ -362,8 +363,15 @@ func Query(ctx context.Context, user, pass, meterUID, credential, cachedWechatID
 		return nil, fmt.Errorf("CAS 登录失败")
 	}
 
-	// 4. 解析加密 wechatUserId：优先复用有效缓存或直接密文，否则用 openId 调 index 换取
-	wechatUserID, openID, err := resolveWechatID(ctx, noRedir, credential, cachedWechatID)
+	// 4. 提取干净 openId（链接含 meterId 时以其为准），优先复用有效缓存密文，否则用 openId 调 index 换取
+	openID, linkMeterID := parseOpenIDInput(credential)
+	if linkMeterID != "" {
+		meterUID = linkMeterID
+	}
+	if meterUID == "" {
+		return nil, fmt.Errorf("宿舍房间号缺失，请填写或粘贴带房间号的链接")
+	}
+	wechatUserID, openID, err := resolveWechatID(ctx, noRedir, openID, cachedWechatID)
 	if err != nil {
 		return nil, err
 	}
@@ -388,7 +396,7 @@ func Query(ctx context.Context, user, pass, meterUID, credential, cachedWechatID
 	}
 	if parsed.Code != 0 {
 		// 不透出上游 msg，由上层映射为固定脱敏文案
-		return nil, fmt.Errorf("电费查询失败，请确认宿舍房间号与微信电费凭证是否正确")
+		return nil, fmt.Errorf("电费查询失败，请确认宿舍房间号与 OpenID 是否正确")
 	}
 	return &MeterResult{
 		QueryCode: parsed.Data.QueryCode,
@@ -437,16 +445,34 @@ func queryMeter(ctx context.Context, client *http.Client, meterUID, wechatUserID
 	return out, qResp.StatusCode, nil
 }
 
-// resolveWechatID 返回（密文, 来源 openId, 错误）；纯密文输入时 openId 为空。
-// 生产实现应把换得的密文缓存进加密 KVStore（键 electricity/qydkcz_identity，Version=1），缓存命中时 0 次 index 请求。
-func resolveWechatID(ctx context.Context, client *http.Client, credential, cachedWechatID string) (string, string, error) {
-	credential = strings.TrimSpace(credential)
-	if isEncryptedWechatID(credential) {
-		return credential, "", nil
+// parseOpenIDInput 只解析两种配置输入形态：完整链接（query 取 wechatUserOpenid / openId 与 meterId）或纯 openId。
+// 不接受 24 位加密 wechatUserId 密文作为输入（密文只由 exchangeWechatID 换取后写入缓存）。
+func parseOpenIDInput(raw string) (openID, meterID string) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", ""
 	}
-	openID := extractOpenID(credential)
+	if strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "https://") {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return "", ""
+		}
+		q := u.Query()
+		openID = strings.TrimSpace(q.Get("wechatUserOpenid"))
+		if openID == "" {
+			openID = strings.TrimSpace(q.Get("openId"))
+		}
+		return openID, strings.TrimSpace(q.Get("meterId"))
+	}
+	return raw, ""
+}
+
+// resolveWechatID 用已提取的 openID 返回（密文, 来源 openId, 错误）。
+// 生产实现应把换得的密文缓存进加密 KVStore（键 electricity/qydkcz_identity，Version=1），缓存命中时 0 次 index 请求。
+func resolveWechatID(ctx context.Context, client *http.Client, openID, cachedWechatID string) (string, string, error) {
+	openID = strings.TrimSpace(openID)
 	if openID == "" {
-		return "", "", fmt.Errorf("微信电费凭证缺失或格式不正确")
+		return "", "", fmt.Errorf("OpenID 缺失或无效，请重新粘贴微信电费页面链接或 OpenID")
 	}
 	if cachedWechatID != "" && isEncryptedWechatID(cachedWechatID) {
 		return cachedWechatID, openID, nil
@@ -461,24 +487,6 @@ func isEncryptedWechatID(s string) bool {
 	}
 	b, err := base64.StdEncoding.DecodeString(s)
 	return err == nil && len(b) == 16
-}
-
-func extractOpenID(s string) string {
-	if strings.Contains(s, "://") {
-		u, err := url.Parse(s)
-		if err != nil {
-			return ""
-		}
-		q := u.Query()
-		if v := q.Get("openId"); v != "" {
-			return v
-		}
-		return q.Get("wechatUserOpenid")
-	}
-	if isEncryptedWechatID(s) {
-		return ""
-	}
-	return s
 }
 
 func exchangeWechatID(ctx context.Context, client *http.Client, openID string) (string, error) {
@@ -508,7 +516,7 @@ func exchangeWechatID(ctx context.Context, client *http.Client, openID string) (
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &parsed); err != nil || parsed.Code != 0 || parsed.Data.WechatID == "" {
-		return "", fmt.Errorf("微信电费凭证 openId 无效，请重新从微信复制链接")
+		return "", fmt.Errorf("OpenID 无效，请重新从微信复制链接或 OpenID")
 	}
 	return parsed.Data.WechatID, nil
 }
