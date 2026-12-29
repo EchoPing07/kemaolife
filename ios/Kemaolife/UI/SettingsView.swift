@@ -88,7 +88,7 @@ struct SettingsView: View {
             let accountReady = model.credentials.electricityInheritEducation
                 ? model.credentials.hasEducation
                 : (!model.credentials.electricityStudentId.isEmpty && !model.credentials.electricityPassword.isEmpty)
-            if !accountReady || model.credentials.electricityRoom.isEmpty { return "尚未配置" }
+            if !accountReady || model.credentials.electricityRoom.isEmpty || model.credentials.electricityOpenId.isEmpty { return "尚未配置" }
         } else if model.credentials.electricityInheritEducation {
             if model.credentials.studentId.isEmpty { return "尚未配置" }
         } else if model.credentials.electricityStudentId.isEmpty {
@@ -192,6 +192,7 @@ struct ElectricitySettingsView: View {
     @State private var studentId = ""
     @State private var password = ""
     @State private var room = ""
+    @State private var openId = ""
     @State private var customerCode = "3126"
     @State private var interval = 5
     @State private var alertEnabled = true
@@ -226,6 +227,15 @@ struct ElectricitySettingsView: View {
                 }
                 if provider == "qydkcz" {
                     TextField("房间号，如 7-1001", text: $room)
+                        .textInputAutocapitalization(.never)
+                    VStack(alignment: .leading, spacing: 4) {
+                        TextField("粘贴链接或 OpenID", text: $openId)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Text("微信电费页右上角「复制链接」粘贴即可，自动填入房间号")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             } header: {
                 ListSectionHeader(title: "账号")
@@ -284,6 +294,7 @@ struct ElectricitySettingsView: View {
             inherit = model.credentials.electricityInheritEducation
             studentId = model.credentials.electricityStudentId
             room = model.credentials.electricityRoom
+            openId = model.credentials.electricityOpenId
             customerCode = model.credentials.customerCode
             interval = Preferences.shared.electricityIntervalMin
             alertEnabled = Preferences.shared.electricityAlertEnabled
@@ -298,12 +309,16 @@ struct ElectricitySettingsView: View {
 
     private func save() {
         var next = model.credentials
-        let changed = next.electricityProvider != provider || next.electricityRoom != room || next.electricityInheritEducation != inherit
+        let parsed = Credentials.parseOpenIdInput(openId)
+        let nextRoom = parsed.meterId.isEmpty ? room.trimmingCharacters(in: .whitespacesAndNewlines) : parsed.meterId
+        let nextOpenId = parsed.openId
+        let changed = next.electricityProvider != provider || next.electricityRoom != nextRoom || next.electricityInheritEducation != inherit || next.electricityOpenId != nextOpenId
         next.electricityProvider = provider
         next.electricityInheritEducation = inherit
         next.electricityStudentId = inherit ? "" : studentId
         if !password.isEmpty { next.electricityPassword = password }
-        next.electricityRoom = room
+        next.electricityRoom = nextRoom
+        next.electricityOpenId = nextOpenId
         next.customerCode = customerCode
         Preferences.shared.electricityIntervalMin = interval
         Preferences.shared.electricityAlertEnabled = alertEnabled

@@ -66,7 +66,7 @@ struct OverviewView: View {
             let accountReady = model.credentials.electricityInheritEducation
                 ? model.credentials.hasEducation
                 : (!model.credentials.electricityStudentId.isEmpty && !model.credentials.electricityPassword.isEmpty)
-            return accountReady && !model.credentials.electricityRoom.isEmpty
+            return accountReady && !model.credentials.electricityRoom.isEmpty && !model.credentials.electricityOpenId.isEmpty
         }
         if model.credentials.electricityInheritEducation {
             return !model.credentials.studentId.isEmpty

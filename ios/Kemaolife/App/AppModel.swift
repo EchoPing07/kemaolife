@@ -99,6 +99,7 @@ final class AppModel: ObservableObject {
             "electricityStudentId": creds.electricityInheritEducation ? "" : creds.electricityStudentId,
             "electricityPassword": creds.electricityInheritEducation ? "" : creds.electricityPassword,
             "electricityRoom": creds.electricityRoom,
+            "electricityOpenId": creds.electricityOpenId,
             "libraryUser": creds.libraryUser,
             "libraryPassword": creds.libraryPassword,
             "campusUser": creds.campusUser,
