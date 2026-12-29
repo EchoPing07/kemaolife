@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/EchoPing07/kemaolife/internal/app"
+	"github.com/EchoPing07/kemaolife/internal/core/electricity"
 	"github.com/EchoPing07/kemaolife/internal/core/model"
 	"github.com/EchoPing07/kemaolife/internal/platform"
 )
@@ -117,11 +118,12 @@ func configInit(opts options, rt *session) error {
 //   - customercode <学校代码>
 //   - electricity-provider <wanxiao|qydkcz>
 //   - electricity-room <房间号>
+//   - electricity-wechat-id <链接|openId|wechatUserId>（不传参数则交互输入）
 //   - electricity-account（交互录入独立电费学号与密码，或留空恢复继承教务）
 func configSet(opts options, rt *session, args []string) error {
 	if len(args) == 0 {
 		return model.NewError(model.CodeInvalidArgument,
-			"config set 需要字段名，目前支持：customercode、electricity-provider、electricity-room、electricity-account")
+			"config set 需要字段名，目前支持：customercode、electricity-provider、electricity-room、electricity-wechat-id、electricity-account")
 	}
 	switch args[0] {
 	case "customercode":
@@ -130,11 +132,13 @@ func configSet(opts options, rt *session, args []string) error {
 		return configSetElectricityProvider(opts, rt, args[1:])
 	case "electricity-room":
 		return configSetElectricityRoom(opts, rt, args[1:])
+	case "electricity-wechat-id":
+		return configSetElectricityWechatID(opts, rt, args[1:])
 	case "electricity-account":
 		return configSetElectricityAccount(opts, rt, args[1:])
 	}
 	return model.NewError(model.CodeInvalidArgument,
-		"不支持修改字段 "+quote(args[0])+"，目前支持：customercode、electricity-provider、electricity-room、electricity-account")
+		"不支持修改字段 "+quote(args[0])+"，目前支持：customercode、electricity-provider、electricity-room、electricity-wechat-id、electricity-account")
 }
 
 func configSetCustomerCode(opts options, rt *session, args []string) error {
@@ -293,6 +297,65 @@ func configSetElectricityAccount(opts options, rt *session, args []string) error
 	})
 }
 
+// configSetElectricityWechatID 配置 7–10 栋微信电费凭证（链接 / openId / wechatUserId）。
+// 支持带参或交互录入；输出恒脱敏，保存后清理旧的网关会话与微信身份缓存。
+func configSetElectricityWechatID(opts options, rt *session, args []string) error {
+	if len(args) > 1 {
+		return model.NewError(model.CodeInvalidArgument,
+			"electricity-wechat-id 只接受一个取值：kemaolife config set electricity-wechat-id <链接|openId|wechatUserId>")
+	}
+
+	var value string
+	if len(args) == 1 {
+		value = strings.TrimSpace(args[0])
+	} else {
+		interactive := stdinIsTerminal()
+		reader := bufio.NewReader(stdin)
+		if interactive {
+			writePrompt("微信电费凭证（链接 / openId / wechatUserId）: ")
+		} else {
+			fmt.Fprintln(stderr, "请输入微信电费凭证（链接 / openId / wechatUserId）:")
+		}
+		input, err := platform.ReadSecret(reader, interactive)
+		if interactive {
+			writePrompt("\n")
+		}
+		if err != nil {
+			return model.WrapError(model.CodeInvalidArgument, "读取微信电费凭证失败", err)
+		}
+		value = strings.TrimSpace(input)
+	}
+	if value == "" {
+		return model.NewError(model.CodeInvalidArgument, "微信电费凭证不能为空")
+	}
+
+	cfg, err := app.LoadConfig(rt.deps)
+	if err != nil {
+		return err
+	}
+	cfg.ElectricityWechatID = value
+	// 链接里的 meterId 仅补全未填的房间号，绝不覆盖用户已填写的值。
+	if strings.TrimSpace(cfg.ElectricityRoom) == "" {
+		if _, _, meterID := electricity.ParseWechatCredential(value); meterID != "" {
+			cfg.ElectricityRoom = meterID
+		}
+	}
+	if err := app.SaveConfig(rt.deps, cfg); err != nil {
+		return err
+	}
+	if err := app.ClearElectricitySession(rt.deps); err != nil {
+		return err
+	}
+
+	// 微信电费凭证恒脱敏，不回显链接或密文（P1 / docs/contract.md §2）。
+	data := map[string]string{
+		"electricityWechatId": app.MaskSecret(value),
+	}
+	return envelope(opts, model.Envelope{OK: true, Data: data, TS: formatNow(rt)}, func() {
+		writeStdout("微信电费凭证已更新（" + data["electricityWechatId"] + "）\n")
+	})
+}
+
 func electricityAccountSource(cfg model.Config) string {
 	if cfg.ElectricityUsesSeparateAuth() {
 		return "custom"
@@ -309,10 +372,11 @@ type configShowSchema struct {
 	ElectricityProvider      string `json:"electricityProvider"`
 	ElectricityAccountSource string `json:"electricityAccountSource"`
 	ElectricityRoom          string `json:"electricityRoom"`
+	ElectricityWechatID      string `json:"electricityWechatId"`
 	ConfigPath               string `json:"configPath"`
 }
 
-// configShow 展示配置状态；学号、密码、学校代码与宿舍房间号恒脱敏（恒 ****）。
+// configShow 展示配置状态；学号、密码、学校代码与宿舍房间号恒脱敏（恒 ****），微信电费凭证非空时脱敏。
 func configShow(opts options, rt *session) error {
 	cfg, err := app.LoadConfig(rt.deps)
 	if err != nil {
@@ -332,6 +396,9 @@ func configShow(opts options, rt *session) error {
 		ElectricityRoom:          app.MaskSecret(cfg.ElectricityRoom),
 		ConfigPath:               rt.configPath,
 	}
+	if strings.TrimSpace(cfg.ElectricityWechatID) != "" {
+		data.ElectricityWechatID = app.MaskSecret(cfg.ElectricityWechatID)
+	}
 	return envelope(opts, model.Envelope{OK: true, Data: data, TS: formatNow(rt)}, func() {
 		rows := [][]string{
 			{"学号", data.StudentID},
@@ -340,6 +407,7 @@ func configShow(opts options, rt *session) error {
 			{"电费体系", provider},
 			{"电费账号", accountSource},
 			{"宿舍房间号", data.ElectricityRoom},
+			{"微信电费凭证", data.ElectricityWechatID},
 			{"配置文件", data.ConfigPath},
 		}
 		writeStdout(renderTable([]string{"项", "值"}, rows))
@@ -348,6 +416,9 @@ func configShow(opts options, rt *session) error {
 		}
 		if provider == model.ElectricityProviderQydkcz && strings.TrimSpace(cfg.ElectricityRoom) == "" {
 			writeStdout("\n尚未配置 7–10 栋宿舍房间号，请执行 kemaolife config set electricity-room <房间号>\n")
+		}
+		if provider == model.ElectricityProviderQydkcz && strings.TrimSpace(cfg.ElectricityWechatID) == "" {
+			writeStdout("尚未配置 7–10 栋微信电费凭证，请执行 kemaolife config set electricity-wechat-id <链接|openId|wechatUserId>\n")
 		}
 	})
 }

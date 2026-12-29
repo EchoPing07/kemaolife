@@ -795,6 +795,7 @@ func TestElectricityQydkczQueryJSONAndPlain(t *testing.T) {
 		EduPassword:         "<密码>",
 		ElectricityProvider: model.ElectricityProviderQydkcz,
 		ElectricityRoom:     "<楼栋>-<房间>",
+		ElectricityWechatID: "AAAAAAAAAAAAAAAAAAAAAA==",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -876,6 +877,141 @@ func TestElectricityQydkczMonthAndTodayExit1(t *testing.T) {
 		}
 		if env.OK || env.Error.Code != model.CodeBusinessFailed {
 			t.Errorf("%v env = %+v, want error.code 1001", args, env)
+		}
+	}
+}
+
+func TestConfigSetElectricityWechatID(t *testing.T) {
+	const link = "https://qydkcz.gdkm.edu.cn/kddz/wechat/accredit/electricmeter?openId=<openId占位>&meterId=<楼栋>-<房间>"
+	const openIDPlaceholder = "<openId占位>"
+
+	rt, _ := newIsolatedCLISession(t)
+
+	// 预置网关会话与微信身份缓存，set 成功后两者都必须被清理。
+	seedQydkczSession(t, rt.deps.Store)
+	if err := rt.deps.Store.Put(app.QydkczIdentityKey, []byte(`{"version":1,"wechatUserId":"AAAAAAAAAAAAAAAAAAAAAA=="}`)); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, errOut := runWithSession(t, rt, "", "--json", "config", "set", "electricity-wechat-id", link)
+	if code != 0 {
+		t.Fatalf("exit = %d, stderr = %s", code, errOut)
+	}
+	if strings.Contains(out, link) || strings.Contains(out, openIDPlaceholder) || strings.Contains(errOut, openIDPlaceholder) {
+		t.Errorf("set 不得回显微信凭证原值: out=%s errOut=%s", out, errOut)
+	}
+	var env struct {
+		OK   bool `json:"ok"`
+		Data struct {
+			ElectricityWechatID string `json:"electricityWechatId"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatalf("bad json: %v (%s)", err, out)
+	}
+	if !env.OK || env.Data.ElectricityWechatID != "****" {
+		t.Errorf("env = %+v", env)
+	}
+
+	for _, key := range []string{app.QydkczSessionKey, app.QydkczIdentityKey} {
+		if _, err := rt.deps.Store.Get(key); !errors.Is(err, core.ErrKeyNotFound) {
+			t.Errorf("期望 %s 被清理，实际 err = %v", key, err)
+		}
+	}
+
+	cfg, err := app.LoadConfig(rt.deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ElectricityWechatID != link {
+		t.Errorf("持久化 ElectricityWechatID 不一致")
+	}
+	// 房间号原本为空时由链接 meterId 补全；已填写时不覆盖。
+	if cfg.ElectricityRoom != "<楼栋>-<房间>" {
+		t.Errorf("meterId 补全房间号 = %q", cfg.ElectricityRoom)
+	}
+
+	if err := app.SaveConfig(rt.deps, model.Config{ElectricityRoom: "<已填楼栋>-<已填房间>", ElectricityWechatID: link}); err != nil {
+		t.Fatal(err)
+	}
+	const cipher = "AAAAAAAAAAAAAAAAAAAAAA=="
+	code, out, errOut = runWithSession(t, rt, "", "config", "set", "electricity-wechat-id", cipher)
+	if code != 0 || out != "微信电费凭证已更新（****）\n" || strings.Contains(errOut, cipher) {
+		t.Errorf("plain set: code=%d out=%q errOut=%q", code, out, errOut)
+	}
+	cfg, err = app.LoadConfig(rt.deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ElectricityRoom != "<已填楼栋>-<已填房间>" {
+		t.Errorf("不得覆盖非空房间号: %q", cfg.ElectricityRoom)
+	}
+
+	// 交互输入（非终端 stdin）也可录入，且不回显。
+	code, out, errOut = runWithSession(t, rt, "  "+cipher+"  \n", "--json", "config", "set", "electricity-wechat-id")
+	if code != 0 || strings.Contains(out, cipher) || strings.Contains(errOut, cipher) {
+		t.Errorf("交互 set: code=%d out=%s errOut=%s", code, out, errOut)
+	}
+
+	// config show：已配置时 JSON 与表格均脱敏为 ****。
+	code, out, _ = runWithSession(t, rt, "", "--json", "config", "show")
+	if code != 0 || !strings.Contains(out, `"electricityWechatId":"****"`) || strings.Contains(out, cipher) || strings.Contains(out, openIDPlaceholder) {
+		t.Errorf("config show --json = %s (code=%d)", out, code)
+	}
+	code, out, _ = runWithSession(t, rt, "", "config", "show")
+	if code != 0 || !strings.Contains(out, "微信电费凭证") || !strings.Contains(out, "****") || strings.Contains(out, cipher) {
+		t.Errorf("config show 表格 = %s (code=%d)", out, code)
+	}
+
+	// 未配置时 electricityWechatId 为 ""，人类可读输出给出配置引导。
+	rtEmpty, _ := newIsolatedCLISession(t)
+	code, out, _ = runWithSession(t, rtEmpty, "", "--json", "config", "show")
+	if code != 0 || !strings.Contains(out, `"electricityWechatId":""`) {
+		t.Errorf("未配置时 config show --json = %s (code=%d)", out, code)
+	}
+	if err := app.SaveConfig(rtEmpty.deps, model.Config{ElectricityProvider: model.ElectricityProviderQydkcz}); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = runWithSession(t, rtEmpty, "", "config", "show")
+	if code != 0 || !strings.Contains(out, "kemaolife config set electricity-wechat-id <链接|openId|wechatUserId>") {
+		t.Errorf("qydkcz 缺凭证引导缺失: %s", out)
+	}
+
+	// 参数与空值校验：空串、纯空白、多余参数、交互回车、交互 EOF 均报 2001（退出码 2）。
+	for _, tc := range []struct {
+		args  []string
+		stdin string
+	}{
+		{[]string{"--json", "config", "set", "electricity-wechat-id", ""}, ""},
+		{[]string{"--json", "config", "set", "electricity-wechat-id", "   "}, ""},
+		{[]string{"--json", "config", "set", "electricity-wechat-id", cipher, "extra"}, ""},
+		{[]string{"--json", "config", "set", "electricity-wechat-id"}, "\n"},
+		{[]string{"--json", "config", "set", "electricity-wechat-id"}, "   \n"},
+		{[]string{"--json", "config", "set", "electricity-wechat-id"}, ""},
+	} {
+		code, out, errOut := runWithSession(t, rt, tc.stdin, tc.args...)
+		if code != 2 {
+			t.Errorf("%v stdin=%q exit = %d, want 2 (out=%s errOut=%s)", tc.args, tc.stdin, code, out, errOut)
+		}
+		var errEnv struct {
+			OK    bool `json:"ok"`
+			Error struct {
+				Code model.ErrorCode `json:"code"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal([]byte(out), &errEnv); err != nil {
+			t.Fatalf("bad json: %v (%s)", err, out)
+		}
+		if errEnv.OK || errEnv.Error.Code != model.CodeInvalidArgument {
+			t.Errorf("env = %+v, want ok:false code:2001", errEnv)
+		}
+	}
+
+	// 帮助输出包含 electricity-wechat-id，且 qydkcz 说明包含微信凭证配置。
+	for _, args := range [][]string{{"--help"}, {"help", "config"}, {"help", "electricity"}} {
+		code, out, _ := runWithSession(t, rt, "", args...)
+		if code != 0 || !strings.Contains(out, "electricity-wechat-id") {
+			t.Errorf("%v 帮助缺少 electricity-wechat-id: %s", args, out)
 		}
 	}
 }
