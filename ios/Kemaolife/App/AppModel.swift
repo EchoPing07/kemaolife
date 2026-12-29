@@ -35,6 +35,10 @@ final class AppModel: ObservableObject {
     @Published var banner: String?
     @Published var initReady = false
     @Published var syncing = false
+    @Published var electricityLoading = false
+    @Published var campusLoading = false
+    @Published var classroomError = ""
+    @Published var classroomQuerying = false
 
     private var lastTimetableSync = Date.distantPast
     private var lastElectricitySync = Date.distantPast
@@ -154,7 +158,9 @@ final class AppModel: ObservableObject {
     func refreshElectricity(force: Bool) async {
         if !force && Date().timeIntervalSince(lastElectricitySync) < Double(Preferences.shared.electricityIntervalMin * 60) { return }
         lastElectricitySync = Date()
+        electricityLoading = true
         let env = await call("electricity.report")
+        electricityLoading = false
         if env.ok {
             electricity = ElectricityReport.from(env.data)
             await evaluateElectricityAlert()
@@ -166,8 +172,29 @@ final class AppModel: ObservableObject {
             campus = CampusStatus(state: "offline", checkedAt: campus.checkedAt, brasName: "", brasAddress: "", vlan: "", deviceIp: "", mac: "")
             return
         }
+        campusLoading = true
         let env = await call("campusnet.status")
+        campusLoading = false
         if env.ok { campus = CampusStatus.from(env.data) }
+    }
+
+    func refreshOverview(force: Bool) async {
+        await syncTimetable(force: force)
+        await refreshElectricity(force: force)
+        await refreshCampus(force: force)
+    }
+
+    func loadServiceSummaries() async {
+        let gradesEnv = await call("grades.list")
+        if gradesEnv.ok { grades = GradeReport.from(gradesEnv) }
+        let tenEnv = await call("tenskills.report", ["kind": "all"])
+        if tenEnv.ok { applyTenSkills(tenEnv) }
+        await loadCachedLibraryLoans()
+        await loadCachedLibraryShelves()
+    }
+
+    var campusHasDetails: Bool {
+        ![campus.brasName, campus.brasAddress, campus.vlan, campus.deviceIp, campus.mac].allSatisfy(\.isEmpty)
     }
 
     func campusAction(_ op: String) async {
@@ -209,12 +236,18 @@ final class AppModel: ObservableObject {
                 ClassroomOption(id: JSONValue.string($0["id"]), name: JSONValue.string($0["name"]))
             }
             classroomSlots = JSONValue.array(env.data["slots"]).map {
-                ClassroomSlot(code: JSONValue.string($0["id"]), name: JSONValue.string($0["name"]), startTime: "", endTime: "")
+                ClassroomSlot(
+                    code: JSONValue.string($0["id"]),
+                    name: JSONValue.string($0["name"]),
+                    startTime: JSONValue.string($0["startTime"]),
+                    endTime: JSONValue.string($0["endTime"])
+                )
             }
+            classroomError = ""
             let campusId = Preferences.shared.lastClassroomCampusId.isEmpty ? (classroomMetaCampuses.first?.id ?? "") : Preferences.shared.lastClassroomCampusId
             await loadBuildings(campusId: campusId)
         } else {
-            banner = env.errorMessage
+            classroomError = env.errorMessage
         }
     }
 
@@ -238,14 +271,17 @@ final class AppModel: ObservableObject {
         ]
         if !buildingId.isEmpty { params["buildingId"] = buildingId }
         if !slots.isEmpty { params["slots"] = slots.joined(separator: ",") }
+        classroomQuerying = true
         let env = await call("classroom.query", params)
+        classroomQuerying = false
         if env.ok {
             classroomItems = JSONValue.array(env.data["items"]).map {
                 ClassroomItem(id: JSONValue.string($0["id"]), name: JSONValue.string($0["name"]), seats: JSONValue.string($0["seats"]), roomType: JSONValue.string($0["roomType"]))
             }
             classroomSummary = "空闲 \(JSONValue.int(env.data["freeCount"])) / 共 \(JSONValue.int(env.data["totalCount"])) 间"
+            classroomError = ""
         } else {
-            banner = env.errorMessage
+            classroomError = env.errorMessage
         }
     }
 
@@ -287,37 +323,45 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func loadLibraryLoans() async {
+    func loadCachedLibraryLoans() async {
         let env = await call("library.loans")
-        if env.ok {
-            libraryLoans = JSONValue.array(env.data["loans"]).map {
-                LibraryLoan(barcode: JSONValue.string($0["barcode"]), title: JSONValue.string($0["title"]), author: JSONValue.string($0["author"]), dueDate: JSONValue.string($0["dueDate"]), renewable: JSONValue.bool($0["renewable"]), renewRefcode: JSONValue.string($0["renewRefcode"]), bookRefcode: JSONValue.string($0["bookRefcode"]))
-            }
-        }
+        if env.ok { libraryLoans = Self.parseLoans(env.data) }
+    }
+
+    func loadCachedLibraryShelves() async {
+        let env = await call("library.shelves")
+        if env.ok { libraryShelves = Self.parseShelves(env.data) }
+    }
+
+    func loadLibraryLoans() async {
+        await loadCachedLibraryLoans()
         await syncLibraryIfNeeded()
-        let again = await call("library.loans")
-        if again.ok {
-            libraryLoans = JSONValue.array(again.data["loans"]).map {
-                LibraryLoan(barcode: JSONValue.string($0["barcode"]), title: JSONValue.string($0["title"]), author: JSONValue.string($0["author"]), dueDate: JSONValue.string($0["dueDate"]), renewable: JSONValue.bool($0["renewable"]), renewRefcode: JSONValue.string($0["renewRefcode"]), bookRefcode: JSONValue.string($0["bookRefcode"]))
-            }
-        }
+        await loadCachedLibraryLoans()
     }
 
     func loadLibraryShelves() async {
+        await loadCachedLibraryShelves()
         await syncLibraryIfNeeded()
-        let env = await call("library.shelves")
-        if env.ok {
-            libraryShelves = JSONValue.array(env.data["shelves"]).map { shelf in
-                LibraryShelf(
-                    id: JSONValue.string(shelf["id"]),
-                    name: JSONValue.string(shelf["name"]),
-                    bookCount: JSONValue.int(shelf["bookCount"]),
-                    remark: JSONValue.string(shelf["remark"]),
-                    items: JSONValue.array(shelf["items"]).map {
-                        LibraryBook(refcode: JSONValue.string($0["bookRefcode"]), title: JSONValue.string($0["title"]), author: JSONValue.string($0["author"]), isbn: "", callNo: JSONValue.string($0["callNo"]), availableCopies: 0, totalCopies: 0)
-                    }
-                )
-            }
+        await loadCachedLibraryShelves()
+    }
+
+    private static func parseLoans(_ data: [String: Any]) -> [LibraryLoan] {
+        JSONValue.array(data["loans"]).map {
+            LibraryLoan(barcode: JSONValue.string($0["barcode"]), title: JSONValue.string($0["title"]), author: JSONValue.string($0["author"]), dueDate: JSONValue.string($0["dueDate"]), renewable: JSONValue.bool($0["renewable"]), renewRefcode: JSONValue.string($0["renewRefcode"]), bookRefcode: JSONValue.string($0["bookRefcode"]))
+        }
+    }
+
+    private static func parseShelves(_ data: [String: Any]) -> [LibraryShelf] {
+        JSONValue.array(data["shelves"]).map { shelf in
+            LibraryShelf(
+                id: JSONValue.string(shelf["id"]),
+                name: JSONValue.string(shelf["name"]),
+                bookCount: JSONValue.int(shelf["bookCount"]),
+                remark: JSONValue.string(shelf["remark"]),
+                items: JSONValue.array(shelf["items"]).map {
+                    LibraryBook(refcode: JSONValue.string($0["bookRefcode"]), title: JSONValue.string($0["title"]), author: JSONValue.string($0["author"]), isbn: "", callNo: JSONValue.string($0["callNo"]), availableCopies: 0, totalCopies: 0)
+                }
+            )
         }
     }
 

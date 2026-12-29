@@ -3,81 +3,207 @@ import UIKit
 
 struct OverviewView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.colorScheme) private var colorScheme
     @State private var showCampusDetail = false
+    @State private var selectedCourse: CourseEntry?
+    @State private var selectedUsage: DayUsage?
 
     var body: some View {
         NavigationStack {
             List {
-                Section("今日概览") {
-                    if let today = model.today, !today.entries.isEmpty {
-                        ForEach(today.entries) { entry in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(entry.name).font(.headline)
-                                Text("\(entry.time)  \(entry.displayLocation(optimize: Preferences.shared.optimizeLocation, prefixAt: Preferences.shared.prefixAt))")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
+                if missingSetup {
+                    Section {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(setupMessage)
+                                .foregroundStyle(.secondary)
+                            SettingsJumpButton(title: "去填写账号")
                         }
-                    } else {
-                        Text(model.today?.inSemester == false ? "当前不在学期内" : "今天没课啦")
-                            .foregroundStyle(.secondary)
+                        .padding(.vertical, 4)
                     }
-                    Button("刷新课表") { Task { await model.syncTimetable(force: true) } }
                 }
-                Section("电费情况") {
-                    if let report = model.electricity {
-                        LabeledContent("剩余", value: String(format: "%.2f %@", report.status.balance, report.status.unit.isEmpty ? "度" : report.status.unit))
-                        if report.status.isQydkcz {
-                            Text("查询于 \(report.status.collectedAt)").font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            if let days = report.status.estimatedDays {
-                                LabeledContent("可用天数", value: "\(days) 天")
-                            }
-                            if let month = report.monthUse {
-                                LabeledContent("本月已用", value: String(format: "%.2f 度", month))
-                            }
-                            Text("数据截至 \(report.status.collectedAt)").font(.caption).foregroundStyle(.secondary)
-                            ElectricityBars(days: report.usageDays, todayUse: report.status.todayUse)
-                        }
-                    } else {
-                        Text("尚未查询到电费").foregroundStyle(.secondary)
-                    }
-                    Button("刷新电费") { Task { await model.refreshElectricity(force: true) } }
+
+                Section("今日课程") {
+                    todayContent
                 }
-                Section("校园网情况") {
-                    LabeledContent("状态", value: campusText)
-                    if !model.campus.checkedAt.isEmpty {
-                        Text("探测于 \(model.campus.checkedAt)").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Button("详情") { showCampusDetail = true }
-                    if model.campus.state != "offline" {
-                        HStack {
-                            if model.campus.state == "unauth" {
-                                Button("登录") { Task { await model.campusAction("campusnet.login") } }
-                            } else {
-                                Button("下线") { Task { await model.campusAction("campusnet.logout") } }
-                            }
-                            Button("重登") { Task { await model.campusAction("campusnet.relogin") } }
-                        }
-                    }
-                    Button("刷新状态") { Task { await model.refreshCampus(force: true) } }
+
+                Section("电费") {
+                    electricityContent
+                }
+
+                Section("校园网") {
+                    campusContent
                 }
             }
             .navigationTitle("速览")
-            .task { await model.refreshElectricity(force: false); await model.refreshCampus(force: false) }
-            .sheet(isPresented: $showCampusDetail) {
-                NavigationStack {
-                    List {
-                        campusRow("BRAS", model.campus.brasName)
-                        campusRow("地址", model.campus.brasAddress)
-                        campusRow("VLAN", model.campus.vlan)
-                        campusRow("本机 IP", model.campus.deviceIp)
-                        campusRow("MAC", model.campus.mac)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    RefreshToolbarButton(loading: model.syncing || model.electricityLoading || model.campusLoading) {
+                        Task { await model.refreshOverview(force: true) }
                     }
-                    .navigationTitle("接入详情")
                 }
-                .presentationDetents([.medium])
             }
+            .refreshable { await model.refreshOverview(force: true) }
+            .task { await model.refreshOverview(force: false) }
+            .sheet(item: $selectedCourse) { CourseDetailSheet(entry: $0) }
+            .sheet(isPresented: $showCampusDetail) {
+                CampusDetailSheet(campus: model.campus)
+            }
+        }
+    }
+
+    private var missingSetup: Bool {
+        !model.credentials.hasEducation || !hasElectricityConfig
+    }
+
+    private var hasElectricityConfig: Bool {
+        if model.credentials.isQydkcz {
+            let accountReady = model.credentials.electricityInheritEducation
+                ? model.credentials.hasEducation
+                : (!model.credentials.electricityStudentId.isEmpty && !model.credentials.electricityPassword.isEmpty)
+            return accountReady && !model.credentials.electricityRoom.isEmpty
+        }
+        if model.credentials.electricityInheritEducation {
+            return !model.credentials.studentId.isEmpty
+        }
+        return !model.credentials.electricityStudentId.isEmpty
+    }
+
+    private var setupMessage: String {
+        switch (model.credentials.hasEducation, hasElectricityConfig) {
+        case (false, false): return "填写教务和电费账号后，这里会显示今日课程和宿舍电费。"
+        case (false, true): return "填写教务账号后，这里会显示今日课程。"
+        default: return "填写电费账号后，这里会显示宿舍剩余电量。"
+        }
+    }
+
+    @ViewBuilder
+    private var todayContent: some View {
+        if let today = model.today, !today.inSemester {
+            Text("当前不在学期内")
+                .foregroundStyle(.secondary)
+        } else if let today = model.today, !today.entries.isEmpty {
+            ForEach(today.entries) { entry in
+                Button {
+                    selectedCourse = entry
+                } label: {
+                    TodayCourseRow(entry: entry, dark: colorScheme == .dark)
+                }
+                .buttonStyle(.plain)
+            }
+        } else {
+            Text("今天没课")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var electricityContent: some View {
+        if let report = model.electricity {
+            let unit = report.status.unit.isEmpty ? "度" : report.status.unit
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(String(format: "%.2f", report.status.balance))
+                        .font(.largeTitle.weight(.semibold))
+                        .monospacedDigit()
+                    Text(unit)
+                        .font(.headline)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if !report.status.meterStatus.isEmpty {
+                        Text(report.status.meterStatus)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Text("剩余电量")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
+                if !report.status.isQydkcz {
+                    HStack(spacing: 16) {
+                        if let days = report.status.estimatedDays {
+                            MetricTile(value: "\(days)", label: "可用天数")
+                        }
+                        if let month = report.monthUse {
+                            MetricTile(value: String(format: "%.2f", month), label: "本月已用")
+                        }
+                        if let todayUse = report.status.todayUse {
+                            MetricTile(value: String(format: "%.2f", todayUse), label: "今日已用")
+                        }
+                    }
+                    ElectricityBars(days: report.usageDays, todayUse: report.status.todayUse, selected: $selectedUsage)
+                    if let selectedUsage {
+                        Text("\(selectedUsage.date) 用了 \(String(format: "%.2f", selectedUsage.use)) 度")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if !report.status.collectedAt.isEmpty {
+                    Text(report.status.isQydkcz ? "查询于 \(IOSFormat.shortStamp(report.status.collectedAt))" : "数据截至 \(IOSFormat.shortStamp(report.status.collectedAt))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 4)
+        } else if model.electricityLoading {
+            ProgressView()
+                .frame(maxWidth: .infinity)
+        } else {
+            Text("尚未查询到电费")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var campusContent: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(campusText)
+                    .font(.title3.weight(.semibold))
+                if !model.campus.checkedAt.isEmpty {
+                    Text("探测于 \(IOSFormat.shortStamp(model.campus.checkedAt))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if Preferences.shared.wifiOnlyCampus {
+                    Text("仅在 Wi-Fi 下探测")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if model.campusHasDetails {
+                Button("详情") { showCampusDetail = true }
+            }
+        }
+
+        if model.campus.state != "offline" {
+            HStack(spacing: 12) {
+                if #available(iOS 26, *) {
+                    GlassEffectContainer(spacing: 12) {
+                        campusActions
+                    }
+                } else {
+                    campusActions
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    @ViewBuilder
+    private var campusActions: some View {
+        if model.campus.state == "unauth" {
+            GlassActionButton(title: "登录", prominent: true) {
+                Task { await model.campusAction("campusnet.login") }
+            }
+        } else {
+            GlassActionButton(title: "下线", prominent: true) {
+                Task { await model.campusAction("campusnet.logout") }
+            }
+        }
+        GlassActionButton(title: "重登") {
+            Task { await model.campusAction("campusnet.relogin") }
         }
     }
 
@@ -87,6 +213,67 @@ struct OverviewView: View {
         case "unauth": return "未认证"
         default: return "不在校园网"
         }
+    }
+}
+
+private struct TodayCourseRow: View {
+    var entry: CourseEntry
+    var dark: Bool
+
+    var body: some View {
+        let palette = CourseLayout.palette(for: entry.name, dark: dark)
+        let location = entry.displayLocation(optimize: Preferences.shared.optimizeLocation, prefixAt: Preferences.shared.prefixAt)
+        HStack(alignment: .top, spacing: 12) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(palette.container)
+                .frame(width: 4, height: 36)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.name)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                Text([location, entry.teacher].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(IOSFormat.startTime(entry.time))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                if !entry.periods.isEmpty {
+                    Text(entry.periods)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+    }
+}
+
+struct CampusDetailSheet: View {
+    var campus: CampusStatus
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                campusRow("BRAS", campus.brasName)
+                campusRow("地址", campus.brasAddress)
+                campusRow("VLAN", campus.vlan)
+                campusRow("本机 IP", campus.deviceIp)
+                campusRow("MAC", campus.mac)
+            }
+            .navigationTitle("接入详情")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 
     @ViewBuilder
@@ -104,25 +291,48 @@ struct OverviewView: View {
 struct ElectricityBars: View {
     var days: [DayUsage]
     var todayUse: Double?
+    @Binding var selected: DayUsage?
+
     var body: some View {
         let items = Array(days.suffix(14))
         let maxUse = max(items.map(\.use).max() ?? 1, todayUse ?? 0, 0.1)
-        HStack(alignment: .bottom, spacing: 4) {
-            ForEach(items) { day in
-                VStack {
-                    Capsule().fill(Color.accentColor.opacity(0.8))
-                        .frame(height: CGFloat(day.use / maxUse) * 64)
-                    Text(String(day.date.suffix(2))).font(.system(size: 8)).foregroundStyle(.secondary)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .bottom, spacing: 6) {
+                ForEach(items) { day in
+                    bar(day: day, maxUse: maxUse, tint: Color.accentColor.opacity(selected?.id == day.id ? 1 : 0.75), label: String(day.date.suffix(2)))
                 }
-            }
-            if let todayUse {
-                VStack {
-                    Capsule().fill(Color.orange)
-                        .frame(height: CGFloat(todayUse / maxUse) * 64)
-                    Text("今日").font(.system(size: 8))
+                if let todayUse {
+                    let today = DayUsage(date: "今日", use: todayUse)
+                    bar(day: today, maxUse: maxUse, tint: Color.orange, label: "今日")
                 }
             }
         }
-        .frame(height: 88)
+        .frame(height: 108)
+        .onAppear {
+            if selected == nil {
+                if let todayUse {
+                    selected = DayUsage(date: "今日", use: todayUse)
+                } else {
+                    selected = items.last
+                }
+            }
+        }
+    }
+
+    private func bar(day: DayUsage, maxUse: Double, tint: Color, label: String) -> some View {
+        Button {
+            selected = day
+        } label: {
+            VStack(spacing: 4) {
+                Capsule()
+                    .fill(tint)
+                    .frame(width: 10, height: max(6, CGFloat(day.use / maxUse) * 72))
+                Text(label)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(day.date) 用电 \(String(format: "%.2f", day.use)) 度")
     }
 }
