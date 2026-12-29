@@ -273,7 +273,7 @@ func Call(reqJSON string) string { /* ... */ }
 
 ### 6.2 Init 字段
 
-`Init(configJSON)` 字段（`cmd/kemaolife-mobile/bridge.go` 的 `initConfig`；新增字段均可选，零值有明确语义）：
+`Init(configJSON)` 字段（`cmd/kemaolife-mobile/bridge.go` 的 `initConfig`；新增字段均可选，零值有明确语义）。Android（Kotlin）与 iOS（Swift 经 `GoBridge`）共用同一组字段名与口径：
 
 | 字段 | 语义 |
 |---|---|
