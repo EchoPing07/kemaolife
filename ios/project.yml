@@ -10,8 +10,8 @@ settings:
     SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     TARGETED_DEVICE_FAMILY: "1,2"
-    CURRENT_PROJECT_VERSION: 1100
-    MARKETING_VERSION: "0.11.0"
+    CURRENT_PROJECT_VERSION: 1200
+    MARKETING_VERSION: "0.12.0"
 targets:
   Kemaolife:
     type: application
@@ -41,8 +41,8 @@ targets:
       properties:
         CFBundleDisplayName: 科贸生活
         CFBundleName: 科贸生活
-        CFBundleShortVersionString: "0.11.0"
-        CFBundleVersion: "1100"
+        CFBundleShortVersionString: "0.12.0"
+        CFBundleVersion: "1200"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -91,8 +91,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.github.echoping07.kemaolife.widgets
         PRODUCT_NAME: KemaolifeWidgets
-        MARKETING_VERSION: "0.11.0"
-        CURRENT_PROJECT_VERSION: 1100
+        MARKETING_VERSION: "0.12.0"
+        CURRENT_PROJECT_VERSION: 1200
         INFOPLIST_FILE: KemaolifeWidgets/Info.plist
         CODE_SIGN_ENTITLEMENTS: KemaolifeWidgets/KemaolifeWidgets.entitlements
         GENERATE_INFOPLIST_FILE: false
@@ -105,7 +105,7 @@ targets:
       path: KemaolifeWidgets/Info.plist
       properties:
         CFBundleDisplayName: 科贸生活课表
-        CFBundleShortVersionString: "0.11.0"
-        CFBundleVersion: "1100"
+        CFBundleShortVersionString: "0.12.0"
+        CFBundleVersion: "1200"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
