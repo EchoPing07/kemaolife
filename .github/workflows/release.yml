@@ -460,6 +460,7 @@ jobs:
           name: dist-macos
           path: |
             dist/*.apk
+            dist/*.ipa
             dist/*.zip
             dist/*.tar.gz
           if-no-files-found: error
