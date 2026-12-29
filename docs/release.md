@@ -101,8 +101,15 @@
 
 正文只放「本版变更」与「下载」；安装教程、包内容清单、使用须知一律链接到各端文档，不在正文重复。渲染脚本是 [`render_release_notes.py`](../.github/scripts/render_release_notes.py)，结构固定：
 
-1. **更新内容**：按端分组 `### Mobile / Desktop / CLI / Other`，空组省略。默认从上一 tag 到本 tag 的 commit 标题自动生成（去掉 `类型(范围):` 前缀，尾随 PR 号转链接），范围映射：`android` / `ios` → Mobile，`desktop` / `windows` / `macos` / `linux` → Desktop，`cli` / `skill` → CLI，其余 → Other。
-2. **下载**：Mobile（Android ×4 + iOS ×1）/ Desktop（Windows ×2 + macOS ×2 + Linux ×2）/ CLI（CLI ×5 + agent skill）三张「系统 × 架构」表，链接直达对应资产。安全警示压缩为表格下注脚：Android 覆盖安装勿卸载与签名指纹、iOS 未签名 IPA 需自签、Windows 无代码签名、macOS 桌面 ad-hoc 未公证与 Gatekeeper、macOS CLI 未签名未实测；完整说明链接各端文档。
-3. 末尾 `SHA256SUMS` 链接与 **Full Changelog** compare 链接；不使用 `--generate-notes`。
+1. **固定二级锚点**：`## 更新内容` 与 `## 下载`。正文顶部不重复 `vX.Y.Z` 与日期（GitHub Release 页首已有版本与发布时间），也不设置 `## vX.Y.Z (日期)` 一级/二级标题。Android 应用内更新弹窗依赖这两个锚点提取摘要。
+2. **更新内容分组**：按用户手里的产品形态分三级标题，标题名固定、顺序固定，空组省略：
+   - `### 通用更新`：跨端共用能力与核心 / 协议层改动本身（描述用户能做什么，不堆各端入口路径）。
+   - `### Android`：Android 专属界面、交互、小组件、身份码等改动。
+   - `### iOS`：iOS 专属界面、WidgetKit、快捷指令、NFC、自签限制等改动。
+   - `### 桌面端`：三桌面共用一套 MyGo UI 与 `internal/desktop`，合并写一节；仅某一端行为不同时，在条目文字前加 `**[仅 Windows]**` / `**[仅 macOS]**` / `**[仅 Linux]**`，不拆成三个平台小节。
+   - `### CLI 与工具`：`kemaolife` CLI 子命令与 Agent Skill 改动。
+3. **跨端大功能与首发平台写法**：像新增电费体系这类多端一起上的能力，在「通用更新」写一次能力本身，各端章节只写该端特有的交互与入口差异，不逐端复读同一段话。新平台首次发布不单设常年的「新增平台支持」小节：在 `## 更新内容` 开头（第一个 `###` 之前）用一句话说明（如「本版起新增 iOS 客户端与 macOS 桌面客户端」），并在对应端章节首条写明首发（如 `- **[macOS]** 首次支持 macOS 桌面客户端：……`）。
+4. **自动兜底草稿**：无覆盖文件时按 `PREV_TAG..TAG` 的 commit 标题自动生成（去掉 `类型(范围):` 前缀，尾随 PR 号转链接）。scope 粗映射：`android` → `Android`，`ios` → `iOS`，`desktop` / `windows` / `macos` / `linux` → `桌面端`，`cli` / `skill` → `CLI 与工具`，其余（含 `core` / `app` 与无 scope）→ `通用更新`。该草稿仅按 commit scope 粗分，正式发版以手写覆盖文件为准。
+5. **下载**：`## 下载` 下只有一张四列矩阵 `| 形态 | 平台 | 下载 | 说明 |`（7 行：Android、iOS、Windows、macOS、Linux 桌面、CLI、Agent Skill），「下载」格内各架构直接放可点击的资产链接，不写「状态 / 仅同步版本」列（产物每次全量重打，且 `internal/core` 变更会改变所有端二进制行为）。表格下方引用块保留安装安全提示：Android 覆盖安装勿卸载与签名证书 SHA-256 指纹、iOS 未签名 IPA 需自签、Windows SmartScreen、macOS 桌面 ad-hoc 未公证、macOS CLI 未签名未实测，完整说明链接各端文档。末尾为 `SHA256SUMS` 链接与 **Full Changelog** compare 链接；不使用 `--generate-notes`。
 
-需要用户口吻的变更说明或版本专属升级提示时，发版前在 `.github/release-notes/<tag>.md` 提交覆盖文件：内容整体替代自动生成的分组清单（`## 更新内容` 标题由脚本补），可含 `> [!IMPORTANT]` 升级提示；没有覆盖文件就用自动草稿。覆盖文件随 tag 入仓，受隐私自检约束。
+发版前在 `.github/release-notes/<tag>.md` 提交覆盖文件：内容从 `### 通用更新` 等三级标题直接写起（**不要**写 `## 更新内容` 或 `## 下载` 标题，也不要写下载表），脚本负责补 `## 更新内容` 并拼上下载矩阵；可含 `> [!IMPORTANT]` 版本升级提示块（写在第一个 `###` 之前，Android 弹窗也会带上）。Android 弹窗提取规则（实现在 `UpdateCheck.extractReleaseNotes`）：保留第一个 `###` 之前的前言与 `### 通用更新` / `### Android`（兼容旧版 `### Mobile` / `### Other`），忽略 `iOS` / `桌面端` / `CLI 与工具` 等其他三级块与 `## 下载`；非空分组多于一个时分别加短标签行 `通用` / `Android`（旧版 `Mobile` 为 `移动端`），只有一个分组时不加标签；若全篇只有无关端小节且无前言，则返回空串走默认提示文案。覆盖文件随 tag 入仓，受隐私自检约束。

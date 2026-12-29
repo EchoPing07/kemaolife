@@ -24,14 +24,14 @@
 
 **Android / iOS 随手看、Windows / macOS / Linux 桌面主窗看且主动提醒、CLI 被问。** 差异集中在触发器、呈现与平台能力，业务逻辑一份；日常功能演进与交互打磨优先围绕 Android 端展开，iOS 对齐同一套移动端能力并用系统原生界面呈现。
 
-| 端 | 形态 | 给谁用 | 能做什么 |
-|---|---|---|---|
-| **Android（项目重心）** | Kotlin / Compose 原生 App，四 tab | 人 | 课表（单页周视图 + 横向翻页 + WakeUp CSV 导出）、速览（今日概览、电费、校园网）、服务（课程成绩 / 空教室 / 十项全能 / 图书馆 / 身份码跳转）、设置；今日课程桌面小组件与身份码桌面快捷方式；缓存优先，无后台 |
-| **iOS** | Swift / SwiftUI 原生 App，四 tab | 人 | 对齐 Android 的核心移动端体验：课表周视图与导出、速览、服务二级页、设置；WidgetKit 课表小组件、快捷指令与 NFC 碰一碰；缓存优先，无后台。Releases 提供未签名 IPA（需自签安装，差异见 [iOS App](./docs/ios.md)） |
-| **Windows** | `kemaolife-desktop.exe` 原生主窗口 + 托盘常驻 | 人 | 首页 / 课表 / 教务（课程成绩 / 空教室 / 十项全能）/ 图书馆（找书 / 借阅 / 书架）/ 电费 / 校园网 / 设置 / 关于八页；完整周课表、成绩、十项全能与图书馆缓存查看及独立刷新、空教室与馆藏实时查询、电费轮询（默认 4 小时）+ 阈值提醒、校园网判态与手动 / 自动认证、开机自启一次 |
-| **macOS** | 原生主窗口 + 菜单栏常驻 | 人 | 功能与 shadcn 风格八页对齐 Windows；Dock 与菜单栏同时存在；数据目录 `~/Library/Application Support/Kemaolife/`。Releases 提供 arm64 / amd64 的 ad-hoc 签名 `.app` zip（未公证），详见 [macOS 主窗口与菜单栏](./docs/macos.md) |
-| **Linux** | 原生主窗口 + 托盘常驻 | 人 | 功能与 shadcn 风格八页对齐 Windows；数据目录 `$XDG_DATA_HOME/Kemaolife/`（默认 `~/.local/share/Kemaolife/`）。详见 [Linux 主窗口与托盘](./docs/linux.md) |
-| **CLI**（linux / darwin） | 单二进制 `kemaolife` + 子命令 + Agent Skill | agent | 课表四维度查询、课程成绩与十项全能查询（均先刷新，断网回落旧快照）、空教室与图书馆公开馆藏实时按需查询、电费余额与每日用量一次查 |
+| 端                       | 形态                                   | 给谁用   | 能做什么                                                                                                                                                                              |
+| ----------------------- | ------------------------------------ | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Android**             | Kotlin / Compose 原生 App，四 tab        | 人     | 课表（单页周视图 + 横向翻页 + WakeUp CSV 导出）、速览（今日概览、电费、校园网）、服务（课程成绩 / 空教室 / 十项全能 / 图书馆 / 身份码跳转）、设置；今日课程桌面小组件与身份码桌面快捷方式；缓存优先，无后台                                                              |
+| **iOS**                 | Swift / SwiftUI 原生 App，四 tab         | 人     | 对齐 Android 的核心移动端体验：课表周视图与导出、速览、服务二级页、设置；WidgetKit 课表小组件、快捷指令与 NFC 碰一碰；缓存优先，无后台。Releases 提供未签名 IPA（需自签安装，差异见 [iOS App](./docs/ios.md)）                                            |
+| **Windows**             | `kemaolife-desktop.exe` 原生主窗口 + 托盘常驻 | 人     | 首页 / 课表 / 教务（课程成绩 / 空教室 / 十项全能）/ 图书馆（找书 / 借阅 / 书架）/ 电费 / 校园网 / 设置 / 关于八页；完整周课表、成绩、十项全能与图书馆缓存查看及独立刷新、空教室与馆藏实时查询、电费轮询（默认 4 小时）+ 阈值提醒、校园网判态与手动 / 自动认证、开机自启一次                         |
+| **macOS**               | 原生主窗口 + 菜单栏常驻                        | 人     | 功能与 shadcn 风格八页对齐 Windows；Dock 与菜单栏同时存在；数据目录 `~/Library/Application Support/Kemaolife/`。Releases 提供 arm64 / amd64 的 ad-hoc 签名 `.app` zip（未公证），详见 [macOS 主窗口与菜单栏](./docs/macos.md) |
+| **Linux**               | 原生主窗口 + 托盘常驻                         | 人     | 功能与 shadcn 风格八页对齐 Windows；数据目录 `$XDG_DATA_HOME/Kemaolife/`（默认 `~/.local/share/Kemaolife/`）。详见 [Linux 主窗口与托盘](./docs/linux.md)                                                     |
+| **CLI**（linux / darwin） | 单二进制 `kemaolife` + 子命令 + Agent Skill | agent | 课表四维度查询、课程成绩与十项全能查询（均先刷新，断网回落旧快照）、空教室与图书馆公开馆藏实时按需查询、电费余额与每日用量一次查                                                                                                                  |
 
 各端一律原生 UI，不引入浏览器内核。Android 与 iOS 不加后台服务，Windows 与 Linux 采用主窗口 + 托盘，macOS 采用主窗口 + 菜单栏，CLI 不做 GUI。三桌面端共用 `cmd/kemaolife-desktop` 与 `internal/desktop` 编排，构建时统一加 `-tags=mygo_nowebview`。CLI 与桌面端不共享配置与凭据存储。
 

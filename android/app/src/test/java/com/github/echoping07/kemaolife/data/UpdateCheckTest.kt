@@ -164,7 +164,7 @@ class UpdateCheckTest {
         assertTrue(notes.contains("本版请直接覆盖安装，不要先卸载。"))
         assertTrue(notes.contains("移动端"))
         assertTrue(notes.contains("• 新增「版本更新」自动检查 (详见文档)"))
-        assertTrue(notes.contains("其他"))
+        assertTrue(notes.contains("通用"))
         assertTrue(notes.contains("• 调整核心超时配置"))
         assertFalse(notes.contains("Desktop"))
         assertFalse(notes.contains("托盘菜单"))
@@ -212,6 +212,119 @@ class UpdateCheckTest {
         val notes = UpdateCheck.extractReleaseNotes(overrideBody)
         assertEquals("请直接覆盖安装，保留本地凭据。\n\n• 本版统一优化了更新检测体验。", notes)
         assertEquals("", UpdateCheck.extractReleaseNotes("不包含标准标题的自由文本"))
+    }
+
+    @Test
+    fun extractsNewFormatOnlyCommonAndAndroidGroups() {
+        val body = """
+            ## 更新内容
+
+            > [!IMPORTANT]
+            > 本版请直接**覆盖安装**，保留凭据。
+
+            ### 通用更新
+
+            - 核心超时与重试优化 ([#41](https://github.com/EchoPing07/kemaolife/pull/41))
+
+            ### Android
+
+            - 课表桌面小组件刷新更稳定
+
+            ### iOS
+
+            - iOS 专属小组件样式调整
+
+            ### 桌面端
+
+            - 三桌面托盘提示优化
+            - **[仅 Windows]** SmartScreen 提示说明
+
+            ### CLI 与工具
+
+            - CLI 新增 JSON 字段
+
+            ## 下载
+
+            | 形态 | 平台 | 下载 | 说明 |
+            | 移动端 | Android | arm64-v8a | 下载表文字 |
+        """.trimIndent()
+
+        val notes = UpdateCheck.extractReleaseNotes(body)
+        assertTrue(notes.isNotEmpty())
+        assertTrue(notes.contains("本版请直接覆盖安装，保留凭据。"))
+        assertTrue(notes.contains("通用"))
+        assertTrue(notes.contains("• 核心超时与重试优化"))
+        assertTrue(notes.contains("Android"))
+        assertTrue(notes.contains("• 课表桌面小组件刷新更稳定"))
+        assertFalse(notes.contains("iOS 专属"))
+        assertFalse(notes.contains("三桌面托盘"))
+        assertFalse(notes.contains("仅 Windows"))
+        assertFalse(notes.contains("SmartScreen"))
+        assertFalse(notes.contains("CLI"))
+        assertFalse(notes.contains("下载表文字"))
+        assertFalse(notes.contains("[!IMPORTANT]"))
+        assertFalse(notes.contains("#41"))
+    }
+
+    @Test
+    fun returnsEmptyWhenOnlyNonAndroidHeadingsWithoutPreamble() {
+        val body = """
+            ## 更新内容
+
+            ### iOS
+
+            - 仅 iOS 改动
+
+            ### 桌面端
+
+            - 桌面端改动
+
+            ## 下载
+
+            | 形态 | 平台 | 下载 | 说明 |
+        """.trimIndent()
+        assertEquals("", UpdateCheck.extractReleaseNotes(body))
+    }
+
+    @Test
+    fun extractsLegacyMobileAndOtherAndIgnoresDesktop() {
+        val body = """
+            ## 更新内容
+
+            ### Mobile
+
+            - 旧版移动端修复
+
+            ### Desktop
+
+            - 旧版桌面端修复
+
+            ### Other
+
+            - 旧版核心修复
+
+            ## 下载
+        """.trimIndent()
+        val notes = UpdateCheck.extractReleaseNotes(body)
+        assertEquals("移动端\n• 旧版移动端修复\n\n通用\n• 旧版核心修复", notes)
+        assertFalse(notes.contains("旧版桌面端"))
+    }
+
+    @Test
+    fun extractsFreeTextOverrideUpToDownloadSection() {
+        val body = """
+            ## 更新内容
+
+            本版为自由文本说明，含**加粗**与 `代码`。
+
+            - 条目一
+            - 条目二
+
+            ## 下载
+
+            不应出现的下载内容
+        """.trimIndent()
+        assertEquals("本版为自由文本说明，含加粗与 代码。\n\n• 条目一\n• 条目二", UpdateCheck.extractReleaseNotes(body))
     }
 
     @Test

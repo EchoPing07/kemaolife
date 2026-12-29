@@ -70,7 +70,7 @@ Fork 后从 `main` 建短生命周期分支，命名 `<类型>/<简述>`，例�
 | `build` | 构建与工具链 |
 | `chore` | 杂项维护 |
 
-范围用 `core` / `app` / `platform` / `cli` / `desktop` / `windows` / `macos` / `linux` / `android` / `ios` / `contract` / `api` / `docs` / `readme` 等（平台范围仅对应相关端改动，`desktop` 用于三桌面端共用部分；自动更新日志中 `android` / `ios` 归入 Mobile，`desktop` / `windows` / `macos` / `linux` 归入 Desktop）。示例：`feat(core): 快照版本升级到 2`、`docs(api): 电费示例改为 Go`。提交信息同样受隐私约束。
+范围用 `core` / `app` / `platform` / `cli` / `desktop` / `windows` / `macos` / `linux` / `android` / `ios` / `contract` / `api` / `docs` / `readme` 等（平台范围仅对应相关端改动，`desktop` 用于三桌面端共用部分；自动更新日志兜底草稿的 scope 分组规则见 [docs/release.md §6](docs/release.md#6-release-正文)）。示例：`feat(core): 快照版本升级到 2`、`docs(api): 电费示例改为 Go`。提交信息同样受隐私约束。
 
 ### 3.4 契约变更纪律
 

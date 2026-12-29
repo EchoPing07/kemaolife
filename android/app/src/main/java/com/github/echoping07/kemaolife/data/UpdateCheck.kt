@@ -208,9 +208,15 @@ object UpdateCheck {
     }
 
     /**
-     * 从固定格式的 Release 正文（render_release_notes.py）里只截取「更新内容」中的
-     * `Mobile` 与 `Other` 两段纯文本摘要，过滤 `Desktop` / `CLI` 与下载表。
-     * 若某版使用手写覆盖文件且无三级分组标题，则保留整段更新内容（仍截断于 `## 下载` 之前）。
+     * 从固定格式的 Release 正文（render_release_notes.py）里只截取 `## 更新内容` 到下一个
+     * 二级标题（如 `## 下载`）之间与本机相关的纯文本摘要：
+     * - 白名单三级标题：`通用更新` / `Other`（标签「通用」）、`Android`（标签「Android」），
+     *   并兼容旧版正文的 `Mobile`（标签「移动端」）。
+     * - 忽略 `iOS` / `桌面端` / `Desktop` / `CLI` / `CLI 与工具` 及其他未知三级标题；
+     *   若所有三级标题均被忽略且前言为空，返回空字符串交由上层 fallback 展示。
+     * - 第一个 `### ` 之前的前言（如 `> [!IMPORTANT]` 提示）清洗后放在最前面；
+     *   非空分组多于一个时加分组短标签行，只有一个分组时不加标签。
+     * - 兼容旧格式 `Mobile` + `Other` 会被同时提取；无三级标题的自由文本覆盖文件保留整段。
      */
     fun extractReleaseNotes(rawBody: String): String {
         if (rawBody.isBlank()) return ""
@@ -232,37 +238,37 @@ object UpdateCheck {
             collected += cleanMarkdownLines(sectionLines)
         } else {
             val preamble = mutableListOf<String>()
-            val mobile = mutableListOf<String>()
-            val other = mutableListOf<String>()
-            var currentHeading: String? = null
+            val groups = mutableListOf<Pair<String, MutableList<String>>>()
+            var currentLines: MutableList<String>? = preamble
             for (line in sectionLines) {
                 val trimmed = line.trim()
                 if (trimmed.startsWith("### ")) {
-                    currentHeading = trimmed.removePrefix("### ").trim().lowercase(Locale.US)
+                    val heading = trimmed.removePrefix("### ").trim()
+                    val label = when {
+                        heading == "通用更新" || heading == "Other" -> "通用"
+                        heading.equals("android", ignoreCase = true) -> "Android"
+                        heading.equals("mobile", ignoreCase = true) -> "移动端"
+                        else -> null
+                    }
+                    val bucket = mutableListOf<String>()
+                    if (label != null) groups += label to bucket
+                    currentLines = if (label != null) bucket else null
                     continue
                 }
-                when (currentHeading) {
-                    null -> preamble += line
-                    "mobile" -> mobile += line
-                    "other" -> other += line
-                }
+                currentLines?.add(line)
             }
+
             val cleanPreamble = cleanMarkdownLines(preamble)
-            val cleanMobile = cleanMarkdownLines(mobile)
-            val cleanOther = cleanMarkdownLines(other)
-            if (cleanPreamble.isNotEmpty()) {
-                collected += cleanPreamble
+            if (cleanPreamble.isNotEmpty()) collected += cleanPreamble
+            val nonEmptyGroups = groups.mapNotNull { (label, groupLines) ->
+                val cleaned = cleanMarkdownLines(groupLines)
+                if (cleaned.isEmpty()) null else label to cleaned
             }
-            val showGroupLabels = cleanMobile.isNotEmpty() && cleanOther.isNotEmpty()
-            if (cleanMobile.isNotEmpty()) {
+            val showGroupLabels = nonEmptyGroups.size > 1
+            for ((label, cleaned) in nonEmptyGroups) {
                 if (collected.isNotEmpty()) collected += ""
-                if (showGroupLabels) collected += "移动端"
-                collected += cleanMobile
-            }
-            if (cleanOther.isNotEmpty()) {
-                if (collected.isNotEmpty()) collected += ""
-                if (showGroupLabels) collected += "其他"
-                collected += cleanOther
+                if (showGroupLabels) collected += label
+                collected += cleaned
             }
         }
 
