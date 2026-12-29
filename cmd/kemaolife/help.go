@@ -19,9 +19,9 @@ const rootHelp = `kemaolife —— 课表、成绩、空教室、十项全能、
   config set customercode <代码>                   覆盖内置学校代码（默认 3126，仅 wanxiao）
   config set electricity-provider <wanxiao|qydkcz> 设置电费楼栋体系（默认 wanxiao）
   config set electricity-room <房间号>             设置 7–10 栋宿舍房间号（qydkcz 必填，可由链接 meterId 补全）
-  config set electricity-wechat-id <链接|openId|wechatUserId>  设置 7–10 栋微信电费凭证（qydkcz 必填，省略参数则交互输入）
+  config set electricity-open-id <链接|openId>      设置 7–10 栋微信 OpenID（粘贴微信电费链接或 OpenID，自动提取并填入房间号）
   config set electricity-account                   交互配置独立电费学号与密码，或留空恢复继承教务
-  config show                                      显示配置状态（学号、密码、学校代码、房间号与微信电费凭证脱敏）
+  config show                                      显示配置状态（学号、密码、学校代码、房间号与 OpenID 脱敏）
   timetable                         查询当日课表（等价于 timetable today）
   timetable sync                    登录教务并刷新快照
   timetable today                   查询当日课表
@@ -91,20 +91,19 @@ var commandHelp = map[string]string{
       设置电费楼栋体系（默认 wanxiao，1–6 栋 / 11 栋；qydkcz 为 7–10 栋），并清理旧的电费会话。
 
   kemaolife config set electricity-room <房间号>
-      设置 7–10 栋宿舍房间号（qydkcz 必填，格式 <楼栋>-<房间>，也可由微信电费链接里的 meterId
-      在房间号为空时自动补全）；对外输出恒脱敏为 ****。
+      设置 7–10 栋宿舍房间号（qydkcz 必填，格式 <楼栋>-<房间>）；对外输出恒脱敏为 ****。
 
-  kemaolife config set electricity-wechat-id <链接|openId|wechatUserId>
-      设置 7–10 栋微信电费凭证（qydkcz 必填，支持微信电费页面完整链接 / 纯 openId / 24 位加密
-      wechatUserId 三种形态）；省略取值时交互输入（终端下关闭回显，空值报 2001）。
-      保存成功后清理旧的电费会话与微信身份缓存，对外输出恒脱敏为 ****。
+  kemaolife config set electricity-open-id <链接|openId>
+      设置 7–10 栋微信 OpenID（粘贴微信电费链接或 OpenID，自动提取并填入房间号；
+      链接带房间号时覆盖原房间号，不带则保留）；省略取值时交互输入（空值报 2001）。
+      保存成功后清理旧的电费会话与微信密文缓存，对外输出恒脱敏为 ****。
 
   kemaolife config set electricity-account
       交互录入独立电费学号与密码（不接受命令行参数），直接留空恢复继承教务账号与密码，
       并清理旧的电费会话。
 
   kemaolife config show
-      显示配置状态；学号、密码、学校代码与宿舍房间号恒显示为 ****；微信电费凭证非空时
+      显示配置状态；学号、密码、学校代码与宿舍房间号恒显示为 ****；OpenID 非空时
       显示 ****、未配置时留空。
 
   支持的参数: --json --config <path>
@@ -204,9 +203,9 @@ var commandHelp = map[string]string{
     - wanxiao（默认，1–6 栋 / 11 栋）：返回剩余电费、今日已用与每日用量（2 个主请求 + 1 个
       首页采集时刻/今日用量请求）。任一主请求失败整体报错；首页请求失败静默降级。--month 省略时
       取当月。collectedAt 是数据采集时间（约 1 天延迟），输出标注「数据截至」。
-    - qydkcz（7–10 栋）：需先设置 electricity-provider qydkcz，并配置 electricity-room（可由
-      微信链接 meterId 补全）与 electricity-wechat-id（微信电费页面链接 / openId / wechatUserId，
-      配置字段 electricityWechatId，用于换取加密 wechatUserId 鉴权，仍需教务账号登录网关）。
+    - qydkcz（7–10 栋）：需先设置 electricity-provider qydkcz，并配置 electricity-room 与
+      electricity-open-id（粘贴微信电费页面链接或 OpenID，自动提取 OpenID 并填入房间号），
+      仍需教务账号登录网关。
       仅返回剩余电量与本次查询时间（usage 为 null，不输出今日已用 / 近 7 日均量 / 预计可用与每日用量）。
       传 --month 或调用 electricity today 一律返回 1001（退出码 1）。
 

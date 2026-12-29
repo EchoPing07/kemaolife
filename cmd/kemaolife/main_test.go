@@ -885,23 +885,26 @@ func TestElectricityQydkczMonthAndTodayExit1(t *testing.T) {
 }
 
 func TestConfigSetElectricityOpenID(t *testing.T) {
-	const link = "https://qydkcz.gdkm.edu.cn/kddz/wechat/accredit/electricmeter?openId=<openId占位>&meterId=<楼栋>-<房间>"
-	const openIDPlaceholder = "<openId占位>"
+	const openID = "test-oid-123"
+	const link = "https://qydkcz.gdkm.edu.cn/kddz/wechat/accredit/electricmeter?wechatUserOpenid=test-oid-123&meterId=7-1002"
 
 	rt, _ := newIsolatedCLISession(t)
+	if err := app.SaveConfig(rt.deps, model.Config{ElectricityRoom: "7-1001"}); err != nil {
+		t.Fatal(err)
+	}
 
-	// 预置网关会话与微信身份缓存，set 成功后两者都必须被清理。
+	// 预置网关会话与微信密文缓存，set 成功后两者都必须被清理。
 	seedQydkczSession(t, rt.deps.Store)
 	if err := rt.deps.Store.Put(app.QydkczIdentityKey, []byte(`{"version":1,"wechatUserId":"AAAAAAAAAAAAAAAAAAAAAA=="}`)); err != nil {
 		t.Fatal(err)
 	}
 
-	code, out, errOut := runWithSession(t, rt, "", "--json", "config", "set", "electricity-wechat-id", link)
+	code, out, errOut := runWithSession(t, rt, "", "--json", "config", "set", "electricity-open-id", link)
 	if code != 0 {
 		t.Fatalf("exit = %d, stderr = %s", code, errOut)
 	}
-	if strings.Contains(out, link) || strings.Contains(out, openIDPlaceholder) || strings.Contains(errOut, openIDPlaceholder) {
-		t.Errorf("set 不得回显微信凭证原值: out=%s errOut=%s", out, errOut)
+	if strings.Contains(out, link) || strings.Contains(out, openID) || strings.Contains(errOut, openID) {
+		t.Errorf("set 不得回显 OpenID 原值或链接: out=%s errOut=%s", out, errOut)
 	}
 	var env struct {
 		OK   bool `json:"ok"`
@@ -926,47 +929,58 @@ func TestConfigSetElectricityOpenID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.ElectricityOpenID != link {
-		t.Errorf("持久化 ElectricityOpenID 不一致")
+	if cfg.ElectricityOpenID != openID {
+		t.Errorf("落盘 ElectricityOpenID = %q, want 纯 openId %q", cfg.ElectricityOpenID, openID)
 	}
-	// 房间号原本为空时由链接 meterId 补全；已填写时不覆盖。
-	if cfg.ElectricityRoom != "<楼栋>-<房间>" {
-		t.Errorf("meterId 补全房间号 = %q", cfg.ElectricityRoom)
+	if cfg.ElectricityRoom != "7-1002" {
+		t.Errorf("链接 meterId 应覆盖原房间号: ElectricityRoom = %q, want 7-1002", cfg.ElectricityRoom)
 	}
 
-	if err := app.SaveConfig(rt.deps, model.Config{ElectricityRoom: "<已填楼栋>-<已填房间>", ElectricityOpenID: link}); err != nil {
+	// 链接不含 meterId 时保留原房间号。
+	const linkNoMeter = "https://qydkcz.gdkm.edu.cn/kddz/wechat/accredit/electricmeter?openId=test-oid-456"
+	code, out, errOut = runWithSession(t, rt, "", "--json", "config", "set", "electricity-open-id", linkNoMeter)
+	if code != 0 {
+		t.Fatalf("no meterId link: code=%d errOut=%s", code, errOut)
+	}
+	cfg, err = app.LoadConfig(rt.deps)
+	if err != nil {
 		t.Fatal(err)
 	}
-	const cipher = "AAAAAAAAAAAAAAAAAAAAAA=="
-	code, out, errOut = runWithSession(t, rt, "", "config", "set", "electricity-wechat-id", cipher)
-	if code != 0 || out != "微信电费凭证已更新（****）\n" || strings.Contains(errOut, cipher) {
+	if cfg.ElectricityOpenID != "test-oid-456" || cfg.ElectricityRoom != "7-1002" {
+		t.Errorf("无 meterId 链接: OpenID=%q Room=%q", cfg.ElectricityOpenID, cfg.ElectricityRoom)
+	}
+
+	// 纯 openId 原样保存，不改动已有房间号。
+	const plainOpenID = "test-oid-plain"
+	code, out, errOut = runWithSession(t, rt, "", "config", "set", "electricity-open-id", plainOpenID)
+	if code != 0 || out != "微信 OpenID 已更新（****）\n" || strings.Contains(errOut, plainOpenID) {
 		t.Errorf("plain set: code=%d out=%q errOut=%q", code, out, errOut)
 	}
 	cfg, err = app.LoadConfig(rt.deps)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.ElectricityRoom != "<已填楼栋>-<已填房间>" {
-		t.Errorf("不得覆盖非空房间号: %q", cfg.ElectricityRoom)
+	if cfg.ElectricityOpenID != plainOpenID || cfg.ElectricityRoom != "7-1002" {
+		t.Errorf("纯 openId 保存: OpenID=%q Room=%q", cfg.ElectricityOpenID, cfg.ElectricityRoom)
 	}
 
 	// 交互输入（非终端 stdin）也可录入，且不回显。
-	code, out, errOut = runWithSession(t, rt, "  "+cipher+"  \n", "--json", "config", "set", "electricity-wechat-id")
-	if code != 0 || strings.Contains(out, cipher) || strings.Contains(errOut, cipher) {
+	code, out, errOut = runWithSession(t, rt, "  "+openID+"  \n", "--json", "config", "set", "electricity-open-id")
+	if code != 0 || strings.Contains(out, openID) || strings.Contains(errOut, openID) {
 		t.Errorf("交互 set: code=%d out=%s errOut=%s", code, out, errOut)
 	}
 
-	// config show：已配置时 JSON 与表格均脱敏为 ****。
+	// config show：JSON key 为 electricityOpenId，表格含 OpenID 且不含「微信电费凭证」。
 	code, out, _ = runWithSession(t, rt, "", "--json", "config", "show")
-	if code != 0 || !strings.Contains(out, `"electricityOpenId":"****"`) || strings.Contains(out, cipher) || strings.Contains(out, openIDPlaceholder) {
+	if code != 0 || !strings.Contains(out, `"electricityOpenId":"****"`) || strings.Contains(out, openID) {
 		t.Errorf("config show --json = %s (code=%d)", out, code)
 	}
 	code, out, _ = runWithSession(t, rt, "", "config", "show")
-	if code != 0 || !strings.Contains(out, "微信电费凭证") || !strings.Contains(out, "****") || strings.Contains(out, cipher) {
+	if code != 0 || !strings.Contains(out, "OpenID") || !strings.Contains(out, "****") || strings.Contains(out, "微信电费凭证") || strings.Contains(out, openID) {
 		t.Errorf("config show 表格 = %s (code=%d)", out, code)
 	}
 
-	// 未配置时 electricityOpenId 为 ""，人类可读输出给出配置引导。
+	// 未配置时 electricityOpenId 为 ""，人类可读输出给出配置引导（房间号提示保留）。
 	rtEmpty, _ := newIsolatedCLISession(t)
 	code, out, _ = runWithSession(t, rtEmpty, "", "--json", "config", "show")
 	if code != 0 || !strings.Contains(out, `"electricityOpenId":""`) {
@@ -976,21 +990,30 @@ func TestConfigSetElectricityOpenID(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out, _ = runWithSession(t, rtEmpty, "", "config", "show")
-	if code != 0 || !strings.Contains(out, "kemaolife config set electricity-wechat-id <链接|openId|wechatUserId>") {
-		t.Errorf("qydkcz 缺凭证引导缺失: %s", out)
+	if code != 0 ||
+		!strings.Contains(out, "尚未配置 7–10 栋微信 OpenID，请执行 kemaolife config set electricity-open-id <链接|openId>") ||
+		!strings.Contains(out, "kemaolife config set electricity-room") {
+		t.Errorf("qydkcz 缺 OpenID / 房间号引导 = %s (code=%d)", out, code)
 	}
 
-	// 参数与空值校验：空串、纯空白、多余参数、交互回车、交互 EOF 均报 2001（退出码 2）。
+	// 参数与输入校验：空串、纯空白、不含 openId 的链接、多余参数、交互空输入均报 2001（退出码 2）且不修改已保存配置。
+	beforeCfg, err := app.LoadConfig(rt.deps)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		args  []string
 		stdin string
 	}{
-		{[]string{"--json", "config", "set", "electricity-wechat-id", ""}, ""},
-		{[]string{"--json", "config", "set", "electricity-wechat-id", "   "}, ""},
-		{[]string{"--json", "config", "set", "electricity-wechat-id", cipher, "extra"}, ""},
-		{[]string{"--json", "config", "set", "electricity-wechat-id"}, "\n"},
-		{[]string{"--json", "config", "set", "electricity-wechat-id"}, "   \n"},
-		{[]string{"--json", "config", "set", "electricity-wechat-id"}, ""},
+		{[]string{"--json", "config", "set", "electricity-open-id", ""}, ""},
+		{[]string{"--json", "config", "set", "electricity-open-id", "   "}, ""},
+		{[]string{"--json", "config", "set", "electricity-open-id", "http://qydkcz.gdkm.edu.cn/"}, ""},
+		{[]string{"--json", "config", "set", "electricity-open-id", "http://qydkcz.gdkm.edu.cn/?meterId=7-9999"}, ""},
+		{[]string{"--json", "config", "set", "electricity-open-id", openID, "extra"}, ""},
+		{[]string{"--json", "config", "set", "electricity-open-id"}, "\n"},
+		{[]string{"--json", "config", "set", "electricity-open-id"}, "   \n"},
+		{[]string{"--json", "config", "set", "electricity-open-id"}, "http://qydkcz.gdkm.edu.cn/\n"},
+		{[]string{"--json", "config", "set", "electricity-open-id"}, ""},
 	} {
 		code, out, errOut := runWithSession(t, rt, tc.stdin, tc.args...)
 		if code != 2 {
@@ -1008,13 +1031,20 @@ func TestConfigSetElectricityOpenID(t *testing.T) {
 		if errEnv.OK || errEnv.Error.Code != model.CodeInvalidArgument {
 			t.Errorf("env = %+v, want ok:false code:2001", errEnv)
 		}
+		afterCfg, err := app.LoadConfig(rt.deps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if afterCfg.ElectricityOpenID != beforeCfg.ElectricityOpenID || afterCfg.ElectricityRoom != beforeCfg.ElectricityRoom {
+			t.Errorf("失败输入不得修改已保存配置: before=%+v after=%+v", beforeCfg, afterCfg)
+		}
 	}
 
-	// 帮助输出包含 electricity-wechat-id，且 qydkcz 说明包含微信凭证配置。
+	// 帮助输出包含 electricity-open-id，不包含 electricity-wechat-id。
 	for _, args := range [][]string{{"--help"}, {"help", "config"}, {"help", "electricity"}} {
 		code, out, _ := runWithSession(t, rt, "", args...)
-		if code != 0 || !strings.Contains(out, "electricity-wechat-id") {
-			t.Errorf("%v 帮助缺少 electricity-wechat-id: %s", args, out)
+		if code != 0 || !strings.Contains(out, "electricity-open-id") || strings.Contains(out, "electricity-wechat-id") {
+			t.Errorf("%v 帮助文本不符合要求: %s", args, out)
 		}
 	}
 }
