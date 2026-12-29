@@ -1,9 +1,12 @@
 package electricity
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,11 +29,14 @@ const (
 
 	qydkczRumpLoginPath = "/rump_frontend/login/"
 	qydkczQueryPath     = "/kddz/electricmeterpost/electricMeterQuery"
+	qydkczIndexPath     = "/kddz/electricmeterpost/index"
 	qydkczTicketCookie  = "my_client_ticket"
 	qydkczMaxRedirects  = 8
 
 	qydkczNetworkErrMsg = "7–10 栋电费接口连接失败，校园网纯 IPv4 环境可能不可达，可开启 IPv6 或切换移动网络重试"
 	qydkczTLSErrMsg     = "7–10 栋电费统一认证安全连接校验失败，请检查设备时间或稍后重试"
+	qydkczQueryFailMsg  = "7–10 栋电费查询失败，请确认宿舍房间号与微信电费凭证是否正确"
+	qydkczWechatIDMsg   = "微信电费凭证链接或 openId 无效，请重新从微信电费页面复制链接"
 )
 
 var (
@@ -176,11 +182,11 @@ func (c *QydkczClient) Login(ctx context.Context, user, pass string) (string, er
 	return ticket, nil
 }
 
-// Query 携带 my_client_ticket 查询 7–10 栋宿舍剩余电量。
+// Query 携带 my_client_ticket 与 wechatUserId 密文查询 7–10 栋宿舍剩余电量。
 //
 // 会话失效（301/302 跳转登录或 HTTP 200 非 JSON 响应）一律返回 3002；
 // 业务错误返回脱敏的 1001，绝不透出上游 msg / querymsg；忽略 leiji。
-func (c *QydkczClient) Query(ctx context.Context, ticket, meterUID string) (model.ElectricityStatus, error) {
+func (c *QydkczClient) Query(ctx context.Context, ticket, meterUID, wechatUserID string) (model.ElectricityStatus, error) {
 	ticket = strings.TrimSpace(ticket)
 	if ticket == "" {
 		return model.ElectricityStatus{}, model.NewError(model.CodeSessionExpired, "电费网关会话缺失，需重新登录")
@@ -189,8 +195,15 @@ func (c *QydkczClient) Query(ctx context.Context, ticket, meterUID string) (mode
 	if meterUID == "" {
 		return model.ElectricityStatus{}, model.NewError(model.CodeCredentialMissing, "未配置宿舍房间号")
 	}
+	wechatUserID = strings.TrimSpace(wechatUserID)
+	if wechatUserID == "" {
+		return model.ElectricityStatus{}, model.NewError(model.CodeCredentialMissing, "缺少 7–10 栋微信电费凭证")
+	}
 
-	form := url.Values{"electricUserUid": {meterUID}}
+	form := url.Values{
+		"electricUserUid": {meterUID},
+		"wechatUserId":    {wechatUserID},
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+qydkczQueryPath,
 		strings.NewReader(form.Encode()))
 	if err != nil {
@@ -215,9 +228,9 @@ func (c *QydkczClient) Query(ctx context.Context, ticket, meterUID string) (mode
 			fmt.Sprintf("7–10 栋电费接口返回 HTTP %d", resp.StatusCode))
 	}
 
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	raw, err := readQydkczBody(resp)
 	if err != nil {
-		return model.ElectricityStatus{}, model.WrapError(model.CodeNetworkDown, qydkczNetworkErrMsg, err)
+		return model.ElectricityStatus{}, model.WrapError(model.CodeMalformedResponse, "7–10 栋电费响应读取或解压失败", err)
 	}
 	trimmed := strings.TrimSpace(string(raw))
 	// HTTP 200 但响应体不是 JSON 对象（例如 rump 登录跳转 HTML）按会话失效处理（api-docs/010 §7）。
@@ -226,8 +239,7 @@ func (c *QydkczClient) Query(ctx context.Context, ticket, meterUID string) (mode
 	}
 
 	var parsed struct {
-		Code int    `json:"code"`
-		Msg  string `json:"msg"`
+		Code int `json:"code"`
 		Data *struct {
 			QueryCode string `json:"querycode"`
 			QueryMsg  string `json:"querymsg"`
@@ -239,11 +251,9 @@ func (c *QydkczClient) Query(ctx context.Context, ticket, meterUID string) (mode
 		return model.ElectricityStatus{}, model.WrapError(model.CodeMalformedResponse, "7–10 栋电费 JSON 解析失败", err)
 	}
 
-	// 上游 msg / querymsg 可能含内部或个人文案，严禁原样透出（P2）。
-	_ = parsed.Msg
+	// 上游 msg / querymsg 可能含内部或个人文案，严禁原样透出（P2），故不读取 parsed.Msg。
 	if parsed.Code != 0 || parsed.Data == nil || strings.TrimSpace(parsed.Data.QueryCode) != "1" {
-		return model.ElectricityStatus{}, model.NewError(model.CodeBusinessFailed,
-			"7–10 栋电费查询失败，请确认宿舍房间号是否正确")
+		return model.ElectricityStatus{}, model.NewError(model.CodeBusinessFailed, qydkczQueryFailMsg)
 	}
 	_ = parsed.Data.QueryMsg
 
@@ -260,6 +270,102 @@ func (c *QydkczClient) Query(ctx context.Context, ticket, meterUID string) (mode
 		BusinessType: 0,
 		MeterStatus:  asString(parsed.Data.ZhuangTai),
 	}, nil
+}
+
+// ResolveWechatUserID 用网关 ticket 与本人 openId 调 index 换取加密 wechatId（api-docs/010 §4.2）。
+//
+// 只解析 data.wechatId，绝不读取响应中的微信 token、昵称等其他字段，也不透出上游 msg。
+func (c *QydkczClient) ResolveWechatUserID(ctx context.Context, ticket, openID string) (string, error) {
+	ticket = strings.TrimSpace(ticket)
+	openID = strings.TrimSpace(openID)
+	if ticket == "" || openID == "" {
+		return "", model.NewError(model.CodeCredentialMissing, "换取微信电费密文需要网关会话与 openId")
+	}
+
+	form := url.Values{"openId": {openID}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+qydkczIndexPath,
+		strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", model.WrapError(model.CodeNetworkDown, qydkczNetworkErrMsg, err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept-Encoding", "identity")
+	req.Header.Set("User-Agent", "Mozilla/5.0")
+	req.AddCookie(&http.Cookie{Name: qydkczTicketCookie, Value: ticket})
+
+	resp, err := c.doNoRedirect(req)
+	if err != nil {
+		return "", wrapQydkczTransportError(err)
+	}
+	defer resp.Body.Close()
+
+	if isQydkczRedirect(resp.StatusCode) {
+		return "", model.NewError(model.CodeSessionExpired, "电费网关会话已失效，需重新登录")
+	}
+	if resp.StatusCode >= 400 {
+		return "", model.NewError(model.CodeNetworkDown,
+			fmt.Sprintf("微信电费密文接口返回 HTTP %d", resp.StatusCode))
+	}
+
+	raw, err := readQydkczBody(resp)
+	if err != nil {
+		return "", model.WrapError(model.CodeMalformedResponse, "微信电费密文响应读取或解压失败", err)
+	}
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || !strings.HasPrefix(trimmed, "{") {
+		return "", model.NewError(model.CodeSessionExpired, "电费网关会话已失效，需重新登录")
+	}
+
+	var parsed struct {
+		Code int `json:"code"`
+		Data *struct {
+			WechatID string `json:"wechatId"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(trimmed), &parsed); err != nil {
+		return "", model.WrapError(model.CodeMalformedResponse, "微信电费密文 JSON 解析失败", err)
+	}
+	if parsed.Code != 0 || parsed.Data == nil || strings.TrimSpace(parsed.Data.WechatID) == "" {
+		return "", model.NewError(model.CodeCredentialMissing, qydkczWechatIDMsg)
+	}
+	return strings.TrimSpace(parsed.Data.WechatID), nil
+}
+
+// ParseWechatCredential 解析用户输入的三种微信电费凭证形态（api-docs/010 §4.2）：
+// 完整链接（query 取 openId / meterId）、24 位加密 wechatUserId 密文（Base64 解码 16 字节）或纯 openId。
+func ParseWechatCredential(raw string) (wechatUserID, openID, meterID string) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", "", ""
+	}
+
+	if strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "https://") {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return "", "", ""
+		}
+		q := u.Query()
+		openID = strings.TrimSpace(q.Get("wechatUserOpenid"))
+		if openID == "" {
+			openID = strings.TrimSpace(q.Get("openId"))
+		}
+		meterID = strings.TrimSpace(q.Get("meterId"))
+		if openID == "" {
+			if w := strings.TrimSpace(q.Get("wechatUserId")); w != "" {
+				if b, err := base64.StdEncoding.DecodeString(w); err == nil && len(b) == 16 {
+					wechatUserID = w
+				} else {
+					openID = w
+				}
+			}
+		}
+		return wechatUserID, openID, meterID
+	}
+
+	if b, err := base64.StdEncoding.DecodeString(raw); err == nil && len(b) == 16 {
+		return raw, "", ""
+	}
+	return "", raw, ""
 }
 
 func (c *QydkczClient) doNoRedirect(req *http.Request) (*http.Response, error) {
@@ -281,11 +387,34 @@ func (c *QydkczClient) doSingle(req *http.Request, jar *qydkczCookiePool) (*http
 	defer resp.Body.Close()
 
 	jar.absorb(req.URL, resp.Cookies())
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	body, err := readQydkczBody(resp)
 	if err != nil {
-		return nil, "", model.WrapError(model.CodeNetworkDown, qydkczNetworkErrMsg, err)
+		return nil, "", model.WrapError(model.CodeMalformedResponse, "7–10 栋电费响应读取或解压失败", err)
 	}
 	return resp, string(body), nil
+}
+
+// readQydkczBody 在 Transport DisableCompression 下自行解压 gzip：
+// rump 网关的 CAS 登录页可能在 Z_SYNC_FLUSH 后截断、缺 gzip footer，正文完整读出时
+// 仅报 io.ErrUnexpectedEOF，此时接受已读出内容（api-docs/010 §6.1）；空 Content-Encoding 按原文读取。
+func readQydkczBody(resp *http.Response) ([]byte, error) {
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	if err != nil {
+		return nil, err
+	}
+	if !strings.Contains(strings.ToLower(resp.Header.Get("Content-Encoding")), "gzip") {
+		return raw, nil
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+	decoded, err := io.ReadAll(io.LimitReader(zr, maxResponseBytes))
+	if err != nil && !(len(decoded) > 0 && errors.Is(err, io.ErrUnexpectedEOF)) {
+		return nil, err
+	}
+	return decoded, nil
 }
 
 func (c *QydkczClient) getFollowWithJar(ctx context.Context, target string, jar *qydkczCookiePool) (*url.URL, int, string, error) {

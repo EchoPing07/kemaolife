@@ -1,8 +1,11 @@
 package electricity
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/x509"
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -132,6 +135,9 @@ func TestQydkczLoginAndQuerySuccess(t *testing.T) {
 			if r.Form.Get("electricUserUid") != "<楼栋>-<房间>" {
 				t.Errorf("electricUserUid = %q", r.Form.Get("electricUserUid"))
 			}
+			if r.Form.Get("wechatUserId") != "AAAAAAAAAAAAAAAAAAAAAA==" {
+				t.Errorf("wechatUserId = %q", r.Form.Get("wechatUserId"))
+			}
 			w.Header().Set("Content-Type", "application/json;charset=UTF-8")
 			fmt.Fprint(w, `{"msg":"操作成功","code":0,"data":{"querycode":"1","shengyu":"58.75","zhuangtai":null,"leiji":"1234.56","querymsg":"三回路特殊状态查询成功"}}`)
 
@@ -154,7 +160,7 @@ func TestQydkczLoginAndQuerySuccess(t *testing.T) {
 		t.Fatalf("登录流程绝不能跟随到微信 OAuth，实测触发 %d 次", wechatTouched.Load())
 	}
 
-	status, err := c.Query(context.Background(), ticket, "<楼栋>-<房间>")
+	status, err := c.Query(context.Background(), ticket, "<楼栋>-<房间>", "AAAAAAAAAAAAAAAAAAAAAA==")
 	if err != nil {
 		t.Fatalf("Query: %v", err)
 	}
@@ -205,7 +211,7 @@ func TestQydkczQueryExpiredOn302AndFake200HTML(t *testing.T) {
 		defer srv.Close()
 
 		c := NewQydkczClient(newTestNoRedirectClient(srv.Client()), srv.URL)
-		_, err := c.Query(context.Background(), "expired-ticket", "<楼栋>-<房间>")
+		_, err := c.Query(context.Background(), "expired-ticket", "<楼栋>-<房间>", "AAAAAAAAAAAAAAAAAAAAAA==")
 		if model.CodeOf(err) != model.CodeSessionExpired {
 			t.Fatalf("code = %d, want %d (%v)", model.CodeOf(err), model.CodeSessionExpired, err)
 		}
@@ -219,7 +225,7 @@ func TestQydkczQueryExpiredOn302AndFake200HTML(t *testing.T) {
 		defer srv.Close()
 
 		c := NewQydkczClient(newTestNoRedirectClient(srv.Client()), srv.URL)
-		_, err := c.Query(context.Background(), "expired-ticket", "<楼栋>-<房间>")
+		_, err := c.Query(context.Background(), "expired-ticket", "<楼栋>-<房间>", "AAAAAAAAAAAAAAAAAAAAAA==")
 		if model.CodeOf(err) != model.CodeSessionExpired {
 			t.Fatalf("code = %d, want %d (%v)", model.CodeOf(err), model.CodeSessionExpired, err)
 		}
@@ -248,7 +254,7 @@ func TestQydkczQuerySanitizesUpstreamBusinessErrors(t *testing.T) {
 			defer srv.Close()
 
 			c := NewQydkczClient(newTestNoRedirectClient(srv.Client()), srv.URL)
-			_, err := c.Query(context.Background(), "valid-ticket", "<楼栋>-<房间>")
+			_, err := c.Query(context.Background(), "valid-ticket", "<楼栋>-<房间>", "AAAAAAAAAAAAAAAAAAAAAA==")
 			if model.CodeOf(err) != model.CodeBusinessFailed {
 				t.Fatalf("code = %d, want %d (%v)", model.CodeOf(err), model.CodeBusinessFailed, err)
 			}
@@ -267,7 +273,7 @@ func TestQydkczQueryInvalidShengyuAndMeterStatus(t *testing.T) {
 		defer srv.Close()
 
 		c := NewQydkczClient(newTestNoRedirectClient(srv.Client()), srv.URL)
-		_, err := c.Query(context.Background(), "valid-ticket", "<楼栋>-<房间>")
+		_, err := c.Query(context.Background(), "valid-ticket", "<楼栋>-<房间>", "AAAAAAAAAAAAAAAAAAAAAA==")
 		if model.CodeOf(err) != model.CodeMalformedResponse {
 			t.Fatalf("code = %d, want %d (%v)", model.CodeOf(err), model.CodeMalformedResponse, err)
 		}
@@ -280,7 +286,7 @@ func TestQydkczQueryInvalidShengyuAndMeterStatus(t *testing.T) {
 		defer srv.Close()
 
 		c := NewQydkczClient(newTestNoRedirectClient(srv.Client()), srv.URL)
-		st, err := c.Query(context.Background(), "valid-ticket", "<楼栋>-<房间>")
+		st, err := c.Query(context.Background(), "valid-ticket", "<楼栋>-<房间>", "AAAAAAAAAAAAAAAAAAAAAA==")
 		if err != nil {
 			t.Fatalf("Query: %v", err)
 		}
@@ -296,7 +302,7 @@ func TestQydkczNetworkErrorIncludesHint(t *testing.T) {
 	srv.Close()
 
 	c := NewQydkczClient(newTestNoRedirectClient(srv.Client()), deadURL)
-	_, err := c.Query(context.Background(), "ticket", "<楼栋>-<房间>")
+	_, err := c.Query(context.Background(), "ticket", "<楼栋>-<房间>", "AAAAAAAAAAAAAAAAAAAAAA==")
 	if model.CodeOf(err) != model.CodeNetworkDown {
 		t.Fatalf("code = %d, want %d", model.CodeOf(err), model.CodeNetworkDown)
 	}
@@ -358,5 +364,213 @@ func TestQydkczCookiePoolCrossSubdomain(t *testing.T) {
 	}
 	if pool.ticket() != "authed-2" {
 		t.Errorf("pool.ticket() = %q, want authed-2", pool.ticket())
+	}
+}
+
+func TestQydkczLoginGzipVariants(t *testing.T) {
+	compress := func(s string, truncated bool) []byte {
+		var buf bytes.Buffer
+		zw := gzip.NewWriter(&buf)
+		_, _ = zw.Write([]byte(s))
+		_ = zw.Flush()
+		if truncated {
+			// Z_SYNC_FLUSH 后未 Close，缺 gzip footer（api-docs/010 §6.1）。
+			return append([]byte(nil), buf.Bytes()...)
+		}
+		_ = zw.Close()
+		return append([]byte(nil), buf.Bytes()...)
+	}
+
+	cases := []struct {
+		name     string
+		encoding string
+		body     []byte
+		wantCode model.ErrorCode
+	}{
+		{
+			name:     "truncated gzip login page",
+			encoding: "gzip",
+			body:     compress(fakeQydkczCASHTML, true),
+			wantCode: model.CodeOK,
+		},
+		{
+			name:     "complete gzip login page",
+			encoding: "GZIP",
+			body:     compress(fakeQydkczCASHTML, false),
+			wantCode: model.CodeOK,
+		},
+		{
+			name:     "empty Content-Encoding plain text",
+			encoding: "",
+			body:     []byte(fakeQydkczCASHTML),
+			wantCode: model.CodeOK,
+		},
+		{
+			name:     "corrupted gzip stream",
+			encoding: "gzip",
+			body:     []byte("not-a-valid-gzip-stream-at-all"),
+			wantCode: model.CodeMalformedResponse,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var srvURL string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/rump_frontend/login/":
+					http.SetCookie(w, &http.Cookie{Name: "my_client_ticket", Value: "init-ticket", Path: "/"})
+					fmt.Fprintf(w, `<a id="url" href="%s/webvpn/cas/login">go</a>`, srvURL)
+				case "/webvpn/cas/login":
+					if r.Method == http.MethodGet {
+						w.Header()["Content-Encoding"] = []string{tc.encoding}
+						_, _ = w.Write(tc.body)
+						return
+					}
+					http.Redirect(w, r, "/rump_frontend/loginFromCas/?ticket=ST-gzip", http.StatusFound)
+				case "/rump_frontend/loginFromCas/":
+					http.SetCookie(w, &http.Cookie{Name: "my_client_ticket", Value: "authed-gzip-ticket", Path: "/"})
+					http.Redirect(w, r, "/kddz/wechat/accredit/electricmeter", http.StatusFound)
+				}
+			}))
+			defer srv.Close()
+			srvURL = srv.URL
+
+			c := NewQydkczClient(newTestNoRedirectClient(srv.Client()), srv.URL)
+			ticket, err := c.Login(context.Background(), "<学号>", "<密码>")
+			if tc.wantCode == model.CodeOK {
+				if err != nil || ticket != "authed-gzip-ticket" {
+					t.Fatalf("Login = (%q, %v), want success", ticket, err)
+				}
+			} else if model.CodeOf(err) != tc.wantCode {
+				t.Fatalf("Login code = %d, want %d (%v)", model.CodeOf(err), tc.wantCode, err)
+			}
+		})
+	}
+}
+
+func TestQydkczQueryEmptyWechatUserID(t *testing.T) {
+	c := NewQydkczClient(nil, "http://127.0.0.1:1")
+	_, err := c.Query(context.Background(), "ticket", "<楼栋>-<房间>", "")
+	if model.CodeOf(err) != model.CodeCredentialMissing {
+		t.Fatalf("code = %d, want %d", model.CodeOf(err), model.CodeCredentialMissing)
+	}
+}
+
+func TestParseWechatCredential(t *testing.T) {
+	encrypted := base64.StdEncoding.EncodeToString(make([]byte, 16)) // 24 字符 Base64
+	cases := []struct {
+		name      string
+		raw       string
+		wantWID   string
+		wantOpen  string
+		wantMeter string
+	}{
+		{
+			name:      "url with wechatUserOpenid and meterId",
+			raw:       "http://qydkcz.gdkm.edu.cn/electricmeter/pages/meterlist/meterquery?wechatUserOpenid=<openId>&meterId=7-101",
+			wantOpen:  "<openId>",
+			wantMeter: "7-101",
+		},
+		{
+			name:      "url with openId and meterId",
+			raw:       "https://qydkcz.gdkm.edu.cn/pages?openId=<openId-2>&meterId=8-205",
+			wantOpen:  "<openId-2>",
+			wantMeter: "8-205",
+		},
+		{
+			name:     "plain openId",
+			raw:      "  <openId-plain>  ",
+			wantOpen: "<openId-plain>",
+		},
+		{
+			name:    "24-char base64 wechatUserId",
+			raw:     encrypted,
+			wantWID: encrypted,
+		},
+		{
+			name: "empty",
+			raw:  "   ",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			wid, open, meter := ParseWechatCredential(tc.raw)
+			if wid != tc.wantWID || open != tc.wantOpen || meter != tc.wantMeter {
+				t.Errorf("ParseWechatCredential(%q) = (%q, %q, %q), want (%q, %q, %q)",
+					tc.raw, wid, open, meter, tc.wantWID, tc.wantOpen, tc.wantMeter)
+			}
+		})
+	}
+}
+
+func TestResolveWechatUserID(t *testing.T) {
+	const encrypted = "AAAAAAAAAAAAAAAAAAAAAA=="
+	cases := []struct {
+		name     string
+		status   int
+		body     string
+		wantID   string
+		wantCode model.ErrorCode
+	}{
+		{
+			name:     "code 0 returns wechatId",
+			status:   http.StatusOK,
+			body:     `{"code":0,"data":{"wechatId":"` + encrypted + `","wechatUserAccessToken":"super-secret-token"}}`,
+			wantID:   encrypted,
+			wantCode: model.CodeOK,
+		},
+		{
+			name:     "code 500 returns 3001 without upstream msg",
+			status:   http.StatusOK,
+			body:     `{"code":500,"msg":"获取用户失败请重新打开!<敏感>"}`,
+			wantCode: model.CodeCredentialMissing,
+		},
+		{
+			name:     "302 returns 3002",
+			status:   http.StatusFound,
+			wantCode: model.CodeSessionExpired,
+		},
+		{
+			name:     "non JSON 200 returns 3002",
+			status:   http.StatusOK,
+			body:     `<html>login</html>`,
+			wantCode: model.CodeSessionExpired,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/kddz/electricmeterpost/index" || r.Method != http.MethodPost {
+					t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+				}
+				ck, err := r.Cookie("my_client_ticket")
+				if err != nil || ck.Value != "gw-ticket" {
+					t.Errorf("my_client_ticket cookie = %v %v", ck, err)
+				}
+				_ = r.ParseForm()
+				if r.Form.Get("openId") != "<openId>" {
+					t.Errorf("form openId = %q", r.Form.Get("openId"))
+				}
+				if tc.status == http.StatusFound {
+					w.Header().Set("Location", "/rump_frontend/login/")
+				}
+				w.WriteHeader(tc.status)
+				_, _ = fmt.Fprint(w, tc.body)
+			}))
+			defer srv.Close()
+
+			c := NewQydkczClient(newTestNoRedirectClient(srv.Client()), srv.URL)
+			got, err := c.ResolveWechatUserID(context.Background(), "gw-ticket", "<openId>")
+			if model.CodeOf(err) != tc.wantCode {
+				t.Fatalf("code = %d, want %d (%v)", model.CodeOf(err), tc.wantCode, err)
+			}
+			if tc.wantCode == model.CodeOK && got != tc.wantID {
+				t.Errorf("wechatId = %q, want %q", got, tc.wantID)
+			}
+			if err != nil && (strings.Contains(err.Error(), "获取用户失败") || strings.Contains(err.Error(), "敏感") || strings.Contains(err.Error(), "super-secret-token")) {
+				t.Errorf("错误不得泄露上游 msg 或其他字段: %v", err)
+			}
+		})
 	}
 }

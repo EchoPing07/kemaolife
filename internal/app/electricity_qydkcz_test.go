@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -41,12 +43,20 @@ type fakeQydkczServer struct {
 	srv         *httptest.Server
 	loginCount  atomic.Int32
 	queryCount  atomic.Int32
+	indexCount  atomic.Int32
 	validTicket string
 	expireMode  string // "", "302", "html200"
 	wantUser    string
 	wantPass    string
 	wantRoom    string
+	wantWID     string
 	balance     string
+	indexCode   int
+	indexWID    string
+	indexMsg    string
+	queryCode   int   // 非 0 时强制返回业务错误（优先级低于 index/query 次数序列）
+	queryCodes  []int // 按查询次数依次返回的 code，用尽后回落 queryCode
+	mu          sync.Mutex
 }
 
 func newFakeQydkczServer(t *testing.T, wantUser, wantPass, wantRoom, balance string) *fakeQydkczServer {
@@ -57,6 +67,8 @@ func newFakeQydkczServer(t *testing.T, wantUser, wantPass, wantRoom, balance str
 		wantPass:    wantPass,
 		wantRoom:    wantRoom,
 		balance:     balance,
+		wantWID:     "AQEBAQEBAQEBAQEBAQEBAQ==",
+		indexWID:    "AQEBAQEBAQEBAQEBAQEBAQ==",
 	}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -85,8 +97,35 @@ func newFakeQydkczServer(t *testing.T, wantUser, wantPass, wantRoom, balance str
 		case "/rump_frontend/loginFromCas/":
 			http.SetCookie(w, &http.Cookie{Name: "my_client_ticket", Value: f.validTicket, Path: "/"})
 			http.Redirect(w, r, "/kddz/wechat/accredit/electricmeter", http.StatusFound)
+		case "/kddz/electricmeterpost/index":
+			n := f.indexCount.Add(1)
+			_ = n
+			ck, err := r.Cookie("my_client_ticket")
+			if err != nil || ck.Value != f.validTicket {
+				http.Redirect(w, r, "/rump_frontend/login/", http.StatusFound)
+				return
+			}
+			_ = r.ParseForm()
+			if r.Form.Get("openId") == "" || r.Header.Get("X-Wechat-Token") != "" {
+				t.Errorf("index 请求不应依赖微信会话头: %q", r.Form.Get("openId"))
+			}
+			f.mu.Lock()
+			code, wid, msg := f.indexCode, f.indexWID, f.indexMsg
+			f.mu.Unlock()
+			if code == 0 {
+				code = 0
+				if wid == "" {
+					wid = f.wantWID
+				}
+				fmt.Fprintf(w, `{"msg":"操作成功","code":0,"data":{"wechatId":%q,"wechatUserAccessToken":"token-secret"}}`, wid)
+				return
+			}
+			if msg == "" {
+				msg = "获取用户失败请重新打开!"
+			}
+			fmt.Fprintf(w, `{"msg":%q,"code":%d}`, msg, code)
 		case "/kddz/electricmeterpost/electricMeterQuery":
-			f.queryCount.Add(1)
+			n := int(f.queryCount.Add(1))
 			ck, err := r.Cookie("my_client_ticket")
 			if err != nil || ck.Value != f.validTicket {
 				if f.expireMode == "html200" {
@@ -99,6 +138,22 @@ func newFakeQydkczServer(t *testing.T, wantUser, wantPass, wantRoom, balance str
 			_ = r.ParseForm()
 			if r.Form.Get("electricUserUid") != f.wantRoom {
 				fmt.Fprint(w, `{"msg":"未找到房间","code":0,"data":{"querycode":"0","querymsg":"房间不存在"}}`)
+				return
+			}
+			wid := r.Form.Get("wechatUserId")
+			f.mu.Lock()
+			qcode := f.queryCode
+			if len(f.queryCodes) >= n {
+				qcode = f.queryCodes[n-1]
+			}
+			wantWID := f.wantWID
+			f.mu.Unlock()
+			if qcode != 0 {
+				fmt.Fprint(w, `{"msg":"运行时异常:null","code":`+strconv.Itoa(qcode)+`}`)
+				return
+			}
+			if wid == "" || (wantWID != "" && wid != wantWID) {
+				fmt.Fprint(w, `{"msg":"运行时异常:null","code":500}`)
 				return
 			}
 			fmt.Fprintf(w, `{"msg":"操作成功","code":0,"data":{"querycode":"1","shengyu":%q,"zhuangtai":"正常","leiji":"999.99","querymsg":"成功"}}`, f.balance)
@@ -125,6 +180,7 @@ func TestCheckElectricityQydkczLoginReuseAndSelfHeal(t *testing.T) {
 		EduPassword:         "<密码>",
 		ElectricityProvider: model.ElectricityProviderQydkcz,
 		ElectricityRoom:     "<楼栋>-<房间>",
+		ElectricityWechatID: "<openId>",
 	}
 
 	// 1. 首次查询：无缓存会话 → 登录 + 保存会话 + 查询。
@@ -207,6 +263,9 @@ func TestCheckElectricityQydkczLoginReuseAndSelfHeal(t *testing.T) {
 	if _, err := store.Get(app.QydkczSessionKey); !errors.Is(err, core.ErrKeyNotFound) {
 		t.Errorf("清理后会话应不存在, got err=%v", err)
 	}
+	if _, err := store.Get(app.QydkczIdentityKey); !errors.Is(err, core.ErrKeyNotFound) {
+		t.Errorf("清理后身份缓存应不存在, got err=%v", err)
+	}
 	if err := app.ClearElectricitySession(deps); err != nil {
 		t.Fatalf("键不存在时 ClearElectricitySession 应成功: %v", err)
 	}
@@ -225,6 +284,7 @@ func TestCheckElectricityQydkczUnsupportedAndValidation(t *testing.T) {
 		EduPassword:         "<教务密码>",
 		ElectricityProvider: model.ElectricityProviderQydkcz,
 		ElectricityRoom:     "<楼栋>-<房间>",
+		ElectricityWechatID: "<openId>",
 	}
 
 	// 1. qydkcz 传 yearMonth 报 1001，不发请求。
@@ -277,4 +337,233 @@ func TestCheckElectricityQydkczUnsupportedAndValidation(t *testing.T) {
 	if rep.Status.Balance != 20.00 || rep.Usage != nil {
 		t.Errorf("rep = %+v", rep)
 	}
+}
+
+func TestQydkczWechatCredentialFlows(t *testing.T) {
+	const (
+		encA   = "AQEBAQEBAQEBAQEBAQEBAQ=="
+		encB   = "AgICAgICAgICAgICAgICAg=="
+		openID = "<openId>"
+		room   = "<楼栋>-<房间>"
+	)
+
+	baseCfg := func(wechatCred string) model.Config {
+		return model.Config{
+			StudentID:           "<学号>",
+			EduPassword:         "<密码>",
+			ElectricityProvider: model.ElectricityProviderQydkcz,
+			ElectricityWechatID: wechatCred,
+		}
+	}
+
+	t.Run("link with meterId auto fills room and caches identity", func(t *testing.T) {
+		fake := newFakeQydkczServer(t, "<学号>", "<密码>", room, "66.80")
+		deps, store, _ := testDeps(testClock())
+		deps.HTTP = nil
+		deps.DualStackHTTP = wrapNoRedirect(fake.srv.Client())
+		deps.QydkczBaseURL = fake.srv.URL
+
+		linkMeter := "7-101"
+		fake.wantRoom = linkMeter
+		cfg := baseCfg("http://qydkcz.gdkm.edu.cn/electricmeter/pages/meterlist/meterquery?wechatUserOpenid=" + openID + "&meterId=" + linkMeter)
+
+		rep, err := app.CheckElectricity(context.Background(), deps, cfg, "")
+		if err != nil || rep.Status.Balance != 66.80 || rep.Usage != nil {
+			t.Fatalf("首次查询失败: err=%v, rep=%+v", err, rep)
+		}
+		if fake.indexCount.Load() != 1 || fake.queryCount.Load() != 1 || fake.loginCount.Load() != 1 {
+			t.Fatalf("首次应为 1 次 index + 1 次查询 + 1 次登录, got index=%d query=%d login=%d",
+				fake.indexCount.Load(), fake.queryCount.Load(), fake.loginCount.Load())
+		}
+		rawIdent, err := store.Get(app.QydkczIdentityKey)
+		if err != nil {
+			t.Fatalf("应写入身份缓存: %v", err)
+		}
+		if strings.Contains(string(rawIdent), openID) || !strings.Contains(string(rawIdent), encA) {
+			t.Errorf("身份缓存只存密文与 sourceHash，不落 openId 原文: %s", rawIdent)
+		}
+
+		// 第二次命中缓存：0 次 index、复用会话 0 次登录。
+		if _, err := app.CheckElectricity(context.Background(), deps, cfg, ""); err != nil {
+			t.Fatalf("第二次查询失败: %v", err)
+		}
+		if fake.indexCount.Load() != 1 || fake.queryCount.Load() != 2 || fake.loginCount.Load() != 1 {
+			t.Fatalf("第二次应命中缓存与网关会话: index=%d query=%d login=%d",
+				fake.indexCount.Load(), fake.queryCount.Load(), fake.loginCount.Load())
+		}
+	})
+
+	t.Run("direct 24-char ciphertext skips index", func(t *testing.T) {
+		fake := newFakeQydkczServer(t, "<学号>", "<密码>", room, "31.50")
+		fake.wantWID = encB
+		deps, _, _ := testDeps(testClock())
+		deps.DualStackHTTP = wrapNoRedirect(fake.srv.Client())
+		deps.QydkczBaseURL = fake.srv.URL
+
+		cfg := baseCfg(encB)
+		cfg.ElectricityRoom = room
+		rep, err := app.CheckElectricity(context.Background(), deps, cfg, "")
+		if err != nil || rep.Status.Balance != 31.50 {
+			t.Fatalf("查询失败: %v (%+v)", err, rep)
+		}
+		if fake.indexCount.Load() != 0 || fake.queryCount.Load() != 1 {
+			t.Fatalf("纯密文应 0 次 index 直接查询: index=%d query=%d", fake.indexCount.Load(), fake.queryCount.Load())
+		}
+	})
+
+	t.Run("missing wechat credential or room returns 3001", func(t *testing.T) {
+		fake := newFakeQydkczServer(t, "<学号>", "<密码>", room, "10.00")
+		deps, _, _ := testDeps(testClock())
+		deps.DualStackHTTP = wrapNoRedirect(fake.srv.Client())
+		deps.QydkczBaseURL = fake.srv.URL
+
+		// 未配 ElectricityWechatID
+		noWechat := baseCfg("")
+		noWechat.ElectricityRoom = room
+		if _, err := app.CheckElectricity(context.Background(), deps, noWechat, ""); model.CodeOf(err) != model.CodeCredentialMissing {
+			t.Errorf("未配微信凭证 code = %d, want 3001", model.CodeOf(err))
+		}
+
+		// 房间号与链接 meterId 均为空
+		noRoom := baseCfg("<openId-only>")
+		if _, err := app.CheckElectricity(context.Background(), deps, noRoom, ""); model.CodeOf(err) != model.CodeCredentialMissing {
+			t.Errorf("缺房间号 code = %d, want 3001", model.CodeOf(err))
+		}
+		if fake.loginCount.Load() != 0 || fake.queryCount.Load() != 0 || fake.indexCount.Load() != 0 {
+			t.Errorf("前置校验失败不应发请求")
+		}
+	})
+
+	t.Run("invalid openId returns sanitized 3001", func(t *testing.T) {
+		fake := newFakeQydkczServer(t, "<学号>", "<密码>", room, "10.00")
+		fake.indexCode = 500
+		fake.indexMsg = "获取用户失败请重新打开!<隐私>"
+		deps, _, _ := testDeps(testClock())
+		deps.DualStackHTTP = wrapNoRedirect(fake.srv.Client())
+		deps.QydkczBaseURL = fake.srv.URL
+
+		cfg := baseCfg("<bad-openId>")
+		cfg.ElectricityRoom = room
+		_, err := app.CheckElectricity(context.Background(), deps, cfg, "")
+		if model.CodeOf(err) != model.CodeCredentialMissing {
+			t.Fatalf("code = %d, want 3001 (%v)", model.CodeOf(err), err)
+		}
+		if strings.Contains(model.MessageOf(err), "获取用户失败") || strings.Contains(model.MessageOf(err), "隐私") || strings.Contains(err.Error(), "隐私") {
+			t.Errorf("上游 msg 不得泄露: %q / %v", model.MessageOf(err), err)
+		}
+		if fake.queryCount.Load() != 0 {
+			t.Errorf("index 换取失败不应继续查询")
+		}
+	})
+
+	t.Run("stale cached wechatUserId auto refreshes once and recovers", func(t *testing.T) {
+		fake := newFakeQydkczServer(t, "<学号>", "<密码>", room, "77.00")
+		fake.queryCodes = []int{500, 0}
+		deps, _, _ := testDeps(testClock())
+		deps.DualStackHTTP = wrapNoRedirect(fake.srv.Client())
+		deps.QydkczBaseURL = fake.srv.URL
+
+		cfg := baseCfg(openID)
+		cfg.ElectricityRoom = room
+		rep, err := app.CheckElectricity(context.Background(), deps, cfg, "")
+		if err != nil || rep.Status.Balance != 77.00 {
+			t.Fatalf("重换密文后应成功: %v (%+v)", err, rep)
+		}
+		// 首次缓存未命中 1 次 index，查询 500 后重换再 1 次 index，共 2 次查询。
+		if fake.indexCount.Load() != 2 || fake.queryCount.Load() != 2 {
+			t.Fatalf("index=%d query=%d, want 2/2", fake.indexCount.Load(), fake.queryCount.Load())
+		}
+	})
+
+	t.Run("refresh still failing returns sanitized 1001", func(t *testing.T) {
+		fake := newFakeQydkczServer(t, "<学号>", "<密码>", room, "10.00")
+		fake.queryCode = 500 // 持续 500，上游 msg 为「运行时异常:null」
+		deps, _, _ := testDeps(testClock())
+		deps.DualStackHTTP = wrapNoRedirect(fake.srv.Client())
+		deps.QydkczBaseURL = fake.srv.URL
+
+		cfg := baseCfg(openID)
+		cfg.ElectricityRoom = room
+		_, err := app.CheckElectricity(context.Background(), deps, cfg, "")
+		if model.CodeOf(err) != model.CodeBusinessFailed {
+			t.Fatalf("code = %d, want 1001 (%v)", model.CodeOf(err), err)
+		}
+		if !strings.Contains(model.MessageOf(err), "微信电费凭证") || strings.Contains(model.MessageOf(err), "运行时异常") {
+			t.Errorf("应返回脱敏 1001 文案: %q", model.MessageOf(err))
+		}
+		if fake.indexCount.Load() != 2 || fake.queryCount.Load() != 2 {
+			t.Errorf("应只重换一次密文与重试一次查询: index=%d query=%d", fake.indexCount.Load(), fake.queryCount.Load())
+		}
+	})
+
+	t.Run("direct ciphertext code 500 returns 1001 without index", func(t *testing.T) {
+		fake := newFakeQydkczServer(t, "<学号>", "<密码>", room, "10.00")
+		fake.queryCode = 500
+		deps, _, _ := testDeps(testClock())
+		deps.DualStackHTTP = wrapNoRedirect(fake.srv.Client())
+		deps.QydkczBaseURL = fake.srv.URL
+
+		cfg := baseCfg(encA)
+		cfg.ElectricityRoom = room
+		_, err := app.CheckElectricity(context.Background(), deps, cfg, "")
+		if model.CodeOf(err) != model.CodeBusinessFailed {
+			t.Fatalf("code = %d, want 1001 (%v)", model.CodeOf(err), err)
+		}
+		if fake.indexCount.Load() != 0 || fake.queryCount.Load() != 1 {
+			t.Errorf("纯密文 1001 不应调 index: index=%d query=%d", fake.indexCount.Load(), fake.queryCount.Load())
+		}
+	})
+
+	t.Run("ClearElectricitySession clears both keys", func(t *testing.T) {
+		fake := newFakeQydkczServer(t, "<学号>", "<密码>", room, "10.00")
+		deps, store, _ := testDeps(testClock())
+		deps.DualStackHTTP = wrapNoRedirect(fake.srv.Client())
+		deps.QydkczBaseURL = fake.srv.URL
+
+		cfg := baseCfg(openID)
+		cfg.ElectricityRoom = room
+		if _, err := app.CheckElectricity(context.Background(), deps, cfg, ""); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.Get(app.QydkczSessionKey); err != nil {
+			t.Fatal("会话应已保存")
+		}
+		if _, err := store.Get(app.QydkczIdentityKey); err != nil {
+			t.Fatal("身份缓存应已保存")
+		}
+		if err := app.ClearElectricitySession(deps); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.Get(app.QydkczSessionKey); !errors.Is(err, core.ErrKeyNotFound) {
+			t.Error("会话未清除")
+		}
+		if _, err := store.Get(app.QydkczIdentityKey); !errors.Is(err, core.ErrKeyNotFound) {
+			t.Error("身份缓存未清除")
+		}
+	})
+
+	t.Run("sourceHash mismatch never reuses other openId cache", func(t *testing.T) {
+		fake := newFakeQydkczServer(t, "<学号>", "<密码>", room, "88.00")
+		fake.wantWID = encB
+		fake.indexWID = encB
+		deps, store, _ := testDeps(testClock())
+		deps.DualStackHTTP = wrapNoRedirect(fake.srv.Client())
+		deps.QydkczBaseURL = fake.srv.URL
+
+		// 预置属于其他 openId 的旧缓存（sourceHash 不匹配当前 openID，且密文不是服务端认可的 encB）。
+		_ = store.Put(app.QydkczIdentityKey, []byte(`{"version":1,"wechatUserId":"AwMDAwMDAwMDAwMDAwMDAwMw==","sourceHash":"deadbeef","updatedAt":"2026-01-01T00:00:00Z"}`))
+		fake.indexWID = encB
+		fake.wantWID = encB
+
+		cfg := baseCfg(openID)
+		cfg.ElectricityRoom = room
+		rep, err := app.CheckElectricity(context.Background(), deps, cfg, "")
+		if err != nil || rep.Status.Balance != 88.00 {
+			t.Fatalf("切换 openId 后查询失败: %v", err)
+		}
+		// 旧密文若是被拿去查询，fake 会返回 500（wantWID=encB），所以成功本身即证明没用旧密文。
+		if fake.indexCount.Load() != 1 || fake.queryCount.Load() != 1 {
+			t.Fatalf("应重换密文而非复用旧缓存: index=%d query=%d", fake.indexCount.Load(), fake.queryCount.Load())
+		}
+	})
 }
