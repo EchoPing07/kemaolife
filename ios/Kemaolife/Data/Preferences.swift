@@ -92,5 +92,35 @@ final class Preferences {
         set { defaults.set(newValue, forKey: "lastClassroomBuildingId") }
     }
 
+    var lastTimetableSyncAt: Date {
+        get { date(forKey: "lastTimetableSyncAt") }
+        set { defaults.set(newValue.timeIntervalSince1970, forKey: "lastTimetableSyncAt") }
+    }
+
+    var lastElectricitySyncAt: Date {
+        get { date(forKey: "lastElectricitySyncAt") }
+        set { defaults.set(newValue.timeIntervalSince1970, forKey: "lastElectricitySyncAt") }
+    }
+
+    var lastGradesSyncAt: Date {
+        get { date(forKey: "lastGradesSyncAt") }
+        set { defaults.set(newValue.timeIntervalSince1970, forKey: "lastGradesSyncAt") }
+    }
+
+    var lastTenSkillsSyncAt: Date {
+        get { date(forKey: "lastTenSkillsSyncAt") }
+        set { defaults.set(newValue.timeIntervalSince1970, forKey: "lastTenSkillsSyncAt") }
+    }
+
+    var lastLibrarySyncAt: Date {
+        get { date(forKey: "lastLibrarySyncAt") }
+        set { defaults.set(newValue.timeIntervalSince1970, forKey: "lastLibrarySyncAt") }
+    }
+
+    private func date(forKey key: String) -> Date {
+        let raw = defaults.double(forKey: key)
+        return raw > 0 ? Date(timeIntervalSince1970: raw) : .distantPast
+    }
+
     private func clamp(_ value: Int) -> Int { min(1440, max(1, value)) }
 }

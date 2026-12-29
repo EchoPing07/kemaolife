@@ -79,6 +79,45 @@ struct LogSummary: Identifiable {
     var durationMs: Int
 }
 
+struct ProbeResult {
+    var ok: Bool
+    var elapsedMs: Int
+    var code: Int
+    var message: String
+    var detail: [(String, String)]
+    var electricity: ElectricityReport?
+    var campus: CampusStatus?
+
+    static let detailKeys = [
+        "state", "checkedAt",
+        "provider", "balance", "unit", "meterStatus", "collectedAt", "estimatedDays", "monthUse", "dataUntil", "dayCount",
+        "syncedAt", "week1Monday", "lastWeek", "lessonCount",
+    ]
+
+    static func from(_ env: Envelope) -> ProbeResult {
+        if !env.ok {
+            return ProbeResult(ok: false, elapsedMs: 0, code: env.errorCode, message: env.errorMessage, detail: [], electricity: nil, campus: nil)
+        }
+        let detailObj = JSONValue.dict(env.data["detail"])
+        let detail = detailKeys.compactMap { key -> (String, String)? in
+            guard detailObj[key] != nil else { return nil }
+            let value = JSONValue.string(detailObj[key])
+            return (key, value)
+        }
+        let reportObj = JSONValue.dict(env.data["report"])
+        let campusObj = JSONValue.dict(env.data["campusStatus"])
+        return ProbeResult(
+            ok: JSONValue.bool(env.data["ok"]),
+            elapsedMs: JSONValue.int(env.data["elapsedMs"]),
+            code: JSONValue.int(env.data["code"]),
+            message: JSONValue.string(env.data["message"]),
+            detail: detail,
+            electricity: reportObj.isEmpty ? nil : ElectricityReport.from(reportObj),
+            campus: campusObj.isEmpty ? nil : CampusStatus.from(campusObj)
+        )
+    }
+}
+
 struct NfcTagRecord: Codable, Identifiable, Hashable {
     var id: String
     var name: String

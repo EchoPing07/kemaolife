@@ -445,10 +445,6 @@ struct WeekPickerSheet: View {
                         }
                         .id(week)
                     }
-                    Button("返回当前周") {
-                        Task { await model.changeWeek(0); dismiss() }
-                    }
-                    .id(0)
                 }
                 .onAppear {
                     let target = viewing > 0 ? viewing : current
@@ -462,6 +458,12 @@ struct WeekPickerSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("返回当前周") {
+                        Task { await model.changeWeek(0); dismiss() }
+                    }
+                    .disabled(current == 0 || viewing == current)
                 }
             }
         }
