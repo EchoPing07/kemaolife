@@ -48,9 +48,10 @@ kemaolife help <command>                        # 子命令帮助
 kemaolife config init                                   # 交互录入学号 + 教务密码（0600）
 kemaolife config set customercode <学校代码>             # 覆盖学校代码内置默认值（默认 3126）
 kemaolife config set electricity-provider <wanxiao|qydkcz> # 设置电费楼栋体系（默认 wanxiao）
-kemaolife config set electricity-room <房间号>           # 设置 7–10 栋宿舍房间号（qydkcz 必填，格式 <楼栋>-<房间>）
+kemaolife config set electricity-room <房间号>           # 设置 7–10 栋宿舍房间号（qydkcz 必填，格式 <楼栋>-<房间>；也可由 electricityWechatId 链接里的 meterId 补全）
+kemaolife config set electricity-wechat-id <链接|openId|wechatUserId> # 设置 7–10 栋微信电费凭证（qydkcz 必填；不传参数则交互输入，空值报 2001）
 kemaolife config set electricity-account                 # 交互配置独立电费学号与密码，或恢复继承教务
-kemaolife config show                                    # 展示配置状态；学号、密码与房间号恒脱敏
+kemaolife config show                                    # 展示配置状态；学号、密码、房间号与微信电费凭证恒脱敏
 
 kemaolife timetable                             # 默认当日
 kemaolife timetable sync                        # 登录并刷新快照（1 登录 + 2 请求）
@@ -81,7 +82,7 @@ kemaolife electricity today                        # 仅 wanxiao 支持（1 请�
 | 域 | 字段 | 来源 |
 |---|---|---|
 | 教务 | 学号、教务密码 | `config init` 交互录入（亦用于同源 CAS 认证的空教室与十项全能）；默认关闭回显（无法关闭时 `stderr` 明确警告并继续读取，输入可能被看到）、不进命令行参数、不写日志 |
-| 电费 | 楼栋体系 `electricityProvider`（`"wanxiao"`｜`"qydkcz"`）、继承开关、独立电费学号 / 密码（`electricityPassword`）、房间号（`electricityRoom`）、学校代码 `customercode` | `electricityProvider` 默认 `"wanxiao"`（1–6 栋 / 11 栋，完美校园），可选 `"qydkcz"`（7–10 栋，清远电控）。独立开关「继承教务账号与密码」默认开启：开启时复用教务学号（`qydkcz` 同时复用教务密码）；关闭时使用独立电费学号（`qydkcz` 同时使用独立电费密码），**绝不混用独立学号与教务密码**。`qydkcz` 需配置宿舍房间号 `electricityRoom`（对应 `electricUserUid`，格式 `<楼栋>-<房间>`），走平台加密存储，恒脱敏；学校代码仅用于 `wanxiao`（有内置默认值，支持覆盖）。CLI 通过 `config set electricity-provider` / `electricity-room` / `electricity-account`（交互录入，密码不进命令行参数）配置 |
+| 电费 | 楼栋体系 `electricityProvider`（`"wanxiao"`｜`"qydkcz"`）、继承开关、独立电费学号 / 密码（`electricityPassword`）、房间号（`electricityRoom`）、微信电费凭证（`electricityWechatId`，Go `model.Config.ElectricityWechatID` `json:"electricityWechatId,omitempty"`）、学校代码 `customercode` | `electricityProvider` 默认 `"wanxiao"`（1–6 栋 / 11 栋，完美校园），可选 `"qydkcz"`（7–10 栋，清远电控）。独立开关「继承教务账号与密码」默认开启：开启时复用教务学号（`qydkcz` 同时复用教务密码）；关闭时使用独立电费学号（`qydkcz` 同时使用独立电费密码），**绝不混用独立学号与教务密码**。`qydkcz` 需配置宿舍房间号 `electricityRoom`（对应 `electricUserUid`，格式 `<楼栋>-<房间>`，也可由 `electricityWechatId` 链接中的 `meterId` 在房间号为空时自动补全）与微信电费凭证 `electricityWechatId`（支持完整链接 / 纯 `openId` / 24 位加密 `wechatUserId` 三种形态），二者均走平台加密存储（Windows DPAPI / Android Keystore / CLI `0600`）、恒脱敏；学校代码仅用于 `wanxiao`（有内置默认值，支持覆盖）。CLI 通过 `config set electricity-provider` / `electricity-room` / `electricity-wechat-id` / `electricity-account` 配置（密码交互录入不进命令行参数；`electricity-wechat-id` 主用带参形式，也支持不传参数走终端交互输入）。设置 `electricity-wechat-id` 后同时清理 `electricity/qydkcz_session` |
 | 图书馆 | 图书馆账号、密码（Windows 与 Android 独立配置，CLI 不存） | 独立凭据，不复用教务密码；CLI 的 `library search` / `detail` 为公开检索，不读取/写入图书馆凭据 |
 | 校园网 | 不存 | CLI 无校园网功能 |
 
@@ -89,7 +90,7 @@ Windows 配置与 CLI 分域独立，不共享文件：学号、教务密码、�
 
 学校代码默认值 **3126**（学校事实，非个人隐私），写在 `cmd` 层并支持 `-ldflags -X main.defaultCustomerCode=...` 覆盖；用户可 `config set customercode <学校代码>` 再覆盖。**禁止**写成 `internal/core` 包级常量或对外发布的通用常量。`config show` 用 `customerCodeSource: "default" | "custom" | "missing"` 标注来源；`missing` 仅在默认值与用户配置都为空时出现。
 
-`config show` 输出（示例值为占位符；`electricityProvider` 取 `"wanxiao"`｜`"qydkcz"`，`electricityAccountSource` 取 `"inherit"`｜`"custom"`，`electricityRoom` 与学号 / 密码 / 学校代码保持同一脱敏口径，恒为 `"****"`）：
+`config show` 输出（示例值为占位符；`electricityProvider` 取 `"wanxiao"`｜`"qydkcz"`，`electricityAccountSource` 取 `"inherit"`｜`"custom"`，`electricityRoom` 与学号 / 密码 / 学校代码保持同一脱敏口径，恒为 `"****"`；`electricityWechatId` 已配置非空时恒为 `"****"`、未配置时为 `""`，不回显链接或密文。人类可读表格另含「微信电费凭证」一行，同源显示 `"****"` 或 `""`）：
 
 ```json
 {
@@ -100,6 +101,7 @@ Windows 配置与 CLI 分域独立，不共享文件：学号、教务密码、�
   "electricityProvider": "wanxiao",
   "electricityAccountSource": "inherit",
   "electricityRoom": "****",
+  "electricityWechatId": "****",
   "configPath": "<用户主目录>/.config/kemaolife/config.json"
 }
 ```
@@ -281,12 +283,13 @@ func Call(reqJSON string) string { /* ... */ }
 | `electricityProvider` | 可选，`"wanxiao"`（默认，1–6 栋 / 11 栋）｜`"qydkcz"`（7–10 栋）；缺省/空视同 `"wanxiao"` |
 | `electricitySeparateAuth` | 可选 bool，缺省 `false`（表示继承教务学号与密码；`true` 时改用 `electricityStudentId` 与 `electricityPassword`，绝不混用独立学号与教务密码） |
 | `electricityPassword` | 可选，独立电费密码（仅 `qydkcz` 且 `electricitySeparateAuth=true` 时使用，只存在于 Go 进程内存） |
-| `electricityRoom` | 可选，`qydkcz` 宿舍房间号（对应 `electricUserUid`，格式 `<楼栋>-<房间>`，只存在于 Go 进程内存） |
+| `electricityRoom` | 可选，`qydkcz` 宿舍房间号（对应 `electricUserUid`，格式 `<楼栋>-<房间>`，只存在于 Go 进程内存；可由 `electricityWechatId` 链接里的 `meterId` 补全空值） |
+| `electricityWechatId` | 可选 string，默认 `""`，`qydkcz` 必填的微信电费凭证（完整链接 / 纯 `openId` / 24 位加密 `wechatUserId`）；非空时由平台加密存储（Android Keystore）落盘，恒不回显明文 |
 | `libraryUser` / `libraryPassword` | 图书馆独立凭据（一般为学号，初始密码通常为身份证后 6 位），不复用教务密码，只存在于 Go 进程内存 |
 | `campusUser` / `campusPassword` / `campusFingerprint` | 校园网独立凭据，不复用教务密码 |
 | `timeZone` / `timeZoneOffsetSeconds` | 设备时区名与偏移兜底；`time.Local` 只在进程内校准一次 |
 | `resetSnapshot` | 可选 bool，缺省 `false`（变更教务身份时置 `true`，清理教务、十项全能快照/会话与 `electricity/qydkcz_session`，不动图书馆数据） |
-| `resetElectricitySession` | 可选 bool，缺省 `false`（变更电费账号 / 密码 / 楼栋时置 `true`，清理 `electricity/qydkcz_session`） |
+| `resetElectricitySession` | 可选 bool，缺省 `false`（变更电费账号 / 密码 / 楼栋，或变更 `electricityWechatId` / `electricityRoom` 时置 `true`，同时清理 `electricity/qydkcz_session` 与 `electricity/qydkcz_identity`） |
 | `resetLibrarySnapshot` | 可选 bool，缺省 `false`（重设或清空图书馆账号时置 `true`，删除 `library/snapshot` 与 `library/session`） |
 | `resetLibrarySession` | 可选 bool，缺省 `false`（同账号仅修改图书馆密码时置 `true`，仅删除 `library/session` 而保留 `library/snapshot`） |
 | `requestLog` | 可选 bool，缺省 `false`；为 `true` 时打开请求记录 |
@@ -296,7 +299,7 @@ func Call(reqJSON string) string { /* ... */ }
 ### 6.3 规则
 
 1. `op` 统一功能域命名（`timetable.*` / `grades.*` / `classroom.*` / `tenskills.*` / `library.*` / `electricity.*` / `campusnet.*` / `log.*`），不使用别名。
-2. 不提供 `config.*`：Android 设置页由 Kotlin 直接写 Keystore 后重新 `Init(configJSON)`，凭据不经过门面回传。`resetSnapshot=true` 时在新会话发布、旧请求取消之后同时删除本地课表快照、成绩快照（`grades/snapshot`）、共享教务会话（`jw/session`）、空教室元数据（`classroom/meta`）、十项全能快照（`tenskills/snapshot`）、十项全能会话（`sxqn/session`）与 `electricity/qydkcz_session`；`resetElectricitySession=true` 时独立删除 `electricity/qydkcz_session`（用于变更电费账号 / 密码 / 楼栋场景）；`resetLibrarySnapshot=true` 时独立删除本地图书馆快照（`library/snapshot`）与图书馆会话（`library/session`），两域身份互不干扰；`resetLibrarySession=true` 时仅删除图书馆会话（`library/session`）并保留本地快照，用于同账号改密场景。
+2. 不提供 `config.*`：Android 设置页由 Kotlin 直接写 Keystore 后重新 `Init(configJSON)`，凭据不经过门面回传。`resetSnapshot=true` 时在新会话发布、旧请求取消之后同时删除本地课表快照、成绩快照（`grades/snapshot`）、共享教务会话（`jw/session`）、空教室元数据（`classroom/meta`）、十项全能快照（`tenskills/snapshot`）、十项全能会话（`sxqn/session`）与 `electricity/qydkcz_session`；`resetElectricitySession=true` 时独立同时删除 `electricity/qydkcz_session` 与 `electricity/qydkcz_identity`（用于变更电费账号 / 密码 / 楼栋、`electricityWechatId` 或 `electricityRoom` 场景；`ClearElectricitySession` 与桌面 `Settings.ElectricityShouldResetSession` 同口径同时清理这两个键）；`resetLibrarySnapshot=true` 时独立删除本地图书馆快照（`library/snapshot`）与图书馆会话（`library/session`），两域身份互不干扰；`resetLibrarySession=true` 时仅删除图书馆会话（`library/session`）并保留本地快照，用于同账号改密场景。
 3. 校园网 `op` **全部手动触发**；不提供自动登录 `op`（自动模式仅 Windows）。探测失败属正常 `offline` 状态（§7.4），不是错误。
 4. 响应一律使用 §5 信封；`error.code` 取 `1001`–`5001`，不输出 CLI 退出码。
 5. 未实现 / 未知 `op` 返回参数错误 `2001`，不得静默返回空数据。
@@ -338,8 +341,9 @@ func Call(reqJSON string) string { /* ... */ }
 | `config set customercode` | `{ "customerCode": "****", "customerCodeSource" }` |
 | `config set electricity-provider` | `{ "electricityProvider" }` |
 | `config set electricity-room` | `{ "electricityRoom": "****" }` |
+| `config set electricity-wechat-id` | `{ "electricityWechatId": "****" }`（输入为空字符串时报 `2001`，退出码 `2`；成功后清理 `electricity/qydkcz_session`） |
 | `config set electricity-account` | `{ "electricityAccountSource" }` |
-| `config show` | `{ "studentId", "eduPassword", "customerCode", "customerCodeSource", "electricityProvider", "electricityAccountSource", "electricityRoom", "configPath" }` |
+| `config show` | `{ "studentId", "eduPassword", "customerCode", "customerCodeSource", "electricityProvider", "electricityAccountSource", "electricityRoom", "electricityWechatId", "configPath" }`（`electricityWechatId` 非空为 `"****"`、未配置为 `""`） |
 | `--version --json` | `{ "version", "commit" }` |
 
 Windows 端不暴露 CLI / JSON 信封，八页主窗口、托盘菜单、悬浮提示与设置页只消费本机状态与 DTO，不新增对外字段。Windows 的 `GetSchedule` / `GetWeekSchedule` / `GetGrades` / `GetTenSkills` / `GetLibraryLoans` / `GetLibraryShelves` 使用 `CacheOnly`，`SyncTimetable` / `SyncGrades` / `SyncTenSkills` / `SyncLibrary` 独立刷新；电费完整报告使用既有 `ElectricityReport`，不另设 Windows DTO。
@@ -466,7 +470,15 @@ Windows 端不暴露 CLI / JSON 信封，八页主窗口、托盘菜单、悬浮
 
 - `status`：`provider` 为 `"qydkcz"`，`balance` 来自 `data.shengyu`，`unit` 为 `"度"`，`businessType` 为 `0`，`meterStatus` 来自 `data.zhuangtai`（空则 `""`），`collectedAt` 为本次查询时间（RFC3339），`todayUse` / `dailyAvg` / `estimatedDays` 均为 `null`。
 - `usage`：`null`。
-- 会话存储键：`electricity/qydkcz_session`（`Version=1`，存网关 Cookie `my_client_ticket`，**等同凭据**，按 [privacy.md §3](privacy.md) 加密或 `0600` 存储）。
+- 会话与缓存键：
+  - `electricity/qydkcz_session`（`Version=1`，存网关 Cookie `my_client_ticket`，**等同凭据**，按 [privacy.md §3](privacy.md) 加密或 `0600` 存储）。
+  - `electricity/qydkcz_identity`（JSON `{"version":1,"wechatUserId":"...","updatedAt":"..."}`，`version` 不匹配直接丢弃重换）：缓存 `index` 换取的加密 `wechatUserId` 密文；不等同 CAS Cookie 但仍属身份凭据，只存平台加密 `KVStore`，不进日志或错误信息。
+- **前置条件与检查顺序**（`qydkcz`）：先检查 `yearMonth` / `--month` / `today`（传了即报 `1001`）→ 再判 `electricityRoom`（若 `electricityWechatId` 输入为完整链接且含 `meterId`，可在 `app` 内提取补全空房间号后再判；仍为空报 `3001`）→ 再判 `electricityWechatId`（为空报 `3001`，提示配置微信电费凭证链接 / `openId` / `wechatUserId`）→ 最后判电费学号密码（缺失报 `3001`）。
+- **`wechatUserId` 换取与复用**（协议见 [api-docs/010-electricity-qydkcz §4](../api-docs/010-electricity-qydkcz/README.md)）：
+  - `electricityWechatId` 为 24 位加密密文（Base64 解码 16 字节）时直接使用，不调 `index`；为链接或纯 `openId` 时先查 `electricity/qydkcz_identity`，命中有效缓存直接复用（**0 次 `index` 请求**，仅 1 次 `electricMeterQuery`），未命中则携 `my_client_ticket` 调 `POST /kddz/electricmeterpost/index`（表单 `openId`）取 `data.wechatId`（其余字段严禁读取落盘）并写入缓存。
+  - `electricMeterQuery` 遇 `302 /rump_frontend/login/` 或非 JSON 登录页（`3002`）沿用 CAS 重登一次逻辑；遇 `code != 0`（如缓存的 `wechatUserId` 失效或密文不匹配）时，若有 `openId` 来源则自动用 `index` 重换一次 `wechatUserId` 并重试查询**一次**（若原始配置为纯密文输入，直接密文已在首次尝试使用，无 `openId` 可重换，直接走最终失败口径）；若 `index` 换取失败（含 `openId` 无效），报脱敏 `3001`（提示微信电费凭证链接 / `openId` 无效，需重新从微信复制链接）；重试后仍失败报脱敏 `1001`「7–10 栋电费查询失败，请确认宿舍房间号与微信电费凭证是否正确」。上游 `msg` 绝不原样透出。
+  - 变更 `electricityWechatID` / `electricityWechatId` 或 `electricityRoom` 时，`resetElectricitySession=true`、`ClearElectricitySession` 与桌面 `Settings.ElectricityShouldResetSession` 同时清理 `electricity/qydkcz_session` 与 `electricity/qydkcz_identity`。
+- 返回 DTO `ElectricityReport` 字段完全不变。
 
 `kemaolife electricity today` 单独返回 **`ElectricityToday`**（仅 `wanxiao` 支持；`qydkcz` 下报 `1001`）：
 

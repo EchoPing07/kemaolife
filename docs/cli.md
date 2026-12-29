@@ -72,10 +72,11 @@ GOOS=darwin GOARCH=arm64 go build -o kemaolife ./cmd/kemaolife
 
 ```bash
 kemaolife config init                                   # 交互录入学号与教务密码（0600）
-kemaolife config show                                    # 确认配置状态（学号、密码与房间号恒脱敏）
+kemaolife config show                                    # 确认配置状态（学号、密码、房间号与微信电费凭证恒脱敏）
 kemaolife config set customercode <学校代码>             # 需要时覆盖学校代码（仅 wanxiao）
 kemaolife config set electricity-provider <wanxiao|qydkcz> # 设置电费楼栋体系（默认 wanxiao）
-kemaolife config set electricity-room <房间号>           # 设置 7–10 栋宿舍房间号（qydkcz 必填，格式 <楼栋>-<房间>）
+kemaolife config set electricity-room <房间号>           # 7–10 栋必填（也可由微信电费链接里的 meterId 自动补全）
+kemaolife config set electricity-wechat-id <链接|openId|wechatUserId> # 设置 7–10 栋微信电费凭证（qydkcz 必填；不传参数走终端交互输入，空值报 2001）
 kemaolife config set electricity-account                 # 交互配置独立电费学号与密码，或恢复继承教务
 ```
 
@@ -156,7 +157,7 @@ agent 固定带 `--json`、只解析 `stdout`；`stderr` 只有诊断与交互�
 
 - 完整契约见 [contract.md §2 / §7.3](contract.md#73-电费)。`electricityProvider` 默认 `"wanxiao"`（1–6 栋 / 11 栋），`config set electricity-provider qydkcz` 切换至 7–10 栋（需配 `electricity-room`，默认继承教务账号与密码，或经 `config set electricity-account` 交互配置独立凭据，绝不混用）。
 - **`wanxiao`**：一次调用同时返回余额（`status`）与每日用量（`usage`），任一主请求失败整体报错，此时不要用上一次的数字冒充本次结果。`collectedAt` 是数据采集时刻，`dataUntil` 是数据截止日，电表约有 1 天延迟，回答时必须写明「数据截至」。`status.todayUse`（及 `kemaolife electricity today`）是当天截至 `collectedAt` 的累计用量（未结束，不混入 `usage.days[]`，也不参与 `dailyAvg` / `estimatedDays` 估算）；`days[]` 仅包含已结束完整日并按日期升序。`dailyAvg` / `estimatedDays` 为 `null` 表示数据不足，不要编造可用天数。
-- **`qydkcz`（7–10 栋）**：`status.provider` 为 `"qydkcz"`，仅返回剩余电量与本次查询时间（`collectedAt` 为 RFC3339 查询时刻，无 1 天延迟，回答时写「查询于」而非「数据截至」）；`todayUse` / `dailyAvg` / `estimatedDays` 与 `usage` 均为 `null`（不返回累计/本月/趋势）。传 `--month` 或调用 `electricity today` 返回 `1001`（业务不支持，退出码 `1`）。
+- **`qydkcz`（7–10 栋）**：`status.provider` 为 `"qydkcz"`，仅返回剩余电量与本次查询时间（`collectedAt` 为 RFC3339 查询时刻，无 1 天延迟，回答时写「查询于」而非「数据截至」）；`todayUse` / `dailyAvg` / `estimatedDays` 与 `usage` 均为 `null`（不返回累计/本月/趋势）。传 `--month` 或调用 `electricity today` 返回 `1001`（业务不支持，退出码 `1`）。除 `electricityRoom`（可由微信电费链接里的 `meterId` 补全）外，还需配置 `electricityWechatId`：执行 `kemaolife config set electricity-wechat-id <链接|openId|wechatUserId>` 粘贴微信电费页面链接、纯 `openId` 或 24 位加密 `wechatUserId`（存于平台加密存储，`0600`；`config show` 脱敏项包含 `electricityWechatId`，非空恒为 `"****"`、未配置为 `""`，人类可读表格为「微信电费凭证」一行）。未配置 `electricityRoom` 或 `electricityWechatId` 时返回 `3001` 并引导配置；凭证或房间号不匹配导致上游 `code != 0` 时自动重换身份并重试一次，仍失败报脱敏 `1001`（若 `openId` 无效报 `3001`，引导重新从微信复制链接），细节见 [contract.md §7.3](contract.md#73-电费)。
 
 ## 5. 失败怎么办
 
@@ -198,7 +199,7 @@ xattr -d com.apple.quarantine kemaolife        # 或 xattr -r -d com.apple.quara
 2. **命令速查**：`kemaolife` 前缀、子命令含义、`timetable` 默认当日、`grades` 支持 `--term <YYYY-YYYY-N>` / `--failed` 与 `grades sync`、`classroom` 支持 `--campus` / `--building` / `--week` / `--weekday` / `--date` / `--slots` / `--keyword` 与 `classroom meta`、`tenskills` 支持 `--module` / `--kind` 与 `tenskills sync`、`library search`（`--field` / `--available` / `--branch` / `--page` / `--size`）与 `library detail <refcode>`、`electricity` 一条命令同时给余额与用量、周次与 `weekdayCn` 口径、`periods` 与 `time` 的含义。
 3. **输出解读**：见 §4；`stale:true` 必须向用户说明数据时间；成绩需区分官方全学期汇总（`summary` + `statsAt`）与筛选小计，遇到 `evalRequired:true` 提示先评教；空教室须明确是实时查询、`freeCount` 为关键字过滤前总数；十项全能区分全量 `summary` 与筛选后 `regularCount` / `requiredCount`。
 4. **失败处理**：见 §5。
-5. **隐私约束**：不复述密码、学号与宿舍房间号；不把姓名、宿舍号、`roomVerify`、教务内部 ID、学生 GUID、专业、班级、教师工号姓名拼进回复或日志，不把个人成绩单 / 绩点记录 / 十项全能个人档案写入日志或仓库；不代查他人（十项全能不传 `stuCard`）；`config show` 中学号、密码、学校代码与 `electricityRoom` 恒 `****`；`qydkcz` 电费回答写「查询于」而非「数据截至」。完整规则见 [privacy.md](privacy.md)。
+5. **隐私约束**：不复述密码、学号与宿舍房间号；不把姓名、宿舍号、`roomVerify`、教务内部 ID、学生 GUID、专业、班级、教师工号姓名拼进回复或日志，不把个人成绩单 / 绩点记录 / 十项全能个人档案写入日志或仓库；不代查他人（十项全能不传 `stuCard`）；`config show` 中学号、密码、学校代码与 `electricityRoom` 恒 `****`，`electricityWechatId` 非空恒 `****`（未配置为 `""`）；`qydkcz` 电费回答写「查询于」而非「数据截至」。完整规则见 [privacy.md](privacy.md)。
 6. **固定用法**：所有命令带 `--json`，只解析 `stdout`。
 
 ## 8. 不做的事
